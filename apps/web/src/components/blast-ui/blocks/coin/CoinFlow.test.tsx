@@ -34,11 +34,9 @@ test("the bar weighs trades until the page knows their dollars, and the words sa
   assert.equal(dollars.sides.textContent, "Buys30$100Net −$200Sells10$300");
 });
 
-test("dollars without a count still weigh the bar, and the last trades never pass for the day", () => {
-  const alone = paint({ move: 0, trades: null, dollars: DOLLARS });
-  assert.deepEqual(alone.rects, [25, 75]);
-  assert.equal(alone.sides.textContent, "Buys$100Net −$200Sells$300");
-  assert.equal(alone.said, "Last 24 hours: buys, $100, sells, $300, Net −$200");
+test("dollars the server did not give are a dash on both sides, and the last trades never pass for the day", () => {
+  const counted = paint({ move: 0, trades: { buys: 3, sells: 17 } });
+  assert.equal(counted.sides.textContent, "Buys3—Sells17—");
   const last = paint({ move: 0, trades: { buys: 3, sells: 17 }, dollars: DOLLARS, lastTrades: 20 });
   assert.equal(last.sides.textContent, "Buys3$100Last 20 tradesSells17$300");
   assert.match(last.said!, /^Last 20 trades: 3 buys/);
@@ -47,15 +45,15 @@ test("dollars without a count still weigh the bar, and the last trades never pas
 test("a window that ended before now says when, in the middle and in words", () => {
   for (const dollars of [DOLLARS, undefined]) {
     const { sides, said, rects } = paint({ move: 0, trades: { buys: 3, sells: 1 }, dollars, upTo: "09:05" });
-    assert.equal(sides.textContent, dollars ? "Buys3$100Up to 09:05Sells1$300" : "Buys3Up to 09:05Sells1");
+    assert.equal(sides.textContent, dollars ? "Buys3$100Up to 09:05Sells1$300" : "Buys3—Up to 09:05Sells1—");
     assert.match(said!, /^Last 24 hours up to 09:05: 3 buys/);
     assert.equal(rects.length, 2);
   }
 });
 
-test("a move that is not in dollars names its coin", () => {
-  const { block } = paint(UNKNOWN, { move: 0, moveIn: "SUI", trades: null });
-  assert.equal(block.querySelector('[role="group"] button')!.textContent, "5m in SUI0.00%");
+test("a move of any size stays within seven characters", () => {
+  const moves = { [-9_999]: "−99.99%", 12_345: "+123.5%", [-99_990]: "−999.9%", 99_999: "+1,000%", 123_456: "+1,235%", 999_900: "+9,999%", 12_345_678: "+123K%" };
+  for (const [bps, text] of Object.entries(moves)) assert.equal(paint(UNKNOWN, { move: Number(bps), trades: null }).block.querySelector('[role="group"] [data-direction]')!.textContent, text);
 });
 
 test("no answer is a dash, no trades is a zero, and neither draws a side of the bar", () => {
@@ -64,7 +62,7 @@ test("no answer is a dash, no trades is a zero, and neither draws a side of the 
   assert.equal(unknown.said, "Buys and sells not known");
   assert.deepEqual(unknown.rects, []);
   const none = paint({ move: 0, trades: { buys: 0, sells: 0 } });
-  assert.equal(none.sides.textContent, "Buys0Sells0");
+  assert.equal(none.sides.textContent, "Buys0—Sells0—");
   assert.deepEqual(none.rects, []);
   // The bar's own box stays in both, so the block keeps its height.
   assert.ok(unknown.block.querySelector("[data-flow-bar]") && none.block.querySelector("[data-flow-bar]"));
@@ -72,7 +70,7 @@ test("no answer is a dash, no trades is a zero, and neither draws a side of the 
 
 test("a long count is shortened in sight and whole in words", () => {
   const { sides, said } = paint({ move: 0, trades: { buys: 123_456, sells: 9_999 } });
-  assert.equal(sides.textContent, "Buys123KSells9,999");
+  assert.equal(sides.textContent, "Buys123K—Sells9,999—");
   assert.equal(said, "Last 24 hours: 123,456 buys, 9,999 sells");
 });
 

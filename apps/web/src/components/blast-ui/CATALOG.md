@@ -1433,7 +1433,8 @@ How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked windo
 | `coin-flow` | Moves, with buys against sells in dollars | both |
 | `coin-flow-counted` | A listed coin: nobody splits its dollars, so the bar weighs trades | both |
 | `coin-flow-last-trades` | Nobody counted the day: the coin's last trades, by name | both |
-| `coin-flow-ended` | The stream was away: the figures end where they were counted | both |
+| `coin-flow-ended` | The last answer is late: the figures say when they were counted | both |
+| `coin-flow-large` | The largest moves and figures | both |
 | `coin-flow-quiet` | No trades in the window | both |
 | `coin-flow-unknown` | Nothing known: dashes hold every place | both |
 | `coin-flow-waiting` | Still reading | both |
@@ -1603,6 +1604,7 @@ The small header a phone keeps in reach while the page is scrolled or its table 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-scroll-header` | A phone's small coin header, as it stands over the scrolled page or an open table | phone |
+| `coin-scroll-header-delayed` | The same while live prices are away: the mark stands beside the figure | phone |
 
 ### CoinShareCard
 

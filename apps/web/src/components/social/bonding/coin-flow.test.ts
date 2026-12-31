@@ -2,242 +2,181 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FLOW_WINDOWS, type FlowWindow } from "#web/components/blast-ui/blocks/coin/flow-windows.ts";
-import { liveCoinStats, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
-import type { Pressure } from "./CoinPageParts.tsx";
-import type { PressureTrade } from "./coin-market-facts.ts";
-import { fiveMinuteMove, FLOW_PAGES, flowCounts, FLOW_SERVES_MS, flowOf, flowSides, frameMoves, pageDay, windowStart, type FlowCounts, type FlowPage } from "./coin-flow.ts";
-import { NOTHING_HEARD } from "./heard-trades.ts";
+import { liveCoinStats, type LiveCoinStats, type LiveWindow } from "#web/components/launchpad/coin/live-coin.ts";
+import { FLOW_PAGES, FLOW_SERVES_MS, flowOf, pageDay, windowStart, type FlowPage, type FlowPageName, type FlowSides, type ListedDay } from "./coin-flow.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 11, 30, 12);
-const candle = (minutesAgo: number, buys: number, sells: number, volumeUsd: string | null = "10", close = "1") =>
-  ({ bucketStart: NOW - minutesAgo * MINUTE, buys, sells, volumeUsd, close });
+type Bucket = FlowPage["candles"][number];
+const candle = (minutesAgo: number, buys: number, sells: number, over: Partial<Bucket> = {}): Bucket =>
+  ({ bucketStart: NOW - minutesAgo * MINUTE, buys, sells, volumeUsd: "10", volumeQuote: 10n, close: "1", ...over });
 const page = (...candles: FlowPage["candles"]): FlowPage => ({ checkpoint: 100, timestampMs: NOW, candles });
-const trade = (checkpoint: number, side: "buy" | "sell", minutesAgo = 0, usd: number | null = 5): PressureTrade => ({ checkpoint, side, usd, timestampMs: NOW - minutesAgo * MINUTE });
-const heard = (from: number | null, ...trades: readonly PressureTrade[]) => ({ from, trades: trades.map((one, at) => [String(at), one] as const) });
-const ALL = heard(0);
+const WINDOW: LiveWindow = { buys: 5, sells: 2, trades: 7, volumeUsd: "58", boughtUsd: "50", soldUsd: "8", buyers: 4, sellers: 1, changeBps: 120 };
+const frame = (over: Partial<LiveWindow> = {}, top: Partial<LiveCoinStats> = {}): LiveCoinStats => {
+  const empty = liveCoinStats({ type: "coin_stats", pool_key: "curve:0x1", checkpoint: 200, timestamp_ms: NOW, lifecycle: "live" } as unknown as Parameters<typeof liveCoinStats>[0]);
+  const all = { ...WINDOW, ...over };
+  return { ...empty, ...top, windows: { "5m": all, "1h": all, "6h": all, "24h": all } };
+};
+const flow = (over: Partial<Parameters<typeof flowOf>[0]>) => flowOf({ pages: { short: null, long: null }, stats: null, listed: null, now: NOW, ...over });
+const both = (read: FlowPage | null | undefined) => ({ short: read, long: read });
+const NO_LISTED: ListedDay = { day: null, recent: null };
+const UNKNOWN: FlowSides = { trades: null, pressure: null, move: null };
 
-test("a window counts its own buckets, and the clock takes one out of it without a read", () => {
-  const read = page(candle(90, 50, 50), candle(30, 4, 1), candle(3, 2, 3));
-  assert.deepEqual(flowCounts("5m", read, ALL, NOW, true), { buys: 2, sells: 3 });
-  assert.deepEqual(flowCounts("1h", read, ALL, NOW, true), { buys: 6, sells: 4 });
-  assert.deepEqual(flowCounts("5m", read, ALL, NOW + 4 * MINUTE, true), { buys: 0, sells: 0 });
-});
-
-test("a streamed trade is added once: never one that the page has counted, nor one from before the window", () => {
-  const landed = heard(100, trade(100, "buy"), trade(101, "buy"), trade(102, "sell"), trade(103, "sell", 7));
-  assert.deepEqual(flowCounts("5m", page(candle(3, 2, 3)), landed, NOW, true), { buys: 3, sells: 4 });
-  assert.deepEqual(flowCounts("1h", page(candle(3, 2, 3)), landed, NOW, true), { buys: 3, sells: 5 });
+test("a window counts its own buckets, and never one that has left it", () => {
+  const read = page(candle(90, 50, 50), candle(30, 4, 1), candle(5, 0, 1), candle(3, 2, 3));
+  assert.deepEqual(flow({ pages: both(read) })["5m"].trades, { buys: 2, sells: 4 });
+  assert.deepEqual(flow({ pages: both(read) })["1h"].trades, { buys: 6, sells: 5 });
+  // Reviewed at a815ad703: 33% buying where the true figure was 0%. The buy is from a second before the five minutes.
+  const later = { ...page(candle(5, 1, 0), candle(3, 0, 2)), timestampMs: NOW + 1_000 };
+  assert.deepEqual(flow({ pages: both(later), now: NOW + 1_000 })["5m"].trades, { buys: 0, sells: 2 });
+  for (const window of FLOW_WINDOWS) for (const past of [0, 1, 59_999, 299_999]) {
+    const spanMs = { "5m": 5, "1h": 60, "6h": 360, "24h": 1_440 }[window] * MINUTE;
+    const from = windowStart(window, NOW + past) - (NOW + past - spanMs);
+    const { stepMs } = FLOW_PAGES[window === "5m" || window === "1h" ? "short" : "long"];
+    assert.ok(from >= 0 && from < stepMs, `${window} is its own length, less part of a bucket`);
+  }
 });
 
 test("a listed coin has no count for a window our record does not reach; a launch's record is its whole life", () => {
-  const read = page(candle(30, 4, 1));
-  assert.equal(flowCounts("1h", read, ALL, NOW, false), null, "half an hour never stands for an hour");
-  assert.deepEqual(flowCounts("1h", read, ALL, NOW, true), { buys: 4, sells: 1 });
-  assert.deepEqual(flowCounts("1h", page(candle(61, 9, 9), candle(30, 4, 1)), ALL, NOW, false), { buys: 4, sells: 1 });
+  const hour = (read: FlowPage, listed: ListedDay | null) => flow({ pages: both(read), listed })["1h"].trades;
+  assert.equal(hour(page(candle(30, 4, 1)), NO_LISTED), null, "half an hour never stands for an hour");
+  assert.deepEqual(hour(page(candle(30, 4, 1)), null), { buys: 4, sells: 1 });
+  assert.deepEqual(hour(page(candle(61, 9, 9), candle(30, 4, 1)), NO_LISTED), { buys: 4, sells: 1 });
   // A page with no candle at all has no history to tell, for either: it never reads as no trades.
-  assert.equal(flowCounts("1h", page(), ALL, NOW, true), null);
-  assert.equal(flowCounts("1h", page(), ALL, NOW, false), null);
+  for (const listed of [null, NO_LISTED]) assert.equal(hour(page(), listed), null);
   // A full page has let go of what came before it, a launch's too.
-  const full = page(...Array.from({ length: FLOW_PAGES.short.limit }, (_, at) => candle(50 - at / 2, 1, 0)));
-  assert.equal(flowCounts("1h", full, ALL, NOW, true), null);
+  assert.equal(hour(page(...Array.from({ length: FLOW_PAGES.short.limit }, (_, at) => candle(50 - at / 2, 1, 0))), null), null);
 });
 
-test("without every trade since, a page ends where it was counted, says so, and soon stands for nothing", () => {
-  const read = page(candle(1_500, 1, 0), candle(64, 7, 7), candle(30, 4, 1), candle(3, 0, 1));
-  const later = trade(101, "sell", -1);
-  for (const away of [heard(null, later), heard(101, later)]) {
-    const at = (minutes: number) => FLOW_WINDOWS.map((window) => flowCounts(window, read, away, NOW + minutes * MINUTE, true));
-    assert.deepEqual(at(0.4), [{ buys: 0, sells: 1 }, { buys: 4, sells: 2 }, { buys: 11, sells: 9 }, { buys: 11, sells: 9 }], "to half a bucket a window's edge is not known anyway");
-    assert.deepEqual(at(2), [{ buys: 0, sells: 1, upTo: NOW }, { buys: 4, sells: 2, upTo: NOW }, { buys: 11, sells: 9 }, { buys: 11, sells: 9 }], "never with the trade that was heard after a gap");
-    assert.deepEqual(at(3).map((counts) => counts?.upTo), [undefined, NOW, NOW, NOW]);
-    assert.equal(at(3)[0], null, "half of five minutes ago");
-    assert.deepEqual(flowCounts("24h", read, away, NOW + FLOW_SERVES_MS + 1, true), null);
-  }
-  const flow = flowOf({ short: undefined, long: read }, ALL, NOW, true);
-  assert.deepEqual([flow["5m"], flow["1h"], flow["6h"]?.buys, flow["24h"]?.sells], [undefined, undefined, 11, 9]);
-  assert.equal(flowCounts("1h", null, ALL, NOW, true), null);
+test("the answer with the higher checkpoint stands alone, whichever came last", () => {
+  const read = page(candle(90, 9, 9), candle(3, 1, 0, { close: "2" }));
+  const framed = { trades: { buys: 5, sells: 2 }, pressure: { bought: 50, sold: 8, buyers: 4, sellers: 1, unpriced: 0, window: "5m" }, move: 120 };
+  const paged = { trades: { buys: 1, sells: 0 }, pressure: null, move: 10_000 };
+  assert.deepEqual(flow({ pages: both(read), stats: frame() })["5m"], framed, "all of the message's");
+  assert.deepEqual(flow({ pages: both({ ...read, checkpoint: 201 }), stats: frame() })["5m"], paged, "all of the page's: its dollars are not known, so none are borrowed");
+  assert.deepEqual(flow({ pages: both(read), stats: frame({}, { checkpoint: 99 }) })["5m"], paged);
+  assert.deepEqual(flow({ pages: both(read), stats: frame({ buys: null, sells: null }) })["5m"], paged, "a listed coin's message has no windows");
+  assert.deepEqual(flow({ pages: both(undefined), stats: frame() })["5m"], framed, "a page on its way holds nothing up");
 });
 
 test("one buy never stands for five minutes that hold only a sell", () => {
-  // Reviewed at de9c0d352: the page is from four minutes ago, and the stream was away for the sell.
-  const read: FlowPage = { checkpoint: 100, timestampMs: NOW - 4 * MINUTE, candles: [candle(90, 1, 0), candle(5, 1, 0)] };
-  const sides = (from: number | null, ...trades: readonly PressureTrade[]) =>
-    flowSides({ window: "5m", counts: flowCounts("5m", read, heard(from, ...trades), NOW, true), stats: null, heard: heard(from, ...trades), day: null, listed: null, now: NOW });
-  assert.equal(sides(null).trades, null);
-  assert.equal(sides(101).trades, null);
-  assert.deepEqual(sides(100, trade(101, "sell", 1)).trades, { buys: 1, sells: 1 }, "with it, both are counted");
+  // Reviewed at de9c0d352 and a815ad703: the stream was away for 20 seconds, and missed the sell.
+  const before = { ...page(candle(90, 1, 0), candle(2, 1, 0)), timestampMs: NOW - 20_000 };
+  const after = { ...page(candle(90, 1, 0), candle(2, 0, 1)), checkpoint: 101 };
+  assert.deepEqual(flow({ pages: both(before) })["5m"], { trades: { buys: 1, sells: 0 }, pressure: null, move: 0 }, "as it was counted");
+  assert.deepEqual(flow({ pages: both(after) })["5m"].trades, { buys: 0, sells: 1 }, "and then as the next answer counts it");
+});
+
+test("a late answer says when it was counted, and an old one is a dash in every figure", () => {
+  const read = page(candle(1_500, 1, 0), candle(64, 7, 7), candle(3, 0, 1));
+  const at = (ms: number, stats: LiveCoinStats | null = null) => {
+    const all = flow({ pages: stats ? both(null) : both(read), stats, now: NOW + ms });
+    return FLOW_WINDOWS.map((window) => all[window].trades === null ? "—" : all[window].upTo === undefined ? "now" : all[window].upTo === NOW ? "late" : "wrong");
+  };
+  for (const stats of [null, frame()]) {
+    assert.deepEqual(at(MINUTE, stats), ["now", "now", "now", "now"]);
+    assert.deepEqual(at(MINUTE + 1, stats), ["late", "late", "now", "now"]);
+    assert.deepEqual(at(2.5 * MINUTE + 1, stats), ["—", "late", "now", "now"]);
+    assert.deepEqual(at(5 * MINUTE + 1, stats), ["—", "late", "late", "late"]);
+    assert.deepEqual(at(FLOW_SERVES_MS + 1, stats), ["—", "—", "—", "—"]);
+  }
+  assert.deepEqual(flow({ stats: frame(), now: NOW + 3 * MINUTE })["5m"], UNKNOWN);
+  assert.deepEqual(flow({ pages: both(undefined) })["5m"], { trades: undefined, pressure: null, move: undefined }, "still reading");
+  assert.deepEqual(flow({ pages: both(undefined), stats: frame(), now: NOW + 3 * MINUTE })["5m"].trades, undefined, "an old message does not end the wait");
+  assert.deepEqual(flow({})["24h"], UNKNOWN);
+});
+
+test("each read is due again before its answer is late", () => {
+  // Spread by a fifth, up to ten seconds in the edge's cache, and the page's clock steps by five.
+  for (const { everyMs, lateMs } of Object.values(FLOW_PAGES)) assert.ok(everyMs * 1.2 + 15_000 + 2_000 < lateMs);
+});
+
+test("a page's move is in dollars, between two closes of that page at the rate of their own buckets", () => {
+  const move = (...candles: FlowPage["candles"]) => flow({ pages: both(page(...candles)) })["5m"].move;
+  assert.equal(move(candle(40, 1, 0), candle(7, 1, 0, { close: "4" }), candle(2, 1, 0, { close: "5" })), 2_500, "against the last close from before the window");
+  assert.equal(move(candle(7, 1, 0, { volumeQuote: 10n, volumeUsd: "10" }), candle(2, 1, 0, { volumeQuote: 40n, volumeUsd: "44" })), 1_000, "the quote coin rose by a tenth");
+  assert.equal(move(candle(40, 1, 0)), 0, "a quiet coin has not moved, which is a zero");
+  assert.equal(move(candle(2, 1, 0)), null, "a coin with no price that long ago has no move");
+  for (const unpriced of [{ volumeUsd: null }, { volumeUsd: "0" }, { volumeQuote: 0n }]) {
+    assert.equal(move(candle(7, 1, 0, unpriced), candle(2, 1, 0)), null);
+    assert.equal(move(candle(7, 1, 0), candle(2, 1, 0, unpriced)), null, "no price is not a fall to nothing");
+  }
+});
+
+test("a message's dollars stand only with a price on every side that traded, and its wallets only on the curve", () => {
+  const day = (over: Partial<LiveWindow>, top?: Partial<LiveCoinStats>) => flow({ stats: frame(over, top) })["24h"];
+  assert.equal(day({ soldUsd: null }).pressure, null);
+  assert.equal(day({ soldUsd: "0" }).pressure, null, "sells for $0 have no price: the bar never says 100% buying");
+  assert.deepEqual(day({ soldUsd: "0" }).trades, { buys: 5, sells: 2 });
+  assert.equal(day({ sells: 0, soldUsd: "0" }).pressure?.sold, 0, "no sells are $0");
+  const graduated = day({}, { lifecycle: "migrated" }).pressure!;
+  assert.deepEqual([graduated.bought, graduated.buyers, graduated.sellers], [50, null, null]);
+  assert.equal(day({ changeBps: null }).move, null);
+});
+
+test("a listed coin nobody counted falls back to the DEXes' day, then to its last trades by name", () => {
+  const recent = { trades: { buys: 12, sells: 8 }, pressure: { bought: 12, sold: 4, buyers: 2, sellers: 1, unpriced: 0, window: "recent" }, count: 20, at: NOW, live: true };
+  const day = { trades: { buys: 30, sells: 10 }, atMs: NOW, checkpoint: 90 };
+  const sides = (listed: ListedDay, pages: Record<FlowPageName, FlowPage | null | undefined> = both(null), now = NOW) => flow({ listed, pages, now });
+  assert.deepEqual(sides({ day, recent })["24h"], { trades: day.trades, pressure: null, move: null });
+  assert.equal(sides({ day, recent }, both(null), NOW + 6 * MINUTE)["24h"].upTo, NOW);
+  assert.deepEqual(sides({ day, recent }, both(null), NOW + 11 * MINUTE)["24h"].lastTrades, 20);
+  assert.deepEqual(sides({ day: null, recent })["24h"], { trades: recent.trades, pressure: recent.pressure, move: null, lastTrades: 20 });
+  assert.equal(sides({ day: null, recent })["1h"].trades, null, "they are no hour's");
+  assert.equal(sides({ day: null, recent }, both(undefined))["24h"].trades, undefined, "nothing stands in while the count is read");
+  assert.deepEqual(sides({ day, recent }, both(page(candle(1_500, 1, 0), candle(3, 2, 0))))["24h"].trades, { buys: 2, sells: 0 }, "the pools Blast tracks come first");
 });
 
 test("a page's day ends at the page's own time, and trades nobody priced leave it partial", () => {
-  const read = page(candle(1_500, 9, 9, "900"), candle(1_439, 1, 0, "7"), candle(30, 4, 1, null), candle(1, 1, 0, "3"));
+  const read = page(candle(1_500, 9, 9, { volumeUsd: "900" }), candle(1_439, 1, 0, { volumeUsd: "7" }), candle(30, 4, 1, { volumeUsd: null }), candle(1, 1, 0, { volumeUsd: "3" }));
   assert.deepEqual(pageDay(read, NOW + 9 * MINUTE), { usd: "10", partial: true }, "nine minutes later the first bucket is still in it");
   assert.equal(pageDay(read, NOW + FLOW_SERVES_MS + 1), null);
   assert.equal(pageDay(page(candle(30, 1, 1)), NOW), null, "half an hour is no day");
-  assert.deepEqual(pageDay(page(candle(1_500, 1, 1), candle(30, 1, 0, null)), NOW), { usd: null, partial: true });
-});
-
-test("the five-minute move compares the price with the last close from before the five minutes", () => {
-  const read = page(candle(40, 1, 0, "1", "2"), candle(7, 1, 0, "1", "4"), candle(2, 1, 0, "1", "5"));
-  const shown = (price: string, checkpoint = 100) => ({ price, checkpoint });
-  assert.equal(fiveMinuteMove(read, shown("6"), ALL, NOW), 5_000);
-  assert.equal(fiveMinuteMove(read, null, ALL, NOW), 2_500, "without a live price the last close stands");
-  assert.equal(fiveMinuteMove(page(candle(40, 1, 0, "1", "2")), shown("2"), ALL, NOW), 0, "a quiet coin has not moved, which is a zero");
-  assert.equal(fiveMinuteMove(page(candle(2, 1, 0)), shown("6"), ALL, NOW), null, "a coin with no price that long ago has no move");
-  assert.equal(fiveMinuteMove(null, shown("6"), ALL, NOW), null);
-  // Reviewed at de9c0d352: a price from behind the page's checkpoint.
-  assert.equal(fiveMinuteMove(read, shown("6", 99), ALL, NOW), 2_500, "the page's close is newer than that price");
-  assert.equal(fiveMinuteMove(read, shown("6", 99), heard(100, trade(101, "buy")), NOW), null, "and a trade since is newer than both");
-  assert.equal(fiveMinuteMove(read, shown("6", 101), heard(100, trade(101, "buy")), NOW), 5_000);
-  assert.equal(fiveMinuteMove(read, shown("6"), heard(null), NOW + MINUTE), null, "trades may be missing: a stale close is not a price that did not move");
-  assert.equal(fiveMinuteMove(read, shown("6", 102), heard(100, trade(101, "buy", 6)), NOW), null, "the close from before the window is not known");
-});
-
-test("a frame's own move stands while nothing was missed, and with a trade since only for a price from after it", () => {
-  const stats = { ...frame({}), checkpoint: 100, asOfMs: NOW };
-  const later = trade(101, "buy", -0.5);
-  assert.equal(frameMoves(stats, null, heard(100), NOW + MINUTE), true);
-  assert.equal(frameMoves(stats, null, heard(null), NOW + MINUTE), false);
-  assert.equal(frameMoves(stats, { checkpoint: 100 }, heard(100, later), NOW + MINUTE), false);
-  assert.equal(frameMoves(stats, { checkpoint: 101 }, heard(100, later), NOW + MINUTE), true);
+  assert.deepEqual(pageDay(page(candle(1_500, 1, 1), candle(30, 1, 0, { volumeUsd: null })), NOW), { usd: null, partial: true });
 });
 
 /** The same numbers each run, and a failure names its round. */
 function dice(seed: number) {
   let state = seed;
-  return () => {
-    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
-    return state / 2 ** 32;
-  };
+  return () => (state = (state * 1_664_525 + 1_013_904_223) >>> 0) / 2 ** 32;
 }
+type Trade = Readonly<{ checkpoint: number; timestampMs: number; side: "buy" | "sell" }>;
+const count = (trades: readonly Trade[]) => ({ buys: trades.filter(({ side }) => side === "buy").length, sells: trades.filter(({ side }) => side === "sell").length });
 
-const spanMs: Readonly<Record<FlowWindow, number>> = { "5m": 5 * MINUTE, "1h": 60 * MINUTE, "6h": 360 * MINUTE, "24h": 1_440 * MINUTE };
-const pageName = (window: FlowWindow) => window === "5m" || window === "1h" ? "short" : "long";
-/** Half a bucket: what a window's edges are known to. */
-const edge = (window: FlowWindow) => FLOW_PAGES[pageName(window)].stepMs / 2;
-const servesMs = (window: FlowWindow) => (window === "5m" ? 2.5 : 10) * MINUTE;
-const count = (trades: readonly PressureTrade[]) => ({ buys: trades.filter(({ side }) => side === "buy").length, sells: trades.filter(({ side }) => side === "sell").length });
-const usd = (trades: readonly PressureTrade[], which: "buy" | "sell") => trades.filter(({ side }) => side === which).reduce((sum, one) => sum + one.usd!, 0);
+const inside = (made: readonly Trade[], window: FlowWindow, end: number) => made.filter((one) => one.timestampMs >= windowStart(window, end) && one.timestampMs <= end);
 
-/** Trades over 40 minutes or 30 hours, most of them recent. One checkpoint has one time. */
-function randomTrades(roll: () => number, now: number): readonly PressureTrade[] {
+const stateOf = ({ trades, upTo }: Readonly<{ trades: unknown; upTo?: number }>) => trades === null ? "unknown" : upTo === undefined ? "now" : "late";
+
+/** Some hundreds of trades at random times, and each page as the server would have answered it at a random moment. */
+function randomRound(round: number) {
+  const roll = dice(round);
+  const now = NOW + Math.floor(roll() * 10 * MINUTE);
   const span = roll() < 0.3 ? 40 * MINUTE : 30 * 60 * MINUTE;
-  const times = Array.from({ length: 5 + Math.floor(roll() * 400) }, () => Math.floor(now - span * roll() ** 4)).sort((a, b) => a - b);
-  let last = { checkpoint: 1_000, timestampMs: 0 };
-  return times.map((timestampMs) => {
-    if (!last.timestampMs || roll() >= 0.2) last = { checkpoint: last.checkpoint + 1, timestampMs };
-    return { ...last, side: roll() < 0.5 ? "buy" : "sell", usd: 1 + Math.floor(roll() * 9) };
-  });
+  const made: readonly Trade[] = Array.from({ length: 5 + Math.floor(roll() * 400) }, () => Math.floor(now - span * roll() ** 4)).sort((a, b) => a - b)
+    .map((timestampMs, at) => ({ checkpoint: 1_000 + at, timestampMs, side: roll() < 0.5 ? "buy" : "sell" }));
+  const read = (name: FlowPageName): FlowPage => {
+    const timestampMs = now - Math.floor(roll() * (roll() < 0.5 ? 1 : 12) * MINUTE);
+    const { stepMs, limit } = FLOW_PAGES[name];
+    const held = made.filter((one) => one.timestampMs <= timestampMs);
+    const buckets = Map.groupBy(held, (one) => Math.floor(one.timestampMs / stepMs) * stepMs);
+    return { checkpoint: held.at(-1)?.checkpoint ?? 999, timestampMs, candles: [...buckets].map(([bucketStart, trades]) => ({ ...candle(0, 0, 0), bucketStart, ...count(trades) })).slice(-limit) };
+  };
+  return { now, made, pages: { short: read("short"), long: read("long") } };
 }
 
-/** What a read of `atMs` holds. */
-function readAt(made: readonly PressureTrade[], atMs: number) {
-  const held = made.filter(({ timestampMs }) => timestampMs <= atMs);
-  return { held, checkpoint: held.at(-1)?.checkpoint ?? 999, timestampMs: atMs };
-}
-
-function randomPage(name: keyof typeof FLOW_PAGES, made: readonly PressureTrade[], atMs: number): FlowPage {
-  const { stepMs, limit } = FLOW_PAGES[name];
-  const { held, ...read } = readAt(made, atMs);
-  const buckets = Map.groupBy(held, ({ timestampMs }) => Math.floor(timestampMs / stepMs) * stepMs);
-  return { ...read, candles: [...buckets].map(([bucketStart, trades]) => ({ bucketStart, ...count(trades), close: "1", volumeUsd: "1" })).slice(-limit) };
-}
-
-/** The stream last began at some checkpoint, and may be away again. Of what was before that gap it gave some. */
-function randomStream(roll: () => number, made: readonly PressureTrade[]) {
-  const gap = made[Math.floor(made.length * (1 - roll() ** 3 * 0.5)) - 1]!.checkpoint;
-  return heard(roll() < 0.8 ? gap : null, ...made.filter((one) => one.checkpoint > gap || roll() < 0.6));
-}
-
-type Round = Readonly<{ made: readonly PressureTrade[]; stream: ReturnType<typeof heard>; now: number }>;
-const wholeFrom = ({ from }: Round["stream"], checkpoint: number) => from !== null && from <= checkpoint;
-
-/** Holds a window's counts to the plain count of what was traded in it, and names what kind of answer it was. */
-function checkCounts(window: FlowWindow, counts: FlowCounts | null | undefined, read: FlowPage, { made, stream, now }: Round, name: string) {
-  const whole = wholeFrom(stream, read.checkpoint);
-  const age = now - read.timestampMs;
-  if (!counts) {
-    assert.ok(read.candles.length === 0 || (!whole && age > servesMs(window)), `${name}: a known count was held back`);
-    return "unknown";
-  }
-  const { upTo, ...sides } = counts;
-  const endMs = whole ? now : read.timestampMs;
-  const start = windowStart(window, endMs);
-  assert.deepEqual(sides, count(made.filter(({ timestampMs }) => timestampMs >= start && timestampMs <= endMs)), name);
-  assert.ok(Math.abs(start - (endMs - spanMs[window])) <= edge(window), `${name}: the window's own length`);
-  assert.equal(upTo, !whole && age > edge(window) ? read.timestampMs : undefined, `${name}: says when it ends`);
-  return whole ? "now" : "ended";
-}
-
-/** The same for a curve's frame: its counts and its dollars are of the same trades. */
-function checkFrame(window: FlowWindow, atMs: number, { made, stream, now }: Round, name: string) {
-  const read = readAt(made, atMs);
-  const own = read.held.filter(({ timestampMs }) => timestampMs > atMs - spanMs[window]);
-  const stats = { ...frame({ ...count(own), boughtUsd: String(usd(own, "buy")), soldUsd: String(usd(own, "sell")), buyers: 1, sellers: 1 }), checkpoint: read.checkpoint, asOfMs: atMs };
-  const { trades, pressure } = flowSides({ window, counts: null, stats, heard: stream, day: null, listed: null, now });
-  if (now - atMs > edge(window)) return assert.equal(trades, null, `${name}: an old frame`);
-  const all = [...own, ...wholeFrom(stream, read.checkpoint) ? made.filter(({ checkpoint }) => checkpoint > read.checkpoint) : []];
-  assert.deepEqual([trades, pressure?.bought, pressure?.sold], [count(all), usd(all, "buy"), usd(all, "sell")], `${name}: frame`);
-}
-
-test("random trades, gaps and late answers: every count is the plain count of the window it names", () => {
-  const seen = { now: 0, ended: 0, unknown: 0 };
+test("random trades and late answers: every count is the plain count of the window it names", () => {
+  const seen = { now: 0, late: 0, unknown: 0 };
   for (let round = 0; round < 400; round++) {
-    const roll = dice(round);
-    const now = NOW + Math.floor(roll() * 10 * MINUTE);
-    const made = randomTrades(roll, now);
-    const some: Round = { made, stream: randomStream(roll, made), now };
-    // A page may be new, or up to twelve minutes late.
-    const answered = () => now - Math.floor(roll() * (roll() < 0.5 ? 1 : 12) * MINUTE);
-    const pages = { short: randomPage("short", made, answered()), long: randomPage("long", made, answered()) };
-    const flow = flowOf(pages, some.stream, now, true);
-    const framedAt = now - Math.floor(roll() * MINUTE);
+    const { now, made, pages } = randomRound(round);
+    const all = flow({ pages, now });
     for (const window of FLOW_WINDOWS) {
-      seen[checkCounts(window, flow[window], pages[pageName(window)], some, `round ${round}, ${window}`)]++;
-      checkFrame(window, framedAt, some, `round ${round}, ${window}`);
+      const { trades } = all[window];
+      const { timestampMs, candles } = pages[window === "5m" || window === "1h" ? "short" : "long"];
+      const name = `round ${round}, ${window}`;
+      const old = now - timestampMs > (window === "5m" ? 2.5 : 10) * MINUTE;
+      assert.deepEqual(trades, old || candles.length === 0 ? null : count(inside(made, window, timestampMs)), name);
+      seen[stateOf(all[window])]++;
     }
   }
   assert.ok(Object.values(seen).every((times) => times > 100), JSON.stringify(seen));
-});
-
-const DAY: Pressure = { bought: 12, sold: 0, buyers: 2, sellers: 0, unpriced: 0, window: "24h" };
-const COUNTS: FlowCounts = { buys: 3, sells: 1 };
-const frame = (over: Partial<LiveCoinStats["windows"]["24h"]>, lifecycle = "live"): LiveCoinStats => {
-  const empty = liveCoinStats({ type: "coin_stats", pool_key: "curve:0x1", checkpoint: 9, timestamp_ms: NOW, lifecycle } as unknown as Parameters<typeof liveCoinStats>[0]);
-  const all = { ...empty.windows["24h"], ...over };
-  return { ...empty, windows: { "5m": all, "1h": all, "6h": all, "24h": all } };
-};
-const sides = (over: Partial<Parameters<typeof flowSides>[0]>) => flowSides({ window: "24h", counts: COUNTS, stats: null, day: null, heard: NOTHING_HEARD, listed: null, now: NOW, ...over });
-
-test("the day's dollars never stand beside counts of another read", () => {
-  // Reviewed at bd8da8378: 0 buys and 1 sell stood over a bar that was all buying.
-  assert.deepEqual(sides({ counts: { buys: 0, sells: 1 }, day: DAY }), { trades: null, pressure: DAY, upTo: undefined });
-  assert.equal(sides({ day: { ...DAY, upTo: NOW } }).upTo, NOW);
-  assert.deepEqual(sides({ window: "1h", day: DAY }), { trades: COUNTS, pressure: null, upTo: undefined }, "the day's dollars are no hour's");
-});
-
-test("a curve's fresh frame gives a window's counts, dollars and wallets together, and each trade since moves them all", () => {
-  const live = { buys: 5, sells: 2, boughtUsd: "50", soldUsd: "8", buyers: 4, sellers: 1 };
-  const all = { bought: 50, sold: 8, buyers: 4, sellers: 1, unpriced: 0, window: "5m" };
-  const five = (over: Partial<Parameters<typeof flowSides>[0]>, stats = frame(live)) => sides({ stats, window: "5m", ...over });
-  assert.deepEqual(five({}), { trades: { buys: 5, sells: 2 }, pressure: all });
-  assert.deepEqual(five({ heard: heard(9, trade(9, "buy"), trade(10, "buy")) }), { trades: { buys: 6, sells: 2 }, pressure: { ...all, bought: 55, buyers: null } });
-  assert.deepEqual(five({ heard: heard(10, trade(11, "buy")) }), { trades: { buys: 5, sells: 2 }, pressure: all }, "one was missed, so none is added");
-  assert.deepEqual(five({ heard: heard(9, trade(10, "sell", 0, null)) }), { trades: { buys: 5, sells: 3 }, pressure: null }, "nobody priced it");
-  assert.deepEqual(five({}, frame({ ...live, soldUsd: null })), { trades: { buys: 5, sells: 2 }, pressure: null });
-  assert.equal(five({}, frame({ ...live, soldUsd: "0" })).pressure, null);
-  assert.equal(five({ now: NOW + 31_000 }).trades, COUNTS, "five minutes have moved on");
-  assert.equal(five({}, frame(live, "migrated")).trades, COUNTS, "after graduation a frame counts the curve alone");
-});
-
-test("a listed coin nobody counted falls back to the DEX's day, then to its last trades by name", () => {
-  const recent = { trades: { buys: 12, sells: 8 }, pressure: { ...DAY, sold: 4 }, count: 20, at: NOW, live: true };
-  const listed = { day: { buys: 30, sells: 10, atMs: NOW }, recent };
-  assert.deepEqual(sides({ counts: null, listed }), { trades: { buys: 30, sells: 10 }, pressure: null });
-  assert.equal(sides({ counts: null, listed, now: NOW + 3 * MINUTE }).upTo, NOW);
-  assert.deepEqual(sides({ counts: null, listed: { day: null, recent } }), { trades: recent.trades, pressure: recent.pressure, lastTrades: 20 });
-  assert.equal(sides({ counts: null, day: DAY, listed: { day: null, recent } }).pressure, DAY, "the day's own dollars come first");
-  assert.deepEqual(sides({ counts: undefined, listed: { day: null, recent } }), { trades: undefined, pressure: null }, "nothing stands in while the count is read");
-  assert.equal(sides({ counts: null, window: "1h", listed }).trades, null);
-  assert.equal(sides({ counts: COUNTS, listed }).trades, COUNTS);
 });

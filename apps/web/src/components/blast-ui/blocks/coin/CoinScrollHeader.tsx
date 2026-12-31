@@ -7,15 +7,22 @@ import { createPortal } from "react-dom";
 import { CoinMark } from "../../CoinMark.tsx";
 import { HOME_PATH } from "../../nav.ts";
 import { PageBack } from "../../PageBack.tsx";
+import { StatusIcon } from "../../ServiceStatus.tsx";
 import styles from "./CoinScrollHeader.module.css";
 
 /** Where the header's own market cap is drawn a second time, small, once the header has left the screen. */
 const HeadlineHost = createContext<HTMLElement | null>(null);
 
-/** The coin header's lead figure and its move, for the small header too: one reading, so the two can never disagree. */
-export function CoinHeadline({ children }: Readonly<{ children: ReactNode }>) {
+/**
+ * The coin header's lead figure and its move, for the small header too: one reading, so the two can never disagree.
+ * `delayed`: live data stopped. The full header's own status icon has scrolled away with it, so the figure carries the mark.
+ */
+export function CoinHeadline({ delayed = false, children }: Readonly<{ delayed?: boolean; children: ReactNode }>) {
   const host = use(HeadlineHost);
-  return host && createPortal(children, host);
+  return host && createPortal(<>
+    {delayed && <span className={styles.delayed} role="img" aria-label="Prices delayed" title="Prices delayed"><StatusIcon pending={false} tone="degraded" /></span>}
+    {children}
+  </>, host);
 }
 
 /** A phone's way back at the start of the coin's own header, which stands where the app's top bar is on other pages. */

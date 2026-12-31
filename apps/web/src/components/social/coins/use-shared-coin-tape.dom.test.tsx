@@ -11,7 +11,7 @@ installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
-const { listedDayCounts, recentTrades } = await import("#web/components/social/bonding/listed-pressure.ts");
+const { recentTrades } = await import("#web/components/social/bonding/listed-pressure.ts");
 const { newestStretch, useSharedCoinTape } = await import("./use-shared-coin-tape.ts");
 
 const swap = (checkpoint: number, side: "buy" | "sell", usd: string) => ({
@@ -35,10 +35,9 @@ test("each live SUI swap moves the last trades' split, and a gap starts it anew"
   function Probe() {
     const tape = useSharedCoinTape(SUI_COIN_TYPE, `cetus:0x${"1".repeat(64)}`, true);
     const swaps = newestStretch(tape);
-    const day = { scope: "cetus_bluefin", count: 40, sides: { buys: 30, sells: 10 }, to_ms: Date.now(), market_checkpoint: 100 } as const;
     const recent = recentTrades({ swaps, live: tape.live });
     return <>
-      <output data-day={listedDayCounts(day, swaps, Date.now()) ? "stands" : "passed"}>{recent && `${recent.pressure!.bought}/${recent.pressure!.sold}`}</output>
+      <output>{recent && `${recent.pressure!.bought}/${recent.pressure!.sold}`}</output>
       <p>{recent && `${recent.count} ${recent.live ? "live" : "known"} ${Date.now() - recent.at!}`}</p>
     </>;
   }
@@ -53,13 +52,10 @@ test("each live SUI swap moves the last trades' split, and a gap starts it anew"
   assert.equal(summary(), "2 known 480000");
   await act(async () => listener!.state("live"));
   assert.equal(summary(), "2 live 480000");
-  const day = () => container.querySelector("output")?.getAttribute("data-day");
-  assert.equal(day(), "stands");
   assert.equal(split(), "10/10");
   let swaps = [swap(101, "buy", "30"), ...first];
   await tell(swaps, swaps[0]!, 90, 100);
   assert.equal(split(), "40/10");
-  assert.equal(day(), "passed");
   assert.equal(summary(), "3 live 0");
   const sell = { ...swap(102, "sell", "200"), venue: "bluefin" as const };
   swaps = [sell, ...swaps];
