@@ -421,7 +421,8 @@ function pickOf({ columns, pickColumn, removeColumn, ownColumns, resetColumns }:
   };
 }
 
-const choicesOnBoard = (choices: HomeController["choices"], columns: readonly LaunchColumn[]) =>
+/** The grid shows every stage behind its own switch, whatever the columns are. */
+const choicesOnBoard = (choices: HomeController["choices"], columns: readonly LaunchColumn[], view: string) => view === "grid" ? choices :
   Object.fromEntries(APP_HOME_COLUMNS.map((stage) => [stage, columns.includes(stage) ? choices[stage] : NO_CHOICE])) as HomeController["choices"];
 
 /** The column to show where one fits: the one last opened here, else the stage kept from the last visit. */
@@ -457,7 +458,7 @@ export function LaunchesPanel({ streaming, latest, portfolio, signIn, personal: 
   }, [columns, opened]);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   // A stage that is not on the board keeps its filters for when it comes back, and reads nothing for them.
-  const filtered = useFilteredLaunches({ board, live, read, stats }, view === "grid" ? choices : choicesOnBoard(choices, columns), selection.key, ctx.nowMs);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choicesOnBoard(choices, columns, view), selection.key, ctx.nowMs);
   const { personal, lanes: earned, figuresOf, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf: boardFigures, pops: boardPops, observe: observeBoard }, { nowMs: ctx.nowMs, tradeHistory });
   const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status, stats, ctx.nowMs);
   const limit = shownRows("launches", presses);
