@@ -30,7 +30,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.locator(frame === "desktop" ? "[data-phone-home]" : "[data-desktop-home]").waitFor({ state: "detached", timeout: 30_000 });
     await following.click();
     await row("PICO").waitFor({ state: "detached", timeout: 30_000 });
-    await row("MOON").click();
+    // On the picture: Copy and Follow stand after the ticker, at the row's middle.
+    await row("MOON").click({ position: { x: 24, y: 24 } });
     await page.waitForURL(/\/coin\//, { timeout: 45_000 });
     await page.getByRole("link", { name: /^(Home|Blast)/ }).filter({ visible: true }).first().click();
     await row("MOON").waitFor({ timeout: 45_000 });

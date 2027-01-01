@@ -36,6 +36,8 @@ async function coinPageTicket(t: TestContext, frame: "desktop" | "phone") {
   const amount = form.getByRole("textbox").first();
   await amount.waitFor({ timeout: 60_000 });
   await amount.fill("2");
+  // On a phone the least you get stands with the fees, behind their total.
+  if (frame === "phone") await form.getByRole("button", { name: /^Fees/ }).tap({ timeout: 30_000 });
   return { home, form };
 }
 
