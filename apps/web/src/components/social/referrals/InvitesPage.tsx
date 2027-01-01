@@ -58,7 +58,7 @@ type Viewer = Readonly<{ callsign: string; getAccessToken: () => Promise<string 
 /** The link to share, then who came through it and what that paid. */
 function Invites(viewer: Viewer) {
   const [tab, setTab] = useState<InviteTab>("people");
-  useListContent("profile:invites", tab, setTab, { restoreOnMount: true });
+  useListContent("profile:invites:" + viewer.callsign, tab, setTab, { restoreOnMount: true });
   return <div className={styles.page}>
     <InviteLink {...viewer} />
     <PageTabs group="invites" label="Your invites" names={INVITE_NAMES} onTab={setTab} tab={tab} tabs={INVITE_TABS}>

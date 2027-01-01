@@ -15,6 +15,7 @@ import { WalletAddress } from "./WalletAddress";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
+import { useSmallTrades } from "./use-small-trades";
 import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
 import { TradeListRequested } from "./trade-list-requested";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
@@ -472,7 +473,7 @@ function useTradePaging(props: ActivityViewProps, cursor: string | null | undefi
 }
 
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
-  const filter = useState(true);
+  const filter = useSmallTrades(props.smallTradeFilter ? null : "curve");
   const display = listDisplay(props.activity);
   const page = display.kind === "rows" ? display : null;
   const tape = props.tape;
@@ -555,7 +556,7 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
 }>) {
   const currency = useCoinPriceCurrency();
   const worth = tradeWorth(useContext(ChartMarketCapSupply));
-  const ownFilter = useState(true);
+  const ownFilter = useSmallTrades(filter ? null : "pool");
   const [limit, setLimit] = useState(25);
   const visibility = useTradeVisibility(rows, availableRows,
     (row, floor) => {

@@ -137,7 +137,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
 
   const restartTrending = () => setPresses((now) => ({ ...now, trending: 0 }));
   const { signIn, shown, chips } = useTrendingFilters(home, restartTrending);
-  const switches = useLaunchSwitches(launches);
+  const switches = useLaunchSwitches(home);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading,

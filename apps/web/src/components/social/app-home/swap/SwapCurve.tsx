@@ -17,6 +17,7 @@ import { minimumOut } from "@blast/core/lib/bps.ts";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
+import { useLiveCurve } from "#web/components/launchpad/trade/use-live-curve.ts";
 import { useTradeQuestions } from "#web/components/launchpad/trade/use-open-trade.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
@@ -86,6 +87,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const signers = useLaunchpadSigners();
   const wallet = useCoinTradeWallet();
   const session = useCurveTrade();
+  useLiveCurve(session, direction, active);
   const controller = session.controllers[direction];
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   const { refreshing, updated } = useRefreshRefusedQuote(session, controller, state);

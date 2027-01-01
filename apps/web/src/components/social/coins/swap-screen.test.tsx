@@ -476,6 +476,23 @@ test("one press submits the sealed quote as soon as it arrives and shows success
   assert.equal(screen.container.querySelector('[role="status"]')!.textContent, "Successful");
 });
 
+test("an estimate still on its way when the press begins does not move the price pressed on", async (t) => {
+  const estimate = { quote_id: null, expires_at_ms: null };
+  const screen = await freshQuoteSwap(t, estimate);
+  const figures = () => text(screen.container.innerHTML).match(/\d[\d.,]*/g)?.join(" ");
+  await screen.tick(60_000);
+  assert.equal(screen.asked.length, 2, "the estimate is asked again");
+  const pressedOn = figures();
+  screen.holdTrade.on = true;
+  await screen.click();
+  assert.equal(screen.asked.length, 3, "the press asks for the sealed quote");
+  await screen.answer(2, { ...estimate, amount_out: "123000000", min_out: "120000000" });
+  assert.equal(figures(), pressedOn);
+  await screen.answer(3);
+  assert.deepEqual(screen.sent, ["q1.fresh-3"]);
+  await screen.act(async () => screen.finishTrade());
+});
+
 test("a lower signed minimum waits for a fresh press even if the estimate is above the shown minimum", async (t) => {
   const screen = await freshQuoteSwap(t);
   await screen.click();

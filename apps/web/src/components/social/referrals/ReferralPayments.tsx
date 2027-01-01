@@ -50,7 +50,7 @@ function PaymentRow({ paid, hidden }: Readonly<{ paid: ReturnType<typeof paidCoi
 /** What the invited traders' fees paid, a coin a month. */
 export function ReferralPayments({ callsign, getAccessToken }: Readonly<{ callsign: string; getAccessToken: () => Promise<string | null> }>) {
   const { amountsHidden } = useShellPrefs();
-  const { field, matches, clear } = useListSearch("profile:invites:payments", INVITE_LABELS.payments);
+  const { field, matches, clear } = useListSearch("profile:invites:payments:" + callsign, INVITE_LABELS.payments);
   const receipts = useQuery({
     queryKey: queryKeys.me.referralMonths(callsign),
     staleTime: VIEWER_STALE_MS,
