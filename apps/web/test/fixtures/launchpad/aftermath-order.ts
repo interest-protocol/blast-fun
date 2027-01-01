@@ -1,3 +1,4 @@
+import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Inputs, Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
@@ -8,8 +9,12 @@ const shared = (tx: Transaction, objectId: string, mutable = false) => tx.object
 
 const COIN = { objectId: `0x${"3".repeat(64)}`, version: "1", digest: "11111111111111111111111111111111" };
 
+/** The wallet of an order that names no other key. */
+const keypair = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(7));
+export const ORDER_WALLET = keypair.toSuiAddress();
+
 type Changes = Readonly<{
-  /** Two flag-led bytes stand in for a key the wallet's address says nothing about. */
+  /** The key that signs, when it is not `ORDER_WALLET`'s. */
   key?: Uint8Array;
   /** The gas kept for the keeper, when it is not 0.05 SUI a trade. */
   gas?: bigint;
@@ -17,6 +22,8 @@ type Changes = Readonly<{
   swapped?: boolean;
   /** Puts one more SUI coin into the keeper's after it was split off. */
   toppedUp?: boolean;
+  /** Splits some SUI back off the keeper's coin after it was split off. */
+  skimmed?: boolean;
   /** A shared coin of someone else's that most of the amount goes into. */
   drain?: string;
   twice?: boolean;
@@ -25,8 +32,10 @@ type Changes = Readonly<{
 }>;
 
 /** The order transaction Aftermath builds for a request, argument for argument as it did on 27 Dec 2026. A limit's price, stop loss and expiry are in the 32-byte hash alone. */
-export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Array.of(5, 0), gas, swapped, toppedUp, drain, twice, withdrawn }: Changes = {}): Transaction {
+export function aftermathOrder({ kind, request }: OrderToPlace, { key = keypair.getPublicKey().toSuiBytes(), gas, swapped, toppedUp, skimmed, drain, twice, withdrawn }: Changes = {}): Transaction {
   const tx = new Transaction();
+  tx.setSender(request.walletAddress);
+  tx.setGasOwner(request.walletAddress);
   const typeArguments = [request.allocateCoinType, request.buyCoinType];
   const trades = kind === "dca" ? request.tradesAmount : 1;
   // Aftermath calls the function with a fee for an order without one too: nothing, to nobody.
@@ -37,6 +46,7 @@ export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Arr
       : tx.splitCoins(sameCoin(request.allocateCoinType, SUI_TYPE) ? tx.gas : tx.object(Inputs.ObjectRef(COIN)), [request.allocateCoinAmount]);
     const keeper = tx.splitCoins(tx.gas, [gas ?? 50_000_000n * BigInt(trades)]);
     if (toppedUp) tx.mergeCoins(keeper, [tx.splitCoins(tx.gas, [1_000_000_000n])]);
+    if (skimmed) tx.mergeCoins(tx.gas, [tx.splitCoins(keeper, [1n])]);
     if (drain) tx.mergeCoins(shared(tx, drain, true), [tx.splitCoins(coin, [request.allocateCoinAmount - 1n])]);
     const coins = swapped ? [keeper, coin] : [coin, keeper];
     const owner = tx.pure.vector("u8", [...key]);
@@ -56,6 +66,14 @@ export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Arr
 // Tests that stand in for the wallet's own build must not reach this one.
 const { build } = Transaction.prototype;
 
+/** What a wallet gets to sign, built without a node: the real transaction, paid with one coin. `price` tells one from another. */
+export function builtOffline(transaction: Transaction, price = 1): Promise<Uint8Array<ArrayBuffer>> {
+  transaction.setGasPrice(price);
+  transaction.setGasBudget(5_000_000);
+  transaction.setGasPayment([{ ...COIN, objectId: `0x${"4".repeat(64)}` }]);
+  return build.call(transaction);
+}
+
 /** The order in a request as the page sent it, its bigints as text with an `n`. */
 function orderIn(path: string, body: string): OrderToPlace {
   const request = JSON.parse(body, (_, item: unknown) => (typeof item === "string" && /^\d+n$/.test(item) ? BigInt(item.slice(0, -1)) : item)) as unknown;
@@ -63,8 +81,8 @@ function orderIn(path: string, body: string): OrderToPlace {
 }
 
 /** Aftermath's answer to a request as the page sent it. */
-export async function aftermathAnswer(path: string, body: string): Promise<Response> {
-  return Response.json({ txKind: toBase64(await build.call(aftermathOrder(orderIn(path, body)), { onlyTransactionKind: true })) });
+export async function aftermathAnswer(path: string, body: string, changes?: Changes): Promise<Response> {
+  return Response.json({ txKind: toBase64(await build.call(aftermathOrder(orderIn(path, body), changes), { onlyTransactionKind: true })) });
 }
 
 /** What Sui says an order takes from its wallet: the coin, the keeper's gas and a network fee of 0.003 SUI. */
@@ -78,5 +96,5 @@ export function orderSpend({ kind, request }: OrderToPlace, { amount = request.a
   };
 }
 
-/** Sui's answer when the order in a request is tried without a signature. */
-export const orderTried = (path: string, body: string) => ({ $kind: "Transaction", Transaction: orderSpend(orderIn(path, body)) });
+/** Sui's answer when `bytes`, the order in a request, are tried without a signature. */
+export const orderTried = (path: string, body: string, bytes: Uint8Array) => ({ $kind: "Transaction", Transaction: { ...orderSpend(orderIn(path, body)), bcs: bytes }, gasPaymentMocked: false });

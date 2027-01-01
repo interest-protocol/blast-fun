@@ -1,7 +1,7 @@
-import { blake2b } from "@noble/hashes/blake2.js";
 import { bcs } from "@mysten/sui/bcs";
-import type { Transaction } from "@mysten/sui/transactions";
-import { fromBase64, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
+import { TransactionDataBuilder, type Transaction } from "@mysten/sui/transactions";
+import { fromBase64, normalizeSuiAddress, toBase64, toHex } from "@mysten/sui/utils";
+import { publicKeyFromSuiBytes } from "@mysten/sui/verify";
 
 import { KEEPER_GAS_ATOMS, ORDER_CALLS, sameCoin, SUI_TYPE, unexpectedCommand, type DcaOrderRequest, type LimitOrderRequest } from "./aftermath-orders.ts";
 import { GAS_ALLOWANCE } from "./pay-swap.ts";
@@ -23,9 +23,9 @@ const U64_MAX = 2n ** 64n - 1n;
  * The first part of an order's transaction that is not what we asked Aftermath for, or null when all of it is. A limit
  * order's price, stop loss and expiry travel as a hash only Aftermath can open, so those are not in here to compare.
  * Nor is the amount: a coin can go in whole, so what leaves the wallet is `spendDiffers`'s to say.
- * `signature`: the wallet's own under Aftermath's terms, whose first byte is the kind of key it has.
+ * `transaction` is read from the very bytes the wallet signs, sender and all.
  */
-export function orderDiffers(transaction: Transaction, order: OrderToPlace, signature: string): string | null {
+export function orderDiffers(transaction: Transaction, order: OrderToPlace): string | null {
   const { kind, request } = order;
   const data = transaction.getData();
   const unexpected = unexpectedCommand(kind, data.commands);
@@ -39,14 +39,16 @@ export function orderDiffers(transaction: Transaction, order: OrderToPlace, sign
   const arg = (index: number) => call.arguments[index];
   const gas = keeperGas(transaction, kind);
   const at = AT[kind];
+  const wallet = normalizeSuiAddress(request.walletAddress);
   const checks: [part: string, same: boolean][] = [
     ["coins", call.typeArguments.length === 2 && sameCoin(call.typeArguments[0]!, request.allocateCoinType) && sameCoin(call.typeArguments[1]!, request.buyCoinType)],
-    ["wallet", ownsKey(bytesOf(data, arg(at.key)), request.walletAddress, fromBase64(signature)[0])],
+    ["wallet", ownsKey(bytesOf(data, arg(at.key)), wallet)],
     // Paid in SUI, the amount and this gas leave the wallet as one sum, so this part is read by itself.
     ["keeper gas", gas !== null && gas <= mostKeeperGas(order)],
-    ["recipient", addressOf(data, arg(at.recipient)) === normalizeSuiAddress((kind === "dca" && request.customRecipient) || request.walletAddress)],
+    ["recipient", addressOf(data, arg(at.recipient)) === normalizeSuiAddress((kind === "dca" && request.customRecipient) || wallet)],
     ["fee", withFee ? numberOf(data, arg(at.feeBps)) === BigInt(fee?.feeBps ?? 0) && addressOf(data, arg(at.feeRecipient)) === normalizeSuiAddress(fee?.feeRecipient ?? NOBODY) : !fee],
     ...(kind === "dca" ? dcaChecks((part) => numberOf(data, arg(AT.dca[part])), request) : []),
+    ["sender", [data.sender, data.gasData.owner].every((address) => address && normalizeSuiAddress(address) === wallet)],
   ];
   return checks.find(([, same]) => !same)?.[0] ?? null;
 }
@@ -129,28 +131,44 @@ function resultOf(argument: Argument | undefined): readonly [command: number, pa
   return argument?.$kind === "NestedResult" ? argument.NestedResult : null;
 }
 
-/** What a coin argument holds, where the transaction itself says so: split off to an amount, or withdrawn from the wallet's own balance, with nothing merged into it after. */
+/** Every argument a command takes. */
+function argumentsOf({ SplitCoins: split, MergeCoins: merge, MoveCall: call, TransferObjects: transfer, MakeMoveVec: list }: Data["commands"][number]): readonly Argument[] {
+  return [...(split ? [split.coin, ...split.amounts] : []), ...(merge ? [merge.destination, ...merge.sources] : []), ...(call?.arguments ?? []), ...(transfer ? [...transfer.objects, transfer.address] : []), ...(list?.elements ?? [])];
+}
+
+/** What a coin argument holds, where the transaction itself says so: split off to an amount, or withdrawn from the wallet's own balance, and touched by nothing but the one call that takes it. */
 function splitAmount(data: Data, argument: Argument | undefined): bigint | null {
   const made = resultOf(argument);
   if (!made) return null;
   const [index, part] = made;
   const command = data.commands[index];
-  const toppedUp = data.commands.some(({ MergeCoins: merge }) => {
-    const into = resultOf(merge?.destination);
-    return into?.[0] === index && into[1] === part;
-  });
-  if (toppedUp) return null;
+  const uses = data.commands.flatMap(argumentsOf).map(resultOf).filter((from) => from?.[0] === index && from[1] === part);
+  if (uses.length !== 1) return null;
   if (command?.SplitCoins) return numberOf(data, command.SplitCoins.amounts[part]);
   const withdrawn = command?.MoveCall?.arguments[0];
   const input = withdrawn?.$kind === "Input" ? data.inputs[withdrawn.Input]?.FundsWithdrawal : undefined;
   return input?.withdrawFrom.$kind === "Sender" ? BigInt(input.reservation.MaxAmountU64) : null;
 }
 
-/** The last kind of plain key: Ed25519, Secp256k1 and Secp256r1 are 0 to 2. */
-const PLAIN = 2;
-
-/** A wallet that signs with a plain key (`kind`) has its own in the order. Which key another wallet has, such as a Google sign-in's, is left to Aftermath, as long as it is not a plain one. */
-function ownsKey(key: Uint8Array | null, wallet: string, kind = PLAIN): boolean {
+/** Whether the order's key belongs to `wallet`: a plain key, a Google sign-in's, a passkey or several keys together. One whose address can't be worked out belongs to nobody. */
+function ownsKey(key: Uint8Array | null, wallet: string): boolean {
   if (!key?.length) return false;
-  return kind > PLAIN ? key[0]! > PLAIN : `0x${toHex(blake2b(key, { dkLen: 32 }))}` === normalizeSuiAddress(wallet);
+  try {
+    publicKeyFromSuiBytes(key, { address: wallet });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether Sui tried `bytes` and nothing else, paid by the wallet. Bytes that leave the network fee to the wallet's own
+ * balance name no coin for it, and Sui may answer with the coins it picked, so only those are left out then.
+ */
+export function triedExactly(bytes: Uint8Array, { gasPaymentMocked, Transaction: tried }: Readonly<{ gasPaymentMocked: boolean; Transaction: Readonly<{ bcs?: Uint8Array; effects: Readonly<{ transactionDigest: string }> }> }>): boolean {
+  if (gasPaymentMocked !== false) return false;
+  if (!tried.bcs) return tried.effects.transactionDigest === TransactionDataBuilder.getDigestFromBytes(bytes);
+  const unpaid = TransactionDataBuilder.fromBytes(bytes).gasData.payment?.length === 0;
+  const read = (data: Uint8Array) => toBase64(unpaid ? TransactionDataBuilder.fromBytes(data).build({ overrides: { gasData: { payment: [] } } }) : data);
+  return read(tried.bcs) === read(bytes);
 }

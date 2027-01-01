@@ -30,7 +30,7 @@ import {
   type LimitOrder,
   type OrderSteps,
 } from "./aftermath-orders.ts";
-import { orderDiffers, spendDiffers, type OrderToPlace } from "./order-transaction.ts";
+import { orderDiffers, spendDiffers, triedExactly, type OrderToPlace } from "./order-transaction.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
 const ORDERS_POLL_MS = 30_000;
@@ -113,17 +113,20 @@ function asAskedFor(part: string | null): void {
   if (part) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${part}), so it was not signed.`);
 }
 
-/** The order's transaction as Aftermath builds it, once it says what was asked and Sui has tried it and takes no more than that. */
-async function buildOrder(client: ReturnType<typeof createMainnetClient>, wallet: string, order: OrderToPlace, signature: string): Promise<Uint8Array<ArrayBuffer>> {
-  const transaction = Transaction.fromKind(order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request));
-  const differs = orderDiffers(transaction, order, signature);
+/** The order's transaction as the wallet signs it, once those very bytes say what was asked and Sui has tried them and takes no more than that. */
+async function buildOrder(client: ReturnType<typeof createMainnetClient>, wallet: string, order: OrderToPlace): Promise<Uint8Array<ArrayBuffer>> {
+  const unbuilt = Transaction.fromKind(order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request));
+  unbuilt.setSender(wallet);
+  const bytes = await inStep(() => unbuilt.build({ client }));
+  // A Sui node fills in what Aftermath left open, so only the built bytes say what the wallet signs.
+  const transaction = Transaction.from(bytes);
+  const differs = orderDiffers(transaction, order);
   // The saved signature may be the damaged part: the next press asks the wallet for it again.
   if (differs === "wallet") forgetCredential(wallet);
   asAskedFor(differs);
-  transaction.setSender(wallet);
-  const bytes = await inStep(() => transaction.build({ client }));
-  const tried = await inStep(() => client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } }));
+  const tried = await inStep(() => client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true, bcs: true } }));
   if (tried.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain, so it was not signed.");
+  if (!triedExactly(bytes, tried)) throw new OrderSignError("Sui did not try this exact order, so it was not signed. Try again.");
   asAskedFor(spendDiffers(transaction, tried.Transaction, order));
   return bytes;
 }
@@ -134,9 +137,9 @@ async function buildOrder(client: ReturnType<typeof createMainnetClient>, wallet
  * as the market moves while Aftermath builds the order.
  */
 export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, { checkPrice, beforeSend, sent }: OrderSteps): Promise<Placed> {
-  const { signature } = await ensureCredential(signer);
+  await ensureCredential(signer);
   const client = createMainnetClient();
-  const bytes = await buildOrder(client, signer.address, order, signature);
+  const bytes = await buildOrder(client, signer.address, order);
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");

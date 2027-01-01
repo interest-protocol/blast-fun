@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { PublicKey } from "@mysten/sui/cryptography";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { Transaction } from "@mysten/sui/transactions";
-import { toBase64 } from "@mysten/sui/utils";
+import { PasskeyPublicKey } from "@mysten/sui/keypairs/passkey";
+import { Secp256k1Keypair } from "@mysten/sui/keypairs/secp256k1";
+import { Secp256r1Keypair } from "@mysten/sui/keypairs/secp256r1";
+import { MultiSigPublicKey } from "@mysten/sui/multisig";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { toZkLoginPublicIdentifier } from "@mysten/sui/zklogin";
 
-import { aftermathOrder, orderSpend } from "../../../../../test/fixtures/launchpad/aftermath-order.ts";
+import { aftermathOrder, builtOffline, orderSpend } from "../../../../../test/fixtures/launchpad/aftermath-order.ts";
 import { SUI_TYPE, type DcaOrderRequest, type LimitOrderRequest } from "./aftermath-orders.ts";
-import { orderDiffers, spendDiffers, type OrderToPlace } from "./order-transaction.ts";
+import { orderDiffers, spendDiffers, triedExactly, type OrderToPlace } from "./order-transaction.ts";
 
 const wallet = new Ed25519Keypair();
 const key = wallet.getPublicKey().toSuiBytes();
@@ -16,10 +21,8 @@ const limit: Readonly<{ kind: "limit"; request: LimitOrderRequest }> = { kind: "
 const strategy = { minPrice: 2_345_678n, maxPrice: 2n ** 64n - 1n };
 const dca: Readonly<{ kind: "dca"; request: DcaOrderRequest }> = { kind: "dca", request: { ...both, allocateCoinAmount: 9_000_000_003n, coinPerTradeAmount: 3_000_000_001n, tradesAmount: 3, frequencyMs: 3_600_000, delayTimeMs: 0, maxAllowableSlippageBps: 100, strategy } };
 
-/** A wallet's signature opens with its kind of key: 0 for Ed25519, 5 for a Google sign-in. */
-const signature = (kind = 0) => toBase64(Uint8Array.of(kind, 1, 2));
 /** What is said of the transaction built for `built` when `asked` was asked for. */
-const differs = (asked: OrderToPlace, built: OrderToPlace = asked, changes: Parameters<typeof aftermathOrder>[1] = {}) => orderDiffers(aftermathOrder(built, { key, ...changes }), asked, signature());
+const differs = (asked: OrderToPlace, built: OrderToPlace = asked, changes: Parameters<typeof aftermathOrder>[1] = {}) => orderDiffers(aftermathOrder(built, { key, ...changes }), asked);
 const withRequest = <Order extends OrderToPlace>(order: Order, change: Partial<Order["request"]>) => ({ ...order, request: { ...order.request, ...change } }) as Order;
 
 test("an order that is exactly what was asked for passes", () => {
@@ -45,21 +48,72 @@ for (const [part, change] of [
 
 test("more trades, someone else's key or a second order never pass", () => {
   assert.equal(differs(dca, withRequest(dca, { tradesAmount: 4 }), { gas: 150_000_000n }), "trades");
-  assert.equal(differs(limit, limit, { key: new Ed25519Keypair().getPublicKey().toSuiBytes() }), "wallet");
   assert.equal(differs(limit, limit, { key: new Uint8Array() }), "wallet");
   assert.equal(differs(dca, dca, { twice: true }), "one order");
-  assert.equal(orderDiffers(new Transaction(), dca, signature()), "one order");
+  assert.equal(orderDiffers(new Transaction(), dca), "one order");
 });
 
-test("a key of another kind passes only for a wallet that signs with that kind", () => {
-  const google = aftermathOrder(limit, { key: Uint8Array.of(5, 7) });
-  assert.equal(orderDiffers(google, limit, signature(5)), null);
-  assert.equal(orderDiffers(google, limit, signature()), "wallet");
-  assert.equal(orderDiffers(aftermathOrder(limit, { key }), limit, signature(5)), "wallet");
+/** Every kind of wallet there is, twice: two people with the same kind. */
+const passkey = (keypair: Secp256r1Keypair) => new PasskeyPublicKey(keypair.getPublicKey().toRawBytes());
+const together = (threshold: number) => MultiSigPublicKey.fromPublicKeys({ threshold, publicKeys: [{ publicKey: wallet.getPublicKey(), weight: 1 }, { publicKey: new Secp256k1Keypair().getPublicKey(), weight: 1 }] });
+const ISSUER = "https://accounts.google.com";
+const KINDS: readonly (readonly [kind: string, mine: PublicKey, theirs: PublicKey])[] = [
+  ["Ed25519", new Ed25519Keypair().getPublicKey(), new Ed25519Keypair().getPublicKey()],
+  ["Secp256k1", new Secp256k1Keypair().getPublicKey(), new Secp256k1Keypair().getPublicKey()],
+  ["Secp256r1", new Secp256r1Keypair().getPublicKey(), new Secp256r1Keypair().getPublicKey()],
+  ["a Google sign-in", toZkLoginPublicIdentifier(12_345n, ISSUER, { legacyAddress: false }), toZkLoginPublicIdentifier(54_321n, ISSUER, { legacyAddress: false })],
+  // A seed that starts with a zero byte has two addresses, one per way to write it.
+  ["an older Google sign-in", toZkLoginPublicIdentifier(67_890n, ISSUER, { legacyAddress: true }), toZkLoginPublicIdentifier(98_765n, ISSUER, { legacyAddress: true })],
+  ["a passkey", passkey(new Secp256r1Keypair()), passkey(new Secp256r1Keypair())],
+  ["several keys together", together(1), together(2)],
+];
+
+for (const [kind, mine, theirs] of KINDS) test(`an order passes with the wallet's own key only: ${kind}`, () => {
+  for (const order of [limit, dca]) {
+    const asked = withRequest(order, { walletAddress: mine.toSuiAddress() });
+    assert.equal(differs(asked, asked, { key: mine.toSuiBytes() }), null);
+    assert.equal(differs(asked, asked, { key: theirs.toSuiBytes() }), "wallet", "someone else's, of the same kind");
+    for (const [other, their] of KINDS) if (other !== kind) assert.equal(differs(asked, asked, { key: their.toSuiBytes() }), "wallet", other);
+  }
+});
+
+test("a key whose address can't be worked out never passes", () => {
+  for (const unreadable of [Uint8Array.of(5, 7), Uint8Array.of(3), Uint8Array.of(99, ...key.slice(1)), key.slice(0, -1)]) assert.equal(differs(limit, limit, { key: unreadable }), "wallet");
+});
+
+test("an order that someone else sends or pays for never passes", () => {
+  for (const change of ["setSender", "setGasOwner"] as const) {
+    const transaction = aftermathOrder(limit, { key });
+    transaction[change](other);
+    assert.equal(orderDiffers(transaction, limit), "sender");
+  }
+});
+
+test("only a trial of the very bytes to sign counts, paid by the wallet", async () => {
+  const bytes = await builtOffline(aftermathOrder(limit, { key }));
+  const another = await builtOffline(aftermathOrder(limit, { key }), 2);
+  const tried = (bcs: Uint8Array | undefined, of = bcs ?? bytes, gasPaymentMocked = false) => triedExactly(bytes, { gasPaymentMocked, Transaction: { bcs, effects: { transactionDigest: TransactionDataBuilder.getDigestFromBytes(of) } } });
+  assert.deepEqual([tried(bytes), tried(another), tried(bytes, bytes, true)], [true, false, false]);
+  assert.deepEqual([tried(undefined, bytes), tried(undefined, another)], [true, false], "without bytes its digest says it");
+});
+
+test("a fee from the wallet's own balance may be tried with the coins Sui picks, and nothing else may differ", () => {
+  const order = inUsd(limit);
+  const data = (change: Readonly<{ price?: number; payment?: readonly string[]; request?: Partial<LimitOrderRequest> }> = {}) => {
+    const transaction = aftermathOrder(withRequest(order, change.request ?? {}), { key, withdrawn: true });
+    transaction.setGasPrice(change.price ?? 1);
+    transaction.setGasBudget(5_000_000);
+    return new TransactionDataBuilder(transaction.getData()).build({ overrides: { gasData: { payment: (change.payment ?? []).map((objectId) => ({ objectId, version: "1", digest: "11111111111111111111111111111111" })) } } });
+  };
+  const passes = (signed: Uint8Array, bcs: Uint8Array) => triedExactly(signed, { gasPaymentMocked: false, Transaction: { bcs, effects: { transactionDigest: "" } } });
+  const coin = { payment: [`0x${"4".repeat(64)}`] };
+  assert.deepEqual([passes(data(), data()), passes(data(), data(coin))], [true, true]);
+  for (const change of [{ price: 2 }, { request: { allocateCoinAmount: 1n } }]) assert.equal(passes(data(), data({ ...coin, ...change })), false);
+  assert.equal(passes(data(coin), data({ payment: [other] })), false, "a coin that is named is the one that pays");
 });
 
 test("the keeper's own coin never holds more than its gas, though the sum that leaves the wallet is right", () => {
-  for (const order of [limit, dca]) for (const change of [{ swapped: true }, { toppedUp: true }, { swapped: true, withdrawn: true }]) assert.equal(differs(order, order, change), "keeper gas");
+  for (const order of [limit, dca]) for (const change of [{ swapped: true }, { toppedUp: true }, { skimmed: true }, { swapped: true, withdrawn: true }]) assert.equal(differs(order, order, change), "keeper gas");
   assert.equal(differs(limit, limit, { gas: 50_000_001n }), "keeper gas");
   assert.equal(differs(dca, dca, { gas: 150_000_000n }), null, "0.05 SUI for each of three trades");
 });
