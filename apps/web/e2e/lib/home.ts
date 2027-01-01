@@ -410,9 +410,14 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   }
   const stubSocket = new URL(STUB_URL).host;
   const laneEvent = `event: ${HOME_LANE_EVENT}\ndata: `;
+  // From the request for another page until that page is there, what arrives is still the old page's.
+  let leaving = false;
+  let sockets = new Set<unknown>();
   page.on("websocket", (ws) => {
     if (new URL(ws.url()).host !== stubSocket) return;
+    sockets.add(ws);
     ws.on("framereceived", (frame) => {
+      if (leaving || !sockets.has(ws)) return;
       const payload = String(frame.payload);
       if (payload.startsWith(laneEvent)) {
         const lane = homeLaneFrameSchema.parse(JSON.parse(payload.slice(laneEvent.length)));
@@ -427,7 +432,18 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
       markFresh("market");
       if (payload.includes('"home_lanes":true')) markFresh("home_lanes");
     });
-    ws.on("close", () => fresh.clear());
+    ws.on("close", () => { if (sockets.has(ws)) fresh.clear(); });
+  });
+  page.on("request", (request) => {
+    if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+    leaving = true;
+    fresh.clear();
+  });
+  page.on("framenavigated", (frame) => {
+    // A change of address within the page asks for nothing, and keeps its socket.
+    if (!leaving || frame !== page.mainFrame()) return;
+    leaving = false;
+    sockets = new Set();
   });
   const live: Home["live"] = ({ scope = "market", timeoutMs = 20_000 } = {}) => fresh.has(scope) ? Promise.resolve() : new Promise<void>((resolve, reject) => {
     const waiting = freshWaiters.get(scope) ?? new Set<() => void>();

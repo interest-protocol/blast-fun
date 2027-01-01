@@ -36,6 +36,19 @@ for (const path of [...Object.values(PAGES), "/dev/ui/frame/bridge-live", "/no-s
   }
   console.log(`${status} ${path} in ${((performance.now() - started) / 1000).toFixed(1)}s`);
 }
+// What a page asks for once it runs, such as the live prices' ticket, is built at its first use too. A share's first test waited for that
+// longer than it may. So a browser opens Home and Launch first, and asks nobody but this machine.
+const { chromium } = await import("playwright-core");
+const { chromePath } = await import("./lib/chrome.ts");
+const browser = await chromium.launch({ executablePath: chromePath() });
+const visitor = await browser.newPage();
+await visitor.route((url) => url.hostname !== new URL(site).hostname && url.hostname !== "127.0.0.1", (route) => route.abort());
+for (const path of ["/", "/launch"]) {
+  const started = performance.now();
+  const settled = await visitor.goto(new URL(path, site).href, { waitUntil: "networkidle", timeout: 90_000 }).then(() => "settled", ({ name }) => name);
+  console.log(`${settled} ${path} in a browser in ${((performance.now() - started) / 1000).toFixed(1)}s`);
+}
+await browser.close();
 
 const state = mkdtempSync(join(tmpdir(), "e2e-"));
 /** Runs one file. A second run repeats only what failed: the state file remembers the rest. */
