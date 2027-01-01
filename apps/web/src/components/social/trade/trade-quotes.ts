@@ -21,6 +21,7 @@ import { requoteInMs } from "../trades/trade-quote-view";
  *   priced from the browser's route (`routed`) is asked again every
  *   `shownRefreshMs` where the surface wants it, and one priced by our server
  *   every `serverRefreshMs`, which is longer because each ask costs the server;
+ *   a trade of its coins told by the live socket brings that forward (`movedQuoteDueInMs`);
  *   `rate_limited` after its `Retry-After`; another failure after `retryMs`,
  *   where the surface wants it.
  */
@@ -30,6 +31,11 @@ export const TRADE_QUOTE_DEBOUNCE_MS = 250;
 export const TRADE_QUOTE_SHOWN_REFRESH_MS = 20_000;
 /** An estimate only our server can price (an Aftermath coin, a pair Cetus does not route) is asked again this often while it is on screen. */
 export const TRADE_QUOTE_SERVER_REFRESH_MS = 60_000;
+/** After a trade of its coins, an estimate on screen is asked again this soon after its last answer: priced from the browser's route, or by our server. */
+export const TRADE_QUOTE_MOVED_MS = 3_000;
+export const TRADE_QUOTE_SERVER_MOVED_MS = 5_000;
+/** An answer asked sooner than this after a trade may be from before it (an aggregator or a node behind): it is asked once more. */
+export const TRADE_QUOTE_SETTLE_MS = 3_000;
 /** A failed or refused quote is asked again after this long, or its `Retry-After` (Blast mode's composer). */
 export const TRADE_QUOTE_RETRY_MS = 5_000;
 /** `rate_limited` without a `Retry-After` is asked again after this long. */
@@ -114,6 +120,15 @@ export function tradeQuoteDueInMs(
   const reason = state.quote.unavailable_reason;
   if (reason === "not_tradable" || reason === "pool_unavailable") return TRADE_QUOTE_RETRY_MS;
   return shownRefreshMs(state, policy);
+}
+
+/**
+ * When an estimate (asked at `askedAtMs`) is asked again because its coins traded at `movedAtMs`, from its answer. Null:
+ * it already holds that trade, or it is not an estimate that refreshes (an offered quote, a refusal), so its own time stands.
+ */
+export function movedQuoteDueInMs(shown: ShownEstimate, askedAtMs: number, movedAtMs: number, policy: TradeQuotePolicy): number | null {
+  if (askedAtMs >= movedAtMs + TRADE_QUOTE_SETTLE_MS || !shown.quote || shown.quote.quote_id !== null || shownRefreshMs(shown, policy) === null) return null;
+  return shown.routed === true ? TRADE_QUOTE_MOVED_MS : TRADE_QUOTE_SERVER_MOVED_MS;
 }
 
 type ShownEstimate = Readonly<{ quote: SocialTradeQuote | null; routed?: boolean }>;

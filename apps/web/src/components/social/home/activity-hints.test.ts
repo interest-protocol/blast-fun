@@ -16,6 +16,7 @@ import {
   socketHintStream,
   STABLE_MS,
   tabActivityHints,
+  watchTrades,
   type ActivityHintsDependencies,
   type HintSocket,
 } from "./activity-hints.ts";
@@ -252,6 +253,16 @@ test("a browser tab spreads plain looks across tabs, but lifecycle and coin hint
   tape.off();
   w.advance(1_000);
   assert.equal(tape.looks.length, looks, "unsubscribed before due");
+});
+
+test("a surface whose reads do not land on our origin spreads over its own, shorter time", () => {
+  const w = world({ spreadMs: 1_000, random: () => 0.5 });
+  const looks: number[] = [];
+  w.hints.subscribe("curve-quote", () => looks.push(w.now()), undefined, 250);
+  w.live();
+  const at = w.now();
+  w.advance(125);
+  assert.deepEqual(looks, [at + 125]);
 });
 
 test("R3-26-AC-5: 50 hints in one second look at most once per surface per second, each surface on its own", () => {
@@ -651,6 +662,22 @@ test("a tab without a market stream gets its hints over an activity-only market 
     assert.deepEqual(asked, ["/api/launchpad/market/ticket"]);
     assert.deepEqual(opened.map(({ url }) => url), ["wss://live.blast.test/v1/socket?activity=true"]);
     off();
+
+    const coin = `0x${"c".repeat(64)}::coin::COIN`;
+    const sale = `0x${"a".repeat(64)}`;
+    const accepted: ((hint: FreshnessHint) => boolean)[] = [];
+    const subscribe = mock.method(shared, "subscribe", (_surface: string, _signal: unknown, accepts: (hint: FreshnessHint) => boolean) => { accepted.push(accepts); return () => undefined; });
+    watchTrades("trade-quote", ["0x2::sui::SUI", coin, sale], () => undefined);
+    subscribe.mock.restore();
+    const tells = (hint: Partial<FreshnessHint>) => accepted[0]!({ atMs: 0, cause: "hint", ...hint });
+    const trade = { checkpoint: 1, cursor: "1:0:0:0" };
+    assert.equal(tells({ trade: { ...trade, coinType: coin } }), true);
+    assert.equal(tells({ trade: { ...trade, presaleId: sale } }), true, "a hint may name only the sale");
+    assert.equal(tells({ trade: { ...trade, coinType: `0x${"d".repeat(64)}::coin::COIN` } }), false);
+    assert.equal(tells({ trade }), false);
+    assert.equal(tells({ presaleId: sale, lifecycle: "funded" }), false);
+    assert.equal(tells({ cause: "connect" }), true, "a trade may have come while the socket was opening");
+    assert.equal(tells({ cause: "resync" }), true);
   } finally {
     for (const key of keys) {
       if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);

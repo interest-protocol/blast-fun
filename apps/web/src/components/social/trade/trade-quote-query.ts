@@ -11,7 +11,8 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 
 import { useSocialViewer } from "../SignInGate";
-import { DEFAULT_TRADE_QUOTE_POLICY, tradeQuoteDueInMs, tradeQuoteKey, type TradeQuoteFailure, type TradeQuotePolicy, type TradeQuoteRead, type TradeQuoteSnapshot } from "./trade-quotes";
+import { watchTrades } from "../home/activity-hints.ts";
+import { DEFAULT_TRADE_QUOTE_POLICY, movedQuoteDueInMs, TRADE_QUOTE_SERVER_MOVED_MS, TRADE_QUOTE_SETTLE_MS, tradeQuoteDueInMs, tradeQuoteKey, type TradeQuoteFailure, type TradeQuotePolicy, type TradeQuoteRead, type TradeQuoteSnapshot } from "./trade-quotes";
 
 /**
  * The one trade-quote engine (OA-38; the rules are `trade-quotes.ts`): a
@@ -28,6 +29,7 @@ import { DEFAULT_TRADE_QUOTE_POLICY, tradeQuoteDueInMs, tradeQuoteKey, type Trad
  *   `Retry-After` on `rate_limited`, …), never while `held` (a trade is
  *   running) or while the tab is hidden. `staleTime` is the same moment, so a surface that comes back
  *   inside it, or typing back to an amount, reads the cache.
+ * - Told of a trade (`watch`), an estimate is asked again at once or as soon as its last answer is old enough.
  * - At expiry the surface draws again, so its button reads the quote as stale.
  *
  * The re-ask is a timer on the answer's own due time, not `refetchInterval`:
@@ -59,6 +61,8 @@ export type TradeQuoteOptions = Readonly<{
   /** The surface's timers, fixed for its life; the system's by default. */
   timers?: TradeQuoteTimers;
   policy?: Partial<TradeQuotePolicy>;
+  /** The coins (types and presale ids) whose trades, told by the live socket, ask the estimate again sooner than its timer. */
+  watch?: readonly string[];
   /**
    * Other questions the surface may ask next (the amount presets), read into
    * the cache once while it is active, so picking one shows its answer at once.
@@ -153,7 +157,9 @@ export function useTradeQuoteQuery(options: TradeQuoteOptions): TradeQuoteState 
   );
 
   const { answered, failure, ...snapshot } = quoteQuerySnapshot(query, key, asked);
-  const liveness = useTradeQuoteLiveness(query, answered, failure, JSON.stringify(quoteRead.queryKey), asked, held, policy, timers);
+  // Watched without an amount too: an estimate cached for one typed again must not hide a trade told meanwhile.
+  const watched = active && options.watch?.length ? [...options.watch].sort().join(" ") : null;
+  const liveness = useTradeQuoteLiveness(query, answered, failure, JSON.stringify(quoteRead.queryKey), asked, held, policy, timers, watched);
   const { refetch } = query;
   return {
     ...snapshot,
@@ -192,7 +198,7 @@ function quoteQueryOptions(request: SocialTradeQuoteRequest | null, read: TradeQ
 }
 
 function useTradeQuoteLiveness(
-  query: UseQueryResult<Answered, Error>, answered: Answered | undefined, failure: TradeQuoteFailure | null, queryIdentity: string, asked: boolean, held: boolean, policy: TradeQuotePolicy, timers: RefObject<TradeQuoteTimers>,
+  query: UseQueryResult<Answered, Error>, answered: Answered | undefined, failure: TradeQuoteFailure | null, queryIdentity: string, asked: boolean, held: boolean, policy: TradeQuotePolicy, timers: RefObject<TradeQuoteTimers>, watched: string | null,
 ) {
   const { refetch, isFetching, dataUpdatedAt, errorUpdatedAt, error } = query;
 
@@ -200,13 +206,25 @@ function useTradeQuoteLiveness(
   const dueQuote = answered?.quote ?? null;
   const dueFailure = failure;
   const routed = answered?.routed === true;
-  const latest = useRef({ quote: dueQuote, failure: dueFailure, routed, policy });
+  const askedAt = answered?.at ?? 0;
+  const latest = useRef({ quote: dueQuote, failure: dueFailure, routed, policy, askedAt, watched });
+  /** When the watched pair last traded, as far as it was told. */
+  const movedAt = useRef(Number.NEGATIVE_INFINITY);
+  /** When our server may next be asked because of a trade, whichever amount is shown: its floor after the last answer, or a refusal's wait. */
+  const serverFreeAt = useRef(0);
+  const reschedule = useRef<() => void>(() => undefined);
   const [clockMs, setClockMs] = useState(Date.now);
   useEffect(() => {
-    latest.current = { quote: dueQuote, failure: dueFailure, routed, policy };
+    latest.current = { quote: dueQuote, failure: dueFailure, routed, policy, askedAt, watched };
   });
   useEffect(() => {
     const clock = timers.current;
+    const shown = latest.current;
+    if (shown.failure !== null) {
+      serverFreeAt.current = Math.max(serverFreeAt.current, errorUpdatedAt + (tradeQuoteDueInMs(shown, errorUpdatedAt, shown.policy) ?? 0));
+    } else if (!shown.routed && shown.quote !== null) {
+      serverFreeAt.current = Math.max(serverFreeAt.current, dataUpdatedAt + TRADE_QUOTE_SERVER_MOVED_MS);
+    }
     let handle: unknown;
     const cancel = () => {
       if (handle !== undefined) clock.clear(handle);
@@ -218,10 +236,13 @@ function useTradeQuoteLiveness(
       const state = latest.current;
       // Retry-After and shown-only refresh keep their original deadline across tab suspension.
       const answeredAt = state.failure === null ? dataUpdatedAt : errorUpdatedAt;
-      const due = tradeQuoteDueInMs(state, answeredAt, state.policy);
-      if (due === null) return;
+      const own = tradeQuoteDueInMs(state, answeredAt, state.policy);
+      if (own === null) return;
+      // A failure keeps its own wait, however many trades are told.
+      const moved = state.failure === null && state.watched !== null ? movedQuoteDueInMs(state, state.askedAt, movedAt.current, state.policy) : null;
+      const movedDeadline = moved === null ? Infinity : Math.max(answeredAt + moved, serverFreeAt.current);
       const busy = error instanceof QuoteBusyRefusal;
-      const deadline = answeredAt + due + (busy ? error.retryJitterMs : 0);
+      const deadline = Math.min(answeredAt + own + (busy ? error.retryJitterMs : 0), movedDeadline);
       const retry = () => {
         handle = undefined;
         if (document.visibilityState === "hidden") return;
@@ -230,6 +251,8 @@ function useTradeQuoteLiveness(
           handle = clock.after(retry, deadline - Date.now());
           return;
         }
+        // Counted from the ask, so an amount shown while this one is out waits too.
+        if (!state.routed) serverFreeAt.current = Math.max(serverFreeAt.current, Date.now() + TRADE_QUOTE_SERVER_MOVED_MS);
         void refetch();
       };
       handle = clock.after(retry, Math.max(0, deadline - Date.now()));
@@ -241,12 +264,26 @@ function useTradeQuoteLiveness(
       schedule();
     };
     document.addEventListener("visibilitychange", visibilityChanged);
+    reschedule.current = schedule;
     schedule();
     return () => {
+      reschedule.current = () => undefined;
       cancel();
       document.removeEventListener("visibilitychange", visibilityChanged);
     };
   }, [asked, held, isFetching, queryIdentity, dataUpdatedAt, errorUpdatedAt, error, refetch, timers]);
+
+  useEffect(() => {
+    if (watched === null) return undefined;
+    const off = watchTrades("trade-quote", watched.split(" "), () => {
+      movedAt.current = Date.now();
+      reschedule.current();
+    });
+    // Nothing was told of this pair until now, so an estimate kept from before is asked once more; one asked from here on is not.
+    movedAt.current = Date.now() - TRADE_QUOTE_SETTLE_MS;
+    reschedule.current();
+    return off;
+  }, [watched]);
 
   // The moment an offered quote expires, the surface draws again (its button reads the quote as stale).
   const expiresAt = answered?.quote.expires_at_ms ?? null;

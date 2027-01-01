@@ -61,6 +61,8 @@ export type CurveTradeSession = Readonly<{
   rereadCurve(signal: AbortSignal, wanted: () => boolean): Promise<void>;
   /** When the curve was last asked for and answered. */
   curveReadAt(): number;
+  /** When `rereadCurve` last failed, until one is answered: its caller lets the node rest. */
+  curveFailedAt(): number;
   /** The connected wallet's balances, once a wallet is connected. */
   balances: Balances;
   balancesPending?: boolean;
@@ -237,7 +239,7 @@ export function CurveTradeProvider({
   const [trades] = useState(() => ledger ?? tradeLedger());
   const [refreshes, setRefreshes] = useState(0);
   const nextRefresh = useRef(0);
-  const { curve, curveGeneration, curveRef, launch, rereadCurve, curveReadAt } = useCurveReads({ chain, deployment, launchId, initial: initialCurve, refreshes, wallet: walletIdentity });
+  const { curve, curveGeneration, curveRef, launch, rereadCurve, curveReadAt, curveFailedAt } = useCurveReads({ chain, deployment, launchId, initial: initialCurve, refreshes, wallet: walletIdentity });
   const [balanceRead, setBalanceRead] = useState<Readonly<{ identity: string; value: Balances }> | null>(null);
   // Every change of the trader's own, on this rail or elsewhere, makes the balances read before it wrong.
   const ownChanges = useWalletBalanceRevision();
@@ -424,7 +426,7 @@ export function CurveTradeProvider({
 
   return (
     <Session
-      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, rereadCurve, curveReadAt, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
+      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, rereadCurve, curveReadAt, curveFailedAt, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
     >
       {children}
     </Session>

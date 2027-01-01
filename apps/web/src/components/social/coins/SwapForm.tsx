@@ -264,6 +264,7 @@ function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, orderin
     active,
     scope: "estimate",
     policy: ESTIMATE_POLICY,
+    watch: [inCoin, outCoin].flatMap(({ coinType, presale }) => presale ? [coinType, presale.presaleId] : [coinType]),
   });
   // Per mount, so a press never joins a sealed quote cached by an earlier mount of the sheet.
   const [mount] = useState(newKey);

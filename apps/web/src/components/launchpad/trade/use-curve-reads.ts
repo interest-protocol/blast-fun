@@ -31,6 +31,8 @@ export function useCurveReads({ chain, deployment, launchId, initial, refreshes,
   const [{ curve, generation, known }, setRead] = useState(() => opening(initial));
   const curveRef = useRef(curve);
   const answeredAt = useRef(initial?.status === "ok" ? initial.curve.observation.observedAtMs : Number.NEGATIVE_INFINITY);
+  /** When a re-read last failed, until one is answered. Kept here, so a panel that closes and opens still lets the node rest. */
+  const failedAt = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
     if (curve.status === "ok") curveRef.current = curve;
   }, [curve]);
@@ -49,10 +51,16 @@ export function useCurveReads({ chain, deployment, launchId, initial, refreshes,
   const rereadCurve = useCallback(async (signal: AbortSignal, wanted: () => boolean) => {
     const at = Date.now();
     const read = await readCurve(chain.client, deployment, launchId, at, signal);
-    if (read.status !== "ok" || !wanted()) return;
+    if (!wanted()) return;
+    if (read.status !== "ok") {
+      failedAt.current = Date.now();
+      return;
+    }
+    failedAt.current = Number.NEGATIVE_INFINITY;
     answeredAt.current = at;
     setRead((last) => isNewerCurve(read, last.curve) ? { ...last, curve: read, known: read } : last);
   }, [chain, deployment, launchId]);
   const curveReadAt = useCallback(() => answeredAt.current, []);
-  return { curve, curveGeneration: generation, curveRef, launch: known?.curve.launch ?? null, rereadCurve, curveReadAt };
+  const curveFailedAt = useCallback(() => failedAt.current, []);
+  return { curve, curveGeneration: generation, curveRef, launch: known?.curve.launch ?? null, rereadCurve, curveReadAt, curveFailedAt };
 }
