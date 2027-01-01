@@ -35,7 +35,7 @@ export function followPathParameter(request: Request, prefix: string, pattern: R
 }
 
 /** A `204` with the kit's headers for a `no-store` route. */
-function noContent(context: SocialRequestContext): Response {
+export function noContent(context: SocialRequestContext): Response {
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store", "X-Request-ID": context.requestId } });
 }
 

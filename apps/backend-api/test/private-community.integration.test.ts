@@ -242,6 +242,32 @@ test(
       assert.equal(keys.status, 200);
       assert.deepEqual((await keys.json()).keys, [presaleId]);
       assert.equal((await call(`me/watchlist/${presaleId}`, "DELETE")).status, 204);
+      const layoutId = randomUUID();
+      let { revision } = await (await call("me/chart-setup")).json();
+      const chart = (path: string, method: string, more: object) =>
+        call(
+          `me/chart-setup${path}`,
+          method,
+          JSON.stringify({ owner: accountId, generation: 0, revision: revision++, ...more }),
+        );
+      const layout = { name: "Swing", settings: { style: "字".repeat(5_000) } };
+      const drawings = [{ id: "d1", tool: "line", points: [] }];
+      assert.equal((await chart(`/layouts/${layoutId}`, "PUT", layout)).status, 204);
+      assert.equal(
+        (await chart("/drawings", "PUT", { coin: "0x2::sui::SUI", put: drawings })).status,
+        204,
+      );
+      assert.equal(
+        (await chart("", "PUT", { layout_id: layoutId, settings: { indicators: "MA" } })).status,
+        204,
+      );
+      const setup = await call("me/chart-setup?coin=0x2%3A%3Asui%3A%3ASUI");
+      assert.equal(setup.headers.get("cache-control"), "private, no-store");
+      const saved = await setup.json();
+      assert.deepEqual([saved.layout_id, saved.drawings], [layoutId, drawings]);
+      assert.deepEqual(saved.layouts[0].settings, { ...layout.settings, indicators: "MA" });
+      assert.equal((await chart(`/layouts/${layoutId}`, "DELETE", {})).status, 204);
+      assert.deepEqual((await (await call("me/chart-setup")).json()).layouts, []);
       // No catalog term/provider fetch: only empty watchlist page is requested.
       const list = await call("me/watchlist");
       assert.equal(list.status, 200);

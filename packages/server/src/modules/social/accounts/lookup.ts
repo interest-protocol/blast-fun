@@ -11,12 +11,17 @@ export async function accountIdOf(
   return result.rows[0]?.account_id ?? null;
 }
 
-/** Serializes capped social writes without blocking foreign-key references to the account. */
+/**
+ * Serializes capped social writes without blocking foreign-key references to the account. False if the account was closed,
+ * which may have happened after the request was let in and while this waited.
+ */
 export async function lockSocialAccount(
   social: ReadableDatabase,
   accountId: string,
-): Promise<void> {
-  await social.read("SELECT 1 FROM social_accounts WHERE account_id = $1 FOR NO KEY UPDATE", [
-    accountId,
-  ]);
+): Promise<boolean> {
+  const { rows } = await social.read<{ active: boolean }>(
+    "SELECT deleted_at IS NULL AS active FROM social_accounts WHERE account_id = $1 FOR NO KEY UPDATE",
+    [accountId],
+  );
+  return rows[0]?.active ?? false;
 }
