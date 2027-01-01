@@ -20,7 +20,7 @@ function world(change: Partial<OutsideDataDependencies> = {}) {
   const data = createOutsideData({
     largeCoins: async () => { reads += 1; return { value: sui(String(price)), readAtMs: ms }; },
     perps: () => ({ list: async () => { reads += 1; return { markets: [perp], missing: ["parchment"], readAtMs: ms }; }, lines: async () => { reads += 1; return { from_ms: 0, step_ms: 1, lines: [] }; } }),
-    xIds: async () => ["1"], followers: { warm: async () => ({ unread: 0, stale: 0 }), facts: () => new Map() }, now: () => ms, ...change,
+    xIds: async () => ["1"], followers: { takeShared: async () => ({ unread: 0, stale: 0 }), facts: () => new Map() }, now: () => ms, ...change,
   });
   return { data, reads: () => reads, later: (by: number) => { ms += by; price += 1; } };
 }
@@ -75,14 +75,13 @@ test("perps that are off are never asked, and no market at all is a failure", as
   assert.deepEqual([data.copy([]).perps.state, data.copy([]).large.state], ["failed", "ready"]);
 });
 
-test("the X pass warms the accounts that Home can show, and stops when the server does", async () => {
-  const warmed: string[][] = [];
+test("the X pass takes the accounts that Home can show", async () => {
+  const taken: string[][] = [];
   const fact: XFact = { state: "known", failed: false, followers: 5, handle: "maya", readAtMs: NOW };
-  const followers = { warm: async (ids: readonly string[]) => { warmed.push([...ids]); return { unread: 1, stale: 0 }; }, facts: (ids: readonly string[]) => new Map(ids.map((id) => [id, fact])) };
+  const followers = { takeShared: async (ids: readonly string[]) => { taken.push([...ids]); return { unread: 1, stale: 0 }; }, facts: (ids: readonly string[]) => new Map(ids.map((id) => [id, fact])) };
   const { data } = world({ followers, xIds: async () => ["7", "8"] });
   await data.keepFollowersReady();
-  await data.keepFollowersReady(AbortSignal.abort());
-  assert.deepEqual(warmed, [["7", "8"]]);
+  assert.deepEqual(taken, [["7", "8"]]);
   assert.equal(data.copy(["7"]).x.get("7"), fact);
   await world({ followers, xIds: away }).data.keepFollowersReady();
 });

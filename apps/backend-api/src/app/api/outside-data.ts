@@ -17,7 +17,7 @@ export function keepOutsideDataReady(
       Effect.repeat(Schedule.fixed(OUTSIDE_DATA_MS)),
       Effect.forkScoped,
     ),
-    Effect.promise((signal) => data.keepFollowersReady(signal)).pipe(
+    Effect.promise(() => data.keepFollowersReady()).pipe(
       Effect.repeat(Schedule.spaced(OUTSIDE_X_MS)),
       Effect.forkScoped,
     ),

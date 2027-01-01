@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
-import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { socialDataClient, type SocialDataClient, type SocialDataUser } from "@blast/server/modules/social/social-data/client.ts";
@@ -23,9 +22,6 @@ import { socialDataClient, type SocialDataClient, type SocialDataUser } from "@b
  * answered without (suspended, deleted, protected) is asked for again after an
  * hour. A failed call says nothing about its ids: they stay queued behind the
  * breaker's wait (`social-data/client.ts`).
- *
- * `warm` runs on a clock (`outside-data/`), for accounts that nobody may have looked at yet. It takes what the
- * fleet has, which is free, and may ask SocialData only within its own small part of the same day's count.
  */
 export const X_USERS_PER_REQUEST = 100;
 export const X_FOLLOWERS_FRESH_MS = 6 * 60 * 60 * 1000;
@@ -66,8 +62,8 @@ export type XFollowerCache = Readonly<{
   handles(ids: readonly string[]): ReadonlyMap<string, string>;
   /** What is known of each of `ids` now. It counts nothing and starts nothing. */
   facts(ids: readonly string[]): ReadonlyMap<string, XFact>;
-  /** Takes the fleet's profiles for `ids`, and asks for at most one batch of the rest within `warmLookups`: the ones nobody read, in their order, then the oldest. */
-  warm(ids: readonly string[], signal?: AbortSignal): Promise<Readonly<{ unread: number; stale: number }>>;
+  /** Takes the profiles of `ids` that the fleet has, which is free, and says how many nobody has and how many are due again. SocialData is not asked. */
+  takeShared(ids: readonly string[]): Promise<Readonly<{ unread: number; stale: number }>>;
   /** Resolves when the queued refresh (if any) settles; for tests. */
   settled(): Promise<void>;
 }>;
@@ -86,8 +82,6 @@ function parseEntry(raw: string | null): Entry | null {
 export function createXFollowerCache(options: Readonly<{
   client: SocialDataClient | null;
   dailyLookups: number;
-  /** `warm` asks for nothing once the fleet has asked for this many today, whoever wanted them. 0, the default: never. */
-  warmLookups?: number;
   now?: () => number;
 }>): XFollowerCache {
   const now = options.now ?? Date.now;
@@ -122,8 +116,8 @@ export function createXFollowerCache(options: Readonly<{
     if (entries.size > X_FOLLOWERS_MAX_ENTRIES) entries.delete(entries.keys().next().value!);
   }
 
-  /** Takes the fleet's profiles for `ids`. What is fresh there leaves the queue, and `waiting`. */
-  async function readShared(client: SocialDataClient, ids: readonly string[], waiting: Set<string>): Promise<void> {
+  /** Takes the fleet's profiles for the queued ids. What is fresh there leaves the queue. */
+  async function readShared(client: SocialDataClient, ids: readonly string[]): Promise<void> {
     const stored = await client.store.get(ids.map(profileKey));
     ids.forEach((id, index) => {
       const entry = parseEntry(stored[index] ?? null);
@@ -131,17 +125,12 @@ export function createXFollowerCache(options: Readonly<{
         keep(id, filled(id, entry));
         counts.shared += 1;
       }
-      if (isFresh(entries.get(id))) answered(id, waiting);
+      if (isFresh(entries.get(id))) queued.delete(id);
     });
   }
 
-  function answered(id: string, waiting: Set<string>): void {
-    waiting.delete(id);
-    queued.delete(id);
-  }
-
-  /** The part of `ids` the fleet may still ask for while it has asked for no more than `most` today. */
-  async function withinCap(client: SocialDataClient, ids: readonly string[], most: number): Promise<Readonly<{ ids: readonly string[]; resetsAtMs: number; giveBack: () => Promise<void> }>> {
+  /** The part of `ids` the fleet may still ask for today, counted against its cap. */
+  async function withinCap(client: SocialDataClient, ids: readonly string[]): Promise<Readonly<{ ids: readonly string[]; resetsAtMs: number; giveBack: () => Promise<void> }>> {
     const day = Math.floor(now() / DAY_MS);
     const key = `lookups:${new Date(day * DAY_MS).toISOString().slice(0, 10)}`;
     if (own.key !== key) own = { key, spent: 0 };
@@ -149,12 +138,9 @@ export function createXFollowerCache(options: Readonly<{
       own.spent += amount;
       return Math.max(own.spent, await client.store.add(key, amount, 2 * DAY_MS));
     };
-    // Nobody else counts while this process holds the lease, so what is over is not even counted. An add that says otherwise is taken back.
-    const room = Math.max(0, most - Math.max(own.spent, Number((await client.store.get([key]))[0] ?? 0)));
-    const wanted = ids.slice(0, room);
-    const over = wanted.length === 0 ? 0 : Math.min(wanted.length, Math.max(0, await add(wanted.length) - most));
+    const over = Math.min(ids.length, Math.max(0, await add(ids.length) - options.dailyLookups));
     if (over > 0) await add(-over);
-    const allowed = wanted.slice(0, wanted.length - over);
+    const allowed = ids.slice(0, ids.length - over);
     return { ids: allowed, resetsAtMs: (day + 1) * DAY_MS, giveBack: async () => { await add(-allowed.length); } };
   }
 
@@ -180,56 +166,36 @@ export function createXFollowerCache(options: Readonly<{
     return Number(size ?? X_USERS_PER_REQUEST);
   }
 
-  /** The part of `wanted` that may be asked for now, already counted. Null, and nothing counted, when that is none of it. */
-  async function takeBatch(client: SocialDataClient, wanted: readonly string[], isWarming: boolean, most: number, signal?: AbortSignal) {
-    const batch = await withinCap(client, wanted, most);
+  /** One request to SocialData while this process holds the fleet's lease. False ends this refresh. */
+  async function ask(client: SocialDataClient): Promise<boolean> {
+    // Another process may have read them while this one waited for the lease.
+    const size = await batchSize(client);
+    const next = [...queued].slice(0, size);
+    await readShared(client, next);
+    const wanted = next.filter((id) => queued.has(id));
+    if (wanted.length === 0) return queued.size > 0;
+    const batch = await withinCap(client, wanted);
     if (batch.ids.length === 0) {
-      // `warm` has spent its part: readers still have theirs.
-      if (isWarming) return null;
       askAtMs = batch.resetsAtMs;
       counts.blocked += 1;
       counts.blockedBy = "daily_cap";
-      return null;
-    }
-    // Nothing was asked for yet, so a check that fails costs nothing of the day either.
-    const block = await client.displayBlock(batch.ids.length).catch(async (error: unknown) => {
-      await batch.giveBack();
-      throw error;
-    });
-    if (block) {
-      counts.blocked += 1;
-      counts.blockedBy = block.reason;
-    }
-    if (!block && !signal?.aborted) return batch;
-    await batch.giveBack();
-    return null;
-  }
-
-  function noteFailure(ids: readonly string[]): void {
-    if (failed.size > X_FOLLOWERS_MAX_ENTRIES) failed.clear();
-    for (const id of ids) failed.add(id);
-  }
-
-  /** One request to SocialData for the first of `waiting`, while this process holds the fleet's lease. False ends this refresh. */
-  async function ask(client: SocialDataClient, waiting: Set<string>, most: number, signal?: AbortSignal): Promise<boolean> {
-    // Another process may have read them while this one waited for the lease.
-    const size = await batchSize(client);
-    const next = [...waiting].slice(0, size);
-    await readShared(client, next, waiting);
-    const wanted = next.filter((id) => waiting.has(id));
-    if (wanted.length === 0) return waiting.size > 0;
-    const batch = await takeBatch(client, wanted, waiting !== queued, most, signal);
-    if (!batch) return false;
-    const answer = await client.usersByIds(batch.ids);
-    if (answer.kind === "refused" || answer.kind === "unknown") {
-      noteFailure(batch.ids);
-      if (answer.kind === "refused") await batch.giveBack();
       return false;
     }
+    const block = await client.displayBlock(batch.ids.length);
+    if (block) {
+      await batch.giveBack();
+      counts.blocked += 1;
+      counts.blockedBy = block.reason;
+      return false;
+    }
+    const answer = await client.usersByIds(batch.ids);
+    // Until an answer about it is kept, below or in a later turn.
+    for (const id of batch.ids) failed.add(id);
+    if (answer.kind === "refused") await batch.giveBack();
+    if (answer.kind === "refused" || answer.kind === "unknown") return false;
     // SocialData's docs show a 404 "User not found" without saying when a batch gets it. It may be about one id of
     // several, so nothing is concluded: half as many are asked for after the wait, down to the one that is missing.
     if (answer.kind === "not_found" && batch.ids.length > 1) {
-      noteFailure(batch.ids);
       await client.store.set([["batch", String(Math.ceil(batch.ids.length / 2))]], DAY_MS);
       return false;
     }
@@ -237,23 +203,33 @@ export function createXFollowerCache(options: Readonly<{
     const answers = answersFor(batch.ids, answer.kind === "ok" ? answer.users : []);
     for (const [id, entry] of answers) {
       keep(id, filled(id, entry));
-      answered(id, waiting);
+      queued.delete(id);
     }
     // As SocialData answered: what only this process knew stays here, so an old handle is not passed on as new.
     await client.store.set([...answers].map(([id, entry]) => [profileKey(id), JSON.stringify(entry)] as const), X_FOLLOWERS_KEPT_MS);
-    return waiting.size > 0;
+    return queued.size > 0;
+  }
+
+  async function takeShared(ids: readonly string[]): Promise<Readonly<{ unread: number; stale: number }>> {
+    const { client } = options;
+    if (!client || options.dailyLookups <= 0) return { unread: 0, stale: 0 };
+    const due = ids.filter((id) => X_ID.test(id) && !isFresh(entries.get(id)));
+    await readShared(client, due);
+    const left = due.filter((id) => !isFresh(entries.get(id)));
+    const unread = left.filter((id) => !entries.has(id)).length;
+    return { unread, stale: left.length - unread };
   }
 
   async function refresh(client: SocialDataClient): Promise<void> {
     recheckAtMs = now() + X_FOLLOWERS_RECHECK_MS;
     try {
-      await readShared(client, [...queued], queued);
+      await readShared(client, [...queued]);
       let more = queued.size > 0;
       while (more && now() >= askAtMs) {
         const release = await client.store.lease("refresh", REFRESH_LEASE_MS);
         if (!release) return;
         try {
-          more = await ask(client, queued, options.dailyLookups);
+          more = await ask(client);
         } finally {
           await release();
         }
@@ -264,27 +240,6 @@ export function createXFollowerCache(options: Readonly<{
       // Without the shared store nobody could tell whether another process already asked, so no one asks.
       observeMetric("social.home.x_followers", { outcome: "store_unavailable", error: errorLabel(error) });
     }
-  }
-
-  const readAtOf = (id: string) => entries.get(id)?.readMs ?? 0;
-  async function warm(ids: readonly string[], signal?: AbortSignal): Promise<Readonly<{ unread: number; stale: number }>> {
-    const { client, dailyLookups } = options;
-    const most = Math.min(dailyLookups, options.warmLookups ?? 0);
-    if (!client || dailyLookups <= 0) return { unread: 0, stale: 0 };
-    // Not the readers' queue: that one may spend the whole day's count.
-    const waiting = new Set(ids.filter((id) => X_ID.test(id) && !isFresh(entries.get(id))));
-    await readShared(client, [...waiting], waiting);
-    if (waiting.size > 0 && most > 0 && !signal?.aborted) {
-      const release = await client.store.lease("refresh", REFRESH_LEASE_MS);
-      try {
-        if (release) await ask(client, new Set([...waiting].sort((a, b) => readAtOf(a) - readAtOf(b))), most, signal);
-      } finally {
-        await release?.();
-      }
-    }
-    const left = [...waiting].filter((id) => !isFresh(entries.get(id)));
-    const unread = left.filter((id) => !entries.has(id)).length;
-    return { unread, stale: left.length - unread };
   }
 
   function report(): void {
@@ -329,7 +284,7 @@ export function createXFollowerCache(options: Readonly<{
         followers: entry?.followers ?? null, handle: entry?.handle ?? null, readAtMs: entry?.readMs ?? null,
       }] as const;
     })),
-    warm,
+    takeShared,
     settled: () => running,
   };
 }
@@ -345,15 +300,11 @@ export function xFollowersEnabled(): boolean {
   }
 }
 
-const processCache = () => processSingleton("social.home.x-followers", () => {
-  const { homeXFollowerDailyLookups: dailyLookups, homeXWarmDailyLookups } = runtimeConfig();
-  // Without the shared count every process would spend that part for itself.
-  const warmLookups = configuredRedis("cache") ? homeXWarmDailyLookups : 0;
-  return createXFollowerCache({ client: socialDataClient(), dailyLookups, warmLookups });
-});
+const processCache = () => processSingleton("social.home.x-followers", () =>
+  createXFollowerCache({ client: socialDataClient(), dailyLookups: runtimeConfig().homeXFollowerDailyLookups }));
 
-/** The process's cache, for the clock that keeps it warm (`outside-data/`). */
-export const homeXFollowers = (): Pick<XFollowerCache, "facts" | "warm"> => processCache();
+/** The process's cache itself, for what reads on a clock (`outside-data/`). */
+export const homeXFollowers = (): XFollowerCache => processCache();
 
 /** The process's cached follower counts. */
 export function xFollowersOf(ids: readonly string[]): ReadonlyMap<string, number> {

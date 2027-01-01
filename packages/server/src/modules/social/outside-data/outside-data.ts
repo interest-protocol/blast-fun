@@ -36,7 +36,7 @@ export type OutsideDataDependencies = Readonly<{
   /** Null while perps are off. */
   perps: () => Pick<PerpsMarkets, "list" | "lines"> | null;
   xIds: () => Promise<readonly string[]>;
-  followers: Pick<XFollowerCache, "warm" | "facts">;
+  followers: Pick<XFollowerCache, "takeShared" | "facts">;
   now?: () => number;
 }>;
 
@@ -88,13 +88,12 @@ export function createOutsideData({ largeCoins, perps, xIds, followers, now = Da
       const open = perps();
       await Promise.all([large.refresh(largeCoins), open && readPerps(open)]);
     },
-    /** Every `OUTSIDE_X_MS`. */
-    async keepFollowersReady(signal?: AbortSignal): Promise<void> {
+    /** Every `OUTSIDE_X_MS`: what the fleet already has of these accounts. A new one is a paid lookup, so that waits until somebody looks. */
+    async keepFollowersReady(): Promise<void> {
       try {
         const ids = await xIds();
-        if (signal?.aborted) return;
-        // What warming them all would cost: each is a paid lookup every six hours.
-        observeMetric("social.outside_data", { source: "x", outcome: "warmed", accounts: ids.length, ...await followers.warm(ids, signal) });
+        // `unread` and `stale` are what reading them all before anybody looks would cost.
+        observeMetric("social.outside_data", { source: "x", outcome: "read", accounts: ids.length, ...await followers.takeShared(ids) });
       } catch (error) {
         failure("x", error);
       }
