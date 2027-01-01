@@ -7,7 +7,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { askNameAgain, NAME_MS, useSure } from "./name-age.ts";
 import { useInspection } from "./trade-view.ts";
 import type { Who } from "./who-shows.ts";
-import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES_QUERY, traderQueryKey, useTraderProfile } from "./trader-profiles.ts";
+import { CLOCKS_MS, dropTakenBack, loadFace, loadFaceOnClock, TRADER_NAMES_QUERY, TRADER_PROFILES_QUERY, traderQueryKey, useTraderProfile } from "./trader-profiles.ts";
 
 /**
  * Who a wallet may be called, wherever the page has only its address: in an open trader's panel and its marks on the
@@ -36,14 +36,18 @@ export const together = (reads: readonly Read[]): Read => ({
   retry: () => reads.find(read => read.failed)?.retry(),
 });
 
-async function nameAt(trader: TraderProfileRequest) {
-  return (await loadFace(trader))[traderProfileKey(trader)] ?? null;
+/** Reads a name again on the clock while the one before stands, and at once where nobody is known to have made the trade. */
+const inTurn = (client: QueryClient): typeof loadFace => trader =>
+  (client.getQueryState([TRADER_NAMES_QUERY, traderProfileKey(trader)])?.dataUpdatedAt ? loadFaceOnClock : loadFace)(trader);
+
+async function nameAt(trader: TraderProfileRequest, load = loadFace) {
+  return (await load(trader))[traderProfileKey(trader)] ?? null;
 }
 
-const nameThen = (client: QueryClient, trader: TraderProfileRequest) => ({
+const nameThen = (client: QueryClient, trader: TraderProfileRequest, load = loadFace) => ({
   queryKey: [TRADER_NAMES_QUERY, traderProfileKey(trader)],
   queryFn: async () => {
-    const profile = await nameAt(trader);
+    const profile = await nameAt(trader, load);
     dropTakenBack(client, { [traderProfileKey(trader)]: profile });
     return profile;
   },
@@ -107,13 +111,13 @@ export function useNamesNow(wallets: readonly string[]): Names<string> & Readonl
  * Whom a trade's own answer gave as its maker, a person or nobody, for as long as the server goes on saying so, and
  * whether they still show their portfolio. Undefined while that is not known. An account that is set up, or comes back,
  * may have a trade that was nobody's. The answer that a shared cache keeps does not say what they show, so that is asked
- * at once; the name stands meanwhile.
+ * next, together with the other trades' (`inTurn`); the name stands meanwhile, without figures.
  */
 export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: Who, seen = true): Who {
   const client = useAppQueryClient(), trader = { address: profile !== undefined && wallet || "", timestampMs }, asks = trader.address !== "";
   const readMs = () => client.getQueryState(traderQueryKey(trader))?.dataUpdatedAt ?? 0;
   const { data, dataUpdatedAt } = useQuery({
-    ...nameThen(client, trader), enabled: seen && asks,
+    ...nameThen(client, trader, inTurn(client)), enabled: seen && asks,
     initialData: () => Date.now() - readMs() < NAME_MS ? profile : undefined,
     initialDataUpdatedAt: () => readMs() - (profile && profile.sharesPortfolio === undefined ? NAME_MS : 0),
   }, client);

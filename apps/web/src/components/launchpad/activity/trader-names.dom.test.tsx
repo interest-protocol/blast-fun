@@ -13,6 +13,9 @@ const { act, useContext, useEffect, useState } = await import("react");
 const { InspectWallet } = await import("#web/components/blast-ui/blocks/coin/inspect-wallet.ts");
 const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("./TradeInspection.tsx");
+const { useStillTheirs } = await import("./trader-names.ts");
+const { useAppQueryClient } = await import("#web/lib/query/provider.tsx");
+const { askFacesAgain, traderQueryKey } = await import("./trader-profiles.ts");
 const { TradeFilters } = await import("./TradeFilters.tsx");
 const { TraderBody, TraderName } = await import("./TraderPanel.tsx");
 const { FoundTrades, useSearchesTrades } = await import("./FoundTrades.tsx");
@@ -27,7 +30,7 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 
 /** The coin launched at 500 and the wallet traded at 1000 and at 3000. It is nova's now: `since` says from when. */
 const LAUNCHED = 500, wallet = "0x" + "2".repeat(64), launch = "0x" + "1".repeat(64), coin = launch + "::pico::PICO";
-const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: true, /** Nobody can say who made one trade, though a search by name still can. */ mute: false, /** The names wait for this. */ wait: null as Promise<void> | null };
+const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: true, /** The wallet’s owner and the reader: one blocked the other. Only the answer that a shared cache keeps, which knows no reader, still says the name. */ blocked: false, /** Nobody can say who made one trade, though a search by name still can. */ mute: false, /** The names wait for this. */ wait: null as Promise<void> | null };
 const cafe = "0x" + "cafe".padStart(64, "1");
 const WHALE: readonly TradeRowFacts[] = [{
   position: "3000", side: "buy", timestampMs: 3_000, value: "$50", usd: "50", at: null, did: null, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
@@ -64,7 +67,7 @@ function answer(url: URL): object | null | undefined {
   if (url.pathname === TRADER_PROFILES_PATH) {
     if (server.down) return undefined;
     const asked = JSON.parse(url.searchParams.get("traders")!) as { address: string; timestampMs: number }[];
-    return Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, whose(address, timestampMs)]));
+    return Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, server.blocked ? null : whose(address, timestampMs)]));
   }
   // A curve trade is asked about by its own place.
   const [, at] = /^\/api\/social\/home\/trade\/(\d+):1:0:0\/trader$/.exec(url.pathname) ?? [];
@@ -79,9 +82,10 @@ function answer(url: URL): object | null | undefined {
 }
 
 async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof server> = {}, around: (page: React.ReactNode) => React.ReactNode = page => page) {
-  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, mute: false, wait: null }, state);
+  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, blocked: false, mute: false, wait: null }, state);
   trades.splice(0, Infinity, 3_000, 1_000);
   askTradesAgain();
+  askFacesAgain();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (server.offline) throw new TypeError("Failed to fetch");
     const url = new URL(String(input), "https://blast.test");
@@ -232,6 +236,35 @@ test("a named trade says what they hold only while they show their portfolio", a
   assert.equal(theirs().length, 2, "the trades are still theirs");
 });
 
+// Fails if anything on the page tells somebody that a wallet is a person's whom they blocked, or who blocked them: it is shown as any wallet that is nobody's.
+test("a blocked person's wallet looks like any that is nobody's, in the list, the trade in full and the panel", async t => {
+  allInView(t);
+  const { page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: 0, blocked: true });
+  const rows = () => [...page.querySelectorAll<HTMLElement>("ol li")];
+  await waitFor(() => rows().length === 3 && rows().every(row => /holds/.test(row.textContent!)), "what each wallet holds");
+  assert.doesNotMatch(dom.document.body.innerHTML, /nova/);
+  /** What is drawn, without what differs between any two wallets or trades: the address, its colour and the time. */
+  const plain = (node: Element, address: string) => node.outerHTML.replaceAll(address, "WALLET").replaceAll(`${address.slice(0, 6)}…${address.slice(-4)}`, "SHORT")
+    .replace(/ style="[^"]*"| (?:id|for|aria-labelledby|aria-describedby|data-tone|data-stat|datetime|title|data-position)="[^"]*"/g, "").replace(/<time.*?<\/time>/g, "TIME").replace(/<svg.*?<\/svg>/g, "");
+  const [theirs, nobodys] = rows();
+  assert.equal(plain(theirs!, wallet), plain(nobodys!, cafe));
+  const full = async (row: HTMLElement) => {
+    await act(async () => row.querySelector<HTMLElement>('button[aria-haspopup="dialog"]')!.click());
+    await waitFor(() => /Bought/.test(dom.document.querySelector("[role=dialog]")?.textContent ?? ""), "the trade in full");
+    const dialog = dom.document.querySelector("[role=dialog]")!;
+    assert.equal(dialog.querySelector('a[href*="/@"], img'), null);
+    return dialog;
+  };
+  const details = await full(theirs!);
+  await waitFor(() => /holds/.test(details.textContent!), "the wallet's public figures, as for any wallet");
+});
+
+test("a blocked person's wallet opened from the page is an address, with no name, picture or link to them", async t => {
+  const { page, text } = await open(t, <><TraderName trader={{ address: wallet, name: "0x2222…2222" }} /><TraderBody trader={{ address: wallet, name: "0x2222…2222" }} /></>, { since: 0, blocked: true });
+  await waitFor(() => /\$120/.test(text()), "what the wallet holds");
+  assert.doesNotMatch(page.innerHTML, /nova|href="[^"]*\/@|<img/);
+});
+
 // Fails if a wallet that was nobody's keeps its figures, in the list or in a trade opened from it, while nobody can say whose it is by now.
 test("a trade that was nobody's says what the wallet holds only for six minutes after the last answer", async t => {
   allInView(t);
@@ -326,6 +359,27 @@ test("no name or figure under it outlives the reader it was told to", async t =>
   await waitFor(() => !/nova/.test(text()) && /0x2222/.test(text()), "the address");
 });
 
+// Fails if a session that the server refuses, or a reader nobody knows yet, leaves the names of the last one for the six minutes of a read that merely fails.
+for (const how of ["refused", "not known"] as const) test(`names and figures go at once when who reads is ${how}`, async t => {
+  allInView(t);
+  const { client, text } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /></>, { since: 0 });
+  await act(async () => setPageReader(client, "did:privy:one", async () => "one"));
+  t.after(() => setPageReader(client, null));
+  await waitFor(() => /nova.*\$120.*Profit .*\$80/.test(text()), "who it is, and what they hold");
+  const answers = globalThis.fetch;
+  let asks = 0;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (new URL(String(input), "https://blast.test").pathname !== TRADER_PROFILES_PATH) return answers(input);
+    asks++;
+    return Response.json({ error: { code: how === "refused" ? "unauthorized" : "service_unavailable", message: "" } }, { status: how === "refused" ? 401 : 503 });
+  });
+  if (how === "refused") await again(client, names);
+  else await act(async () => setPageReader(client, undefined));
+  await waitFor(() => !/nova|\$120|\$80/.test(text()), "the name and the figures to go");
+  if (how === "refused") await act(async () => settleQueries(client));
+  assert.ok(how === "refused" ? asks < 12 : asks === 0, `a refusal clears once, and nobody is asked for an unknown reader: ${asks} asks`);
+});
+
 // Fails if a name stands, or figures under it, once nobody could confirm it for six minutes.
 test("an opened trader's name and figures go once the name could not be confirmed for six minutes", async t => {
   const { client, text } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /></>, { since: 0 });
@@ -412,4 +466,63 @@ for (const [name, since, count, says, typed = name] of [["nova", 2_000, 1, "leav
   await waitFor(() => count ? rows() === count : /Nobody named/.test(page.textContent!), "their trades");
   await act(async () => settleQueries(client));
   assert.equal(rows(), count);
+});
+
+/** The newest trades of a busy coin, each under a name. */
+function Named({ count }: Readonly<{ count: number }>) {
+  return Array.from({ length: count }, (_, i) => <p key={i}><OneNamed timestampMs={3_000 + i} /></p>);
+}
+function OneNamed({ timestampMs }: Readonly<{ timestampMs: number }>) {
+  // Its own answer, which a shared cache keeps, came just now.
+  const client = useAppQueryClient(), trader = { address: busy, timestampMs };
+  if (!client.getQueryData(traderQueryKey(trader))) client.setQueryData(traderQueryKey(trader), { [`${busy}:${timestampMs}`]: NOVA });
+  const who = useStillTheirs({ wallet: busy, timestampMs }, NOVA);
+  return who === undefined ? "not known" : `${who?.callsign} ${who?.sharesPortfolio}`;
+}
+const busy = "0x" + "b".repeat(64);
+const NOVA = { callsign: "nova", avatarUrl: null };
+
+// Fails if each named trade that arrives costs a read of this reader's own.
+test("named trades that keep arriving are asked about together, and keep the name meanwhile", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const reads: number[] = [];
+  let show: (count: number) => void = () => {};
+  function Arriving() {
+    const [count, setCount] = useState(1);
+    useEffect(() => { show = setCount; }, []);
+    return <Named count={count} />;
+  }
+  askFacesAgain();
+  t.after(askFacesAgain);
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const asked = JSON.parse(new URL(String(input), "https://blast.test").searchParams.get("traders")!) as { address: string; timestampMs: number }[];
+    // An ask of an earlier test may still be on its way.
+    const own = asked.filter(({ address }) => address === busy);
+    if (own.length) reads.push(own.length);
+    return Response.json(Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, { ...NOVA, sharesPortfolio: true }])));
+  });
+  const page = dom.document.createElement("div"), client = createTestQueryClient(), root = createRoot(page);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const pass = (ms: number) => act(async () => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise(setImmediate); });
+  await act(async () => root.render(withQueryClient(client, <Arriving />)));
+  await pass(1);
+  assert.deepEqual(reads, [1], "the first is asked at once");
+  for (let count = 2; count <= 10; count++) {
+    await act(async () => show(count));
+    await pass(1_000);
+  }
+  assert.deepEqual(reads, [1]);
+  assert.equal(page.textContent, "nova true" + "nova undefined".repeat(9), "the name stands, without what may stand beside it");
+  await pass(15_000);
+  assert.deepEqual(reads, [1, 9]);
+  await pass(1);
+  assert.match(page.textContent!, /^(nova true){10}$/);
+  // However many trades a second there are, a tab sends no more than this.
+  await act(async () => show(35));
+  await pass(1_000);
+  assert.deepEqual(reads, [1, 9]);
+  await pass(15_000);
+  assert.deepEqual(reads, [1, 9, 20]);
+  await pass(15_000);
+  assert.deepEqual(reads, [1, 9, 20, 5]);
 });

@@ -10,7 +10,7 @@ import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
   type TraderProfile, type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
 } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { pageReader, whenReaderChanges } from "#web/components/social/page-reader.ts";
+import { pageReader, readerAnswered, readerTurn, whenReaderChanges } from "#web/components/social/page-reader.ts";
 import { callSocialApi, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { batched } from "#web/lib/batched.ts";
@@ -67,16 +67,27 @@ const loadFaceInFours = batched(RECENT_TRADES_LIMIT, async (traders: readonly Tr
   return (trader) => oneAnswer(trader, answers);
 });
 
-export const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+async function readFaces(traders: readonly TraderProfileRequest[]) {
   if (refusesMany) return loadFaceInFours;
   try {
     const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
-    return (trader) => oneAnswer(trader, answers);
+    return (trader: TraderProfileRequest) => oneAnswer(trader, answers);
   } catch (error) {
     if (error instanceof TooManyTraders) return loadFaceInFours;
     throw error;
   }
-});
+}
+
+export const loadFace = batched(TRADER_PROFILES_LIMIT, readFaces);
+
+/** Trades under a name keep arriving on a busy coin, and what may stand beside each is this reader's own question. */
+const ASK_EVERY_MS = 15_000;
+/** `loadFace` on a clock: the first ask goes at once, and those after it together, this long after the last read however many wait. */
+const clock = () => batched(TRADER_PROFILES_LIMIT, readFaces, undefined, ASK_EVERY_MS);
+let onClock = clock();
+export const loadFaceOnClock = (trader: TraderProfileRequest) => onClock(trader);
+/** For a test that asks twice. */
+export function askFacesAgain() { onClock = clock(); }
 
 /** After a failed read a moving chart must not send it again and again. */
 const FAILED_REST_MS = 60_000;
@@ -94,7 +105,7 @@ export function askTraderNames(client: QueryClient, traders: readonly TraderProf
   for (const trader of traders) {
     if (nameless.has(trader.address.toLowerCase())) continue;
     client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: NAME_MS / 2, gcTime: Infinity, retry: false })
-      .catch(() => { resting.set(client, Date.now() + FAILED_REST_MS); });
+      .catch((error: unknown) => { if (!(error instanceof OtherReader)) resting.set(client, Date.now() + FAILED_REST_MS); });
   }
 }
 
@@ -169,7 +180,7 @@ export function dropTakenBack(client: QueryClient, answers: TraderProfiles): voi
 
 /**
  * Who somebody is depends on who asks: people who blocked each other are nobody to each other. So once another reader
- * takes the page over, no name stands, and those on screen are asked for again.
+ * takes the page over, or the server refuses their session, no name stands, and those on screen are asked for again.
  */
 function forgetNames(client: QueryClient): void {
   const cache = client.getQueryCache();
@@ -259,13 +270,24 @@ const DETAILS: SocialResponseBody<TraderProfilesWithReturns> = { safeParse: body
   return success ? { success, data: { profiles: data, sellReturns: {} } } : { success };
 } };
 
-/** One bounded read for names and sell results, under the reader's own session (`forgetNames`). An older API rejects the optional cursor. */
+/** The answer was for whoever read the page before. */
+class OtherReader extends Error {}
+
+/**
+ * One bounded read for names and sell results, under the reader's own session (`forgetNames`). An answer that comes after
+ * they changed, or were refused, changes nothing. An older API rejects the optional cursor.
+ */
 export async function loadTradeDetails(traders: readonly TraderProfileRequest[], signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<TraderProfilesWithReturns> {
-  const getAccessToken = await pageReader(signal);
-  const ask = (of: readonly TraderProfileRequest[]) => callSocialApi({ getAccessToken, signal, fetch: request }, traderProfilesPath(of), { method: "GET" }, DETAILS);
+  const getAccessToken = await pageReader(signal), turn = readerTurn();
+  const ask = async (of: readonly TraderProfileRequest[]) => {
+    const answer = await callSocialApi({ getAccessToken, signal, fetch: request }, traderProfilesPath(of), { method: "GET" }, DETAILS);
+    if (readerTurn() !== turn) throw new OtherReader("Another reader");
+    return answer;
+  };
   const positions = new Set(traders.flatMap(({ position }) => position ? [position] : []));
   let answer = await ask(traders);
   if (answer.httpStatus === 400 && positions.size) answer = await ask(traders.map(({ address, timestampMs }) => ({ address, timestampMs })));
+  if (answer.httpStatus === 401 || answer.status === "ok") readerAnswered(answer.status === "ok");
   if (answer.httpStatus === 400 && traders.length > RECENT_TRADES_LIMIT) throw new TooManyTraders("Trader profiles refused");
   if (answer.status !== "ok") throw new Error("Trader profiles unavailable");
   const { profiles, sellReturns } = answer.body;

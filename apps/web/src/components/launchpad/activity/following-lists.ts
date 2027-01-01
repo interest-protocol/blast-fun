@@ -1,10 +1,13 @@
 "use client";
 
+import { useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { PadAmong } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { SOCIAL_ERROR_MESSAGES, type SocialErrorCode } from "@blast/core/modules/social/contracts/errors.ts";
 import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
+import { readerAnswered, whenReaderChanges } from "#web/components/social/page-reader.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { callSocialApi, type ApiResult } from "#web/components/social/social-api.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -25,8 +28,23 @@ export function noSuchList(answer: ApiResult<unknown>): boolean {
 
 /** The viewer follows more wallets than a list looks through. Asking again changes nothing, so the list says why instead. */
 export class TooManyFollowed extends Error {}
-export const followedFailure = (answer: ApiResult<unknown>): Error => answer.status === "refused" && answer.code === TOO_MANY
-  ? new TooManyFollowed(SOCIAL_ERROR_MESSAGES[TOO_MANY].replace(/\.$/, "")) : new Error("Could not load");
+export function followedFailure(answer: ApiResult<unknown>): Error {
+  if (answer.httpStatus === 401) readerAnswered(false);
+  return answer.status === "refused" && answer.code === TOO_MANY ? new TooManyFollowed(SOCIAL_ERROR_MESSAGES[TOO_MANY].replace(/\.$/, "")) : new Error("Could not load");
+}
+
+/**
+ * Whose list of followed people it is. `key`, for the end of the list's own: null for everybody's list, else the account
+ * and how many wallets it follows. A session tells no wallet sign-in from another, so without an account nothing is `known`,
+ * and nothing is asked while it is on its way (`waits`).
+ */
+export function useFollowingReader(following: boolean): Readonly<{ key: string | null; known: boolean; waits: boolean }> {
+  const { sessionIdentity } = useSocialViewer(), viewer = useContext(SocialAccountContext), id = viewer?.account?.account_id, followed = useInspection()?.audience.following.size ?? 0;
+  return { key: following ? `${sessionIdentity ?? ""}:${id ?? ""}:${followed}` : null, known: !following || !!id, waits: following && viewer?.status === "loading" };
+}
+
+/** Its lists go with the reader, and when the server refuses their session. */
+whenReaderChanges(client => void client.resetQueries({ predicate: ({ queryKey }) => (queryKey.includes("coin-people") || queryKey.includes("pad-trades")) && typeof queryKey.at(-1) === "string" }));
 
 /** The least that each list is asked. An older blast-infra has the trades without `min_usd`, and refuses it with a 400. */
 const LEAST: Readonly<Record<PadAmong, string>> = { trades: "limit=1&min_usd=1", holders: "limit=1", traders: "limit=1" };

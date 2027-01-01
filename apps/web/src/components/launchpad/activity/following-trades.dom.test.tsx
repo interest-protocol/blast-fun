@@ -7,6 +7,8 @@ const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+const { setPageReader } = await import("#web/components/social/page-reader.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { askTradesAgain, EVERY_TRADE } = await import("./pad-trades.ts");
 const { useTradePages } = await import("./use-pad-trades.ts");
@@ -24,10 +26,12 @@ async function draw(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   const page = dom.document.createElement("div"), client = createTestQueryClient(), root = createRoot(page);
   dom.document.body.append(page);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); page.remove(); askTradesAgain(); });
-  const render = (next: React.ReactNode) => act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn callsign="me" getAccessToken={async () => "token"}>{next}</SocialViewerProvider>)));
+  const render = (next: React.ReactNode, account: string | null = "one") => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign="me" getAccessToken={async () => account}>
+      <SocialAccountContext value={(account ? { status: "ready", account: { account_id: account, callsign: account, wallets: [] } } : { status: "loading", account: null }) as never}>{next}</SocialAccountContext>
+    </SocialViewerProvider>)));
   await render(node);
-  return { page, render, settle: () => act(async () => settleQueries(client)) };
+  return { page, client, render, settle: () => act(async () => settleQueries(client)) };
 }
 
 /** The coin's Trades tab with Following on. `known`: the coin is one whose trades a server keeps. */
@@ -49,7 +53,7 @@ test("without the server's answer Following lists nobody's trades, and asks agai
   }
   const { page, settle } = await draw(t, <Following><Table /></Following>, url => {
     if (url.pathname === TRADER_PROFILES_PATH) return Response.json({ [`${friend}:1`]: { callsign: "maya", avatarUrl: null } });
-    if (!url.pathname.includes("/me/following/")) return Response.json({ trades: [trade], next_before: null });
+    if (!url.pathname.includes("/me/following/pads/")) return Response.json({ trades: [trade], next_before: null });
     // Not the question whether the server has the list.
     if (url.searchParams.get("limit") !== "1") asked++;
     return up ? Response.json({ trades: [trade], next_before: null }) : Response.json({ error: { code: "coin_not_found", message: "" } }, { status: 404 });
@@ -97,4 +101,70 @@ test("the coin's public trades never stand in while the followed people's are on
   assert.equal(page.textContent, "reading");
   land(Response.json({ trades: [], next_before: null }));
   await waitFor(() => page.textContent === "none", "the server's own answer");
+});
+
+// Fails if two accounts of one session, as two wallets are, share what "Following" found, or if the list stays once the
+// server refuses the session. Both follow as many people.
+test("one account's followed people's trades are never another's, and go with a refused session", async t => {
+  const other = { ...trade, cursor: "4-1-0" }, asked: string[] = [];
+  let refused = false;
+  const search = { ...EVERY_TRADE, sources: [{ following: true as const }] };
+  function List() {
+    const { rows, error } = useTradePages(launch, search, { enabled: true, head: "3:1:0:0", limit: 100 });
+    return <>{rows ? rows.map(row => row.position).join() || "none" : error ? "failed" : "reading"}</>;
+  }
+  const { page, client, render, settle } = await draw(t, <p />, () => Response.json({}));
+  t.mock.method(globalThis, "fetch", async (_: RequestInfo | URL, init?: RequestInit) => {
+    const who = new Headers(init?.headers).get("authorization") ?? "";
+    asked.push(who);
+    return refused ? Response.json({ error: { code: "unauthorized", message: "" } }, { status: 401 }) : Response.json({ trades: [who.endsWith("one") ? trade : other], next_before: null });
+  });
+  setPageReader(client, "one session");
+  t.after(() => setPageReader(client, null));
+  await render(<List />);
+  await waitFor(() => page.textContent === "3:1:0:0", "the first account's list");
+  await render(<List />, null);
+  assert.equal(page.textContent, "reading");
+  const before = asked.length;
+  await settle();
+  assert.equal(asked.length, before, "nothing is asked while it is not known who it is");
+  await render(<List />, "two");
+  assert.notEqual(page.textContent, "3:1:0:0");
+  await waitFor(() => page.textContent === "4:1:0:0", "the second account's own");
+  refused = true;
+  await act(async () => { await client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("pad-trades") }); await settleQueries(client); });
+  await waitFor(() => page.textContent === "failed", "the list to go");
+});
+
+// Fails if an older page that was asked for before the server refused the session joins the list once it takes it again: the
+// first time, or the second.
+for (const [what, source] of [["the followed people's trades", { following: true as const }], ["the viewer's own", { own: [friend] }]] as const) test(`an older page of ${what} that was on its way when the session was refused does not come back`, async t => {
+  const search = { ...EVERY_TRADE, sources: [source] };
+  let refused = false, sent = Promise.withResolvers<void>(), late = Promise.withResolvers<Response>();
+  function List() {
+    const { rows, older } = useTradePages(launch, search, { enabled: true, head: "3:1:0:0", limit: 100 });
+    return <>{rows?.map(row => row.position).join()}{older.load && <button type="button" aria-label="Show more" onClick={older.load} />}</>;
+  }
+  const { page, client, render, settle } = await draw(t, <p />, url => {
+    if (url.searchParams.has("before")) { sent.resolve(); return late.promise; }
+    return refused ? Response.json({ error: { code: "unauthorized", message: "" } }, { status: 401 }) : Response.json({ trades: [trade], next_before: "3-1-0" });
+  });
+  setPageReader(client, "one session");
+  t.after(() => setPageReader(client, null));
+  const older = () => page.querySelector("button"), again = () => act(async () => { await client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("pad-trades") }); });
+  await render(<List />);
+  for (const time of ["first", "second"]) {
+    await waitFor(() => page.textContent === "3:1:0:0" && older(), "the list, with more behind it");
+    sent = Promise.withResolvers();
+    const slow = late = Promise.withResolvers();
+    await act(async () => { older()!.click(); await sent.promise; });
+    refused = true;
+    await again();
+    refused = false;
+    await again();
+    await waitFor(() => page.textContent === "3:1:0:0", "the list to come back");
+    await act(async () => { slow.resolve(Response.json({ trades: [{ ...trade, cursor: "2-1-0", timestamp_ms: 2 }], next_before: null })); });
+    await settle();
+    assert.equal(page.textContent, "3:1:0:0", `the ${time} time`);
+  }
 });

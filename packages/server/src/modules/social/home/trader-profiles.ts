@@ -12,9 +12,14 @@ import { homeListCoinSources } from "@blast/server/modules/social/home/sources.t
 /**
  * Public identities only, named at each trade's time; one bounded indexed lookup. Each says whether the account shows
  * its portfolio as well: the rule for a trade's name is wider than the one for a holding's (`sharedWalletsOfSql`).
- * `reader`: who asks. Somebody they blocked, or who blocked them, is nobody to them; when that can't be read, nothing is answered.
  */
-export async function readTraderProfiles(db: ReadableDatabase, traders: readonly TraderProfileRequest[], reader: Readonly<{ accountId: string; primary: ReadableDatabase }> | null = null): Promise<TraderProfiles> {
+export const readTraderProfiles = async (db: ReadableDatabase, traders: readonly TraderProfileRequest[]): Promise<TraderProfiles> => (await readTradersFor(db, traders, null)).profiles;
+
+/**
+ * The same for one reader. Somebody they blocked, or who blocked them, is nobody to them; when that can't be read, nothing
+ * is answered. `blocked`: the keys (`traderProfileKey`) of those people's trades, of which no figure is told either.
+ */
+export async function readTradersFor(db: ReadableDatabase, traders: readonly TraderProfileRequest[], reader: Readonly<{ accountId: string; primary: ReadableDatabase }> | null): Promise<Readonly<{ profiles: TraderProfiles; blocked: ReadonlySet<string> }>> {
   const { rows } = await db.read<{ address: string; timestamp_ms: string; account_id: string | null; callsign: string | null; avatar_url: string | null; shares_portfolio: boolean | null }>(`
     SELECT * FROM (WITH requested AS (
       SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(address text, timestamp_ms bigint)
@@ -31,11 +36,14 @@ export async function readTraderProfiles(db: ReadableDatabase, traders: readonly
       ORDER BY n.named_from_ms DESC, i.account_id
       LIMIT 1
     ) p ON true) AS profiles`, [JSON.stringify(traders.map(({ address, timestampMs }) => ({ address, timestamp_ms: timestampMs })))]);
-  const blocked = reader && await readBlocksWith(reader.primary, reader.accountId, [...new Set(rows.flatMap((row) => row.account_id ?? []))]);
-  return Object.fromEntries(rows.map((row) => [
-    traderProfileKey({ address: row.address, timestampMs: Number(row.timestamp_ms) }),
-    row.callsign && !blocked?.has(row.account_id!) ? { callsign: row.callsign, avatarUrl: row.avatar_url, sharesPortfolio: row.shares_portfolio === true } : null,
-  ]));
+  const people = reader && await readBlocksWith(reader.primary, reader.accountId, [...new Set(rows.flatMap((row) => row.account_id ?? []))]);
+  const blocked = new Set<string>();
+  const profiles = Object.fromEntries(rows.map((row) => {
+    const key = traderProfileKey({ address: row.address, timestampMs: Number(row.timestamp_ms) });
+    if (row.account_id && people?.has(row.account_id)) blocked.add(key);
+    return [key, row.callsign && !blocked.has(key) ? { callsign: row.callsign, avatarUrl: row.avatar_url, sharesPortfolio: row.shares_portfolio === true } : null];
+  }));
+  return { profiles, blocked };
 }
 
 /**

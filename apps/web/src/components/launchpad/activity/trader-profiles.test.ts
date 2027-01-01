@@ -51,6 +51,30 @@ test("an answer of nobody takes the wallet's earlier named answers with it, and 
   assert.deepEqual(left(), [theirs], "a name taken off its own trade was linked anew, nobody knows from when");
   client.clear();
 });
+// Fails if what one reader was told comes to the next: it was on its way when they changed, or when the server refused them.
+test("an answer that was on its way when the reader changed, or was refused, is nobody's", async t => {
+  const client = createTestQueryClient(), named = { [key]: { callsign: "alice", avatarUrl: null, sharesPortfolio: true } };
+  t.after(() => setPageReader(client, null));
+  const read = (request: typeof fetch) => loadTraderProfiles([trader], new AbortController().signal, request);
+  const late = () => {
+    const { promise, resolve } = Promise.withResolvers<Response>(), sent = Promise.withResolvers<void>();
+    return { sent: sent.promise, land: () => resolve(Response.json(named)), answer: read(async () => { sent.resolve(); return promise; }) };
+  };
+  for (const change of [
+    () => setPageReader(client, "did:privy:other", async () => "other"),
+    () => setPageReader(client, undefined),
+    async () => { await assert.rejects(read(async () => Response.json({ error: { code: "unauthorized", message: "" } }, { status: 401 }))); },
+  ]) {
+    setPageReader(client, "did:privy:one", async () => "one");
+    const asked = late();
+    await asked.sent;
+    await change();
+    asked.land();
+    await assert.rejects(asked.answer, /Another reader/);
+  }
+  setPageReader(client, "did:privy:other", async () => "other");
+  assert.deepEqual(await read(async () => Response.json(named)), named, "the next answer is the new reader's own");
+});
 test("profile errors and invalid or mismatched responses reject for neutral fallback", async () => {
   for (const response of [new Response(null, { status: 503 }), Response.json({}), Response.json({ [key]: { callsign: "!", avatarUrl: null } }), Response.json({ wrong: null })]) {
     await assert.rejects(loadTraderProfiles([trader], new AbortController().signal, async () => response));

@@ -23,14 +23,16 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { holdingOf, sideUsd, useLiveCap, useWalletInCoin } from "./wallet-in-coin.ts";
 import { readDevCoins } from "./dev-coins-read.ts";
+import { useSure } from "./name-age.ts";
 import styles from "./DevTab.module.css";
 
 /** A server that does not have the answer (null) is not asked for it over and over. */
 const LIVE = { staleTime: 15_000, retry: false, refetchInterval: (query: Parameters<typeof pollInterval>[1] & Readonly<{ state: { data?: unknown } }>) => query.state.data !== null && pollInterval(60_000, query) } as const;
 
-const devCoin = (coin: PadDevCoin): DevCoin => ({
+/** `old`: what the dev still has of it was read too long ago to say. */
+const devCoin = (old: boolean) => (coin: PadDevCoin): DevCoin => ({
   coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url, launchedMs: coin.launched_ms, graduated: coin.status === "graduated",
-  capUsd: coin.market_cap_usd, highUsd: coin.ath_market_cap_usd, bag: coin.dev?.status ?? null,
+  capUsd: coin.market_cap_usd, highUsd: coin.ath_market_cap_usd, bag: old ? null : coin.dev?.status ?? null,
   soldBps: coin.dev?.sold_bps ? Number(coin.dev.sold_bps) : null, lastSellMs: coin.dev?.last_sell_ms ?? null,
 });
 
@@ -50,7 +52,7 @@ type DevOf = Readonly<{
 export function DevTab({ dev, coinType, launchId, presaleId = null, launchedByOther = false }: DevOf) {
   const now = useCommitMinute();
   const made = useQuery({ ...LIVE, queryKey: [...queryKeys.home.all, "dev-coins", dev], queryFn: ({ signal }) => readDevCoins(dev, signal) }, useAppQueryClient());
-  const hidden = useOwnAmounts().hides(dev), { figures: holding, lastMs } = useHolding(dev, launchId, hidden);
+  const oldCoins = !useSure([made.dataUpdatedAt])(made.dataUpdatedAt), hidden = useOwnAmounts().hides(dev), { figures: holding, lastMs } = useHolding(dev, launchId, hidden);
   const wallets = useMemo(() => new Set([dev]), [dev]), vestings = useVestingsOf(wallets, coinType, presaleId);
   const locked = { label: "Dev locked", name: <Explained note="Coins of theirs still locked in a vesting. What they hold leaves these out.">Dev locked</Explained>, value: vestings.locked, pending: vestings.pending };
   const coins = made.data?.coins, sales = coins?.map(coin => coin.dev?.last_sell_ms ?? null) ?? [];
@@ -65,16 +67,16 @@ export function DevTab({ dev, coinType, launchId, presaleId = null, launchedByOt
     </div>
     {holding ? <TabFigures figures={[...holding, ...rest]} /> : <HoldingByTrades dev={dev} coinType={coinType} rest={rest} />}
     {vestings.list && <section className={styles.others}><h3 className={styles.heading}>Vestings by or for this dev</h3>{vestings.list}</section>}
-    {made.data !== null && <section className={styles.others}><OtherCoins coins={coins} here={here} hidden={hidden} now={now} waiting={vestings.pending} retry={made.isError ? () => void made.refetch() : null} /></section>}
+    {made.data !== null && <section className={styles.others}><OtherCoins coins={coins} old={oldCoins} here={here} hidden={hidden} now={now} waiting={vestings.pending} retry={made.isError ? () => void made.refetch() : null} /></section>}
   </div>;
 }
 
 /** What else they made. `waiting`: something over the list is still being read, and would push it down. */
-function OtherCoins({ coins, here, hidden, now, waiting, retry }: Readonly<{
-  coins: readonly PadDevCoin[] | undefined; here: PadDevCoin | undefined; hidden: boolean; now: number; waiting: boolean; retry: (() => void) | null;
+function OtherCoins({ coins, old, here, hidden, now, waiting, retry }: Readonly<{
+  coins: readonly PadDevCoin[] | undefined; old: boolean; here: PadDevCoin | undefined; hidden: boolean; now: number; waiting: boolean; retry: (() => void) | null;
 }>) {
   if (!coins && retry) return <EmptyState compact role="alert" title="This dev’s coins couldn’t load" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>} />;
-  const others = coins?.filter(coin => coin !== here).map(devCoin);
+  const others = coins?.filter(coin => coin !== here).map(devCoin(old));
   if (others?.length === 0) return <EmptyState compact title={here ? "This is their only coin on Blast" : "No other coins on Blast"} />;
   return <>
     <h3 className={styles.heading}>Other coins by this dev</h3>
@@ -85,27 +87,28 @@ function OtherCoins({ coins, here, hidden, now, waiting, retry }: Readonly<{
 const launchedText = ({ launched_ms: at }: PadDevCoin, byOther: boolean, now: number) =>
   at !== null && now ? `${byOther ? "This coin launched" : "Made this coin"} ${spanText(now - at)} ago` : null;
 
-/** What the dev has and sold of the coin on the page; null from a server without the read. A coin launched elsewhere has no such count. */
+/** What the dev has and sold of the coin on the page, until six minutes after the last answer; null from a server without the read. A coin launched elsewhere has no such count. */
 function useHolding(dev: string, launchId: string | null, hidden: boolean): Readonly<{ figures: readonly TabFigure[] | null; /** Their last trade that these count. */ lastMs: number | null }> {
-  const { data, isPending: pending } = useQuery({
+  const { data, dataUpdatedAt, isPending: pending } = useQuery({
     ...LIVE, queryKey: [...queryKeys.home.all, "dev-holding", launchId, dev], queryFn: ({ signal }) => readHolder(launchId!, dev, signal), enabled: launchId !== null && !hidden,
   }, useAppQueryClient());
+  const sure = useSure([dataUpdatedAt])(dataUpdatedAt);
   if (launchId === null) return { figures: [], lastMs: null };
   if (hidden) return { figures: [{ label: "Dev holds", value: HIDDEN_AMOUNT }, { label: "Dev sold", value: HIDDEN_AMOUNT }], lastMs: null };
   if (data === null) return { figures: null, lastMs: null };
   return { lastMs: data?.wallet?.last_action_ms ?? null, figures: [
-    { label: "Dev holds", value: data ? shareOf(data.wallet) : null, pending },
-    { label: "Dev sold", value: data ? soldOf(data.wallet) : null, pending },
+    { label: "Dev holds", value: data && sure ? shareOf(data.wallet) : null, pending },
+    { label: "Dev sold", value: data && sure ? soldOf(data.wallet) : null, pending },
   ] };
 }
 
 /** The same from the wallet's own page and trades, in dollars, which every server has. What they answered without saying is left out. */
 function HoldingByTrades({ dev, coinType, rest }: Readonly<{ dev: string; coinType: string; rest: readonly TabFigure[] }>) {
-  const { pending, page, trades } = useWalletInCoin(dev, coinType);
+  const { pending, page, trades, old } = useWalletInCoin(dev, coinType);
   const holds = holdingOf(page, coinType, undefined, useLiveCap(coinType)).value, sold = sideUsd(trades?.totals, trades?.totals?.find(({ kind }) => kind === "trade_sell"));
   return <TabFigures figures={[
     ...(page && holds === null ? [] : [{ label: "Dev holds", value: holds, pending }]),
-    ...(trades && sold === null ? [] : [{ label: "Dev sold", value: sold, pending }]),
+    ...(trades && !old && sold === null ? [] : [{ label: "Dev sold", value: sold, pending }]),
     ...rest,
   ]} />;
 }

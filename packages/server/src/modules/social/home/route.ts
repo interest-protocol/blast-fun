@@ -8,9 +8,9 @@ import { readListedTrader, type ListedTrader } from "./trader-pnl.ts";
 import { parseTraderResults } from "./trader-results.ts";
 import { readCoinSales, type TraderSales } from "./trader-sales.ts";
 import { readSaleReplay } from "./sale-replay.ts";
-import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, traderProfileKey, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
-import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
+import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTradersFor } from "./trader-profiles.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -507,13 +507,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());
       if (!traders) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "traders" } });
       const db = database();
-      const profiles = readTraderProfiles(db, traders, ctx.account && { accountId: ctx.account.account_id, primary: ledgerDatabase() });
-      if (!traders.some((trader) => trader.position)) return ctx.json(await profiles);
-      const [people, sellReturns] = await Promise.all([
-        profiles,
-        ctx.hiddenKinds.includes("trade_sell") ? {} : readSellReturns(db, traders),
-      ]);
-      return ctx.json({ profiles: people, sellReturns });
+      const { profiles, blocked } = await readTradersFor(db, traders, ctx.account && { accountId: ctx.account.account_id, primary: ledgerDatabase() });
+      if (!traders.some((trader) => trader.position)) return ctx.json(profiles);
+      // Left out before the read, not after it: the returns go by trade alone, and a request can name one trade twice.
+      const asked = ctx.hiddenKinds.includes("trade_sell") ? [] : traders.filter((trader) => !blocked.has(traderProfileKey(trader)));
+      return ctx.json({ profiles, sellReturns: await readSellReturns(db, asked) });
     }),
     // One trade, one URL: the live tape asks from every tab at once, so the answer is shared for 10 s
     // at the edge and the origin reads it once (`contracts/trader-profiles.ts`). The trade carries
