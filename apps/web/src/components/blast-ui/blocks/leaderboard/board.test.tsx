@@ -645,9 +645,9 @@ test("Back from a trader opens the search and page the board was left on", async
   const load = async (query: BoardQuery) => { asked.push(query); return { ...board, search: query.search, page: query.page }; };
   const host = await mount(t, load);
   await act(async () => {
-    window.history.replaceState({ blastListContent: { leaderboard: { search: "mira", page: 1 } } }, "");
+    window.history.replaceState({ blastListContent: { leaderboard: { search: "mira", page: 2 } } }, "");
     window.dispatchEvent(new window.PopStateEvent("popstate", { state: window.history.state }));
   });
-  assert.deepEqual(asked.at(-1), { search: "mira", page: 1 });
+  assert.deepEqual(asked.at(-1), { search: "mira", page: 2 });
   assert.equal(host.querySelector<HTMLInputElement>('input')?.value, "mira");
 });

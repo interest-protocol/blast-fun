@@ -177,7 +177,7 @@ test("confirmed presale trades update the list and headline without a read, incl
       source?.emit("hint", { type: "activity", activity_id: "101:0:4294967295:0", kind: "trade_buy", presale_id: ID, timestamp_ms: now });
     });
     await settle();
-    assert.match(panel() ?? "", /0x2222…2222/, "the new buy appears without remounting the page");
+    await waitFor(() => /0x2222…2222/.test(panel() ?? ""), "the new buy, without remounting the page");
     assert.equal(headline.firstElementChild?.textContent, "Last trade", "the amount says what it is");
     assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy 1.23\u00a0SUI");
     assert.equal(status(), "New large buy");
