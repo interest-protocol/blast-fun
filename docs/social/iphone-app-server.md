@@ -31,7 +31,8 @@ with `perps_off`. `BLAST_APP_PERPS_READS=1` turns the calls on; without it they 
 - `GET /api/social/app/perps/markets`, `/markets/lines` and `/markets/{market_id}`, with `/live`, `/candles`, `/book` and
   `/funding` under one market. Order books and funding are Aftermath's only. A person must be signed in, and no call is about
   their money.
-- On each server one read serves everybody who looks, and nothing is read while nobody does. The perps reads of all servers
+- On each server one read serves everybody who looks, and nothing is read while nobody does, unless `BLAST_HOME_OUTSIDE_READY`
+  has every server read the list and the lines on a clock. The perps reads of all servers
   together send Aftermath at most 800 requests in 10 seconds, counted in the public cache's Redis. While that is away, and for
   10 seconds after, a server counts its own requests and sends at most 100. If the shared count takes longer than
   50 ms, the server skips that request because Redis could still refuse it. Parchment gets at most 240 from each. At most 28 run at a time for each venue on a server, 16 of these for

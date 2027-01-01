@@ -166,7 +166,7 @@ for (const list of ["holders", "traders"] as const) {
     await waitFor(() => asked.slice(before).some(path => path.includes("offset=")), "the next page");
     await act(async () => settleQueries(client));
     const rest = asked.length;
-    await act(async () => { await new Promise(done => { setTimeout(done, 100); }); });
+    await act(async () => settleQueries(client));
     assert.equal(asked.length, rest, "nothing more is asked by itself");
     await press("Look further");
     assert.ok(asked.length > rest, "a press goes on");

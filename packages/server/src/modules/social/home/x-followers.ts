@@ -52,11 +52,18 @@ const entrySchema = z.object({
 });
 type Entry = Readonly<z.infer<typeof entrySchema>>;
 
+/** What this process knows of one X account. `failed`: the last time it asked SocialData brought no answer, so `unread` with it is a failure, and a known count is an old one. */
+export type XFact = Readonly<{ state: "known" | "none" | "unread"; failed: boolean; followers: number | null; handle: string | null; readAtMs: number | null }>;
+
 export type XFollowerCache = Readonly<{
   /** The cached counts for `ids`; queues a refresh of the missing and stale ones. */
   read(ids: readonly string[]): ReadonlyMap<string, number>;
   /** The cached handles for `ids`, queued like `read`. */
   handles(ids: readonly string[]): ReadonlyMap<string, string>;
+  /** What is known of each of `ids` now. It counts nothing and starts nothing. */
+  facts(ids: readonly string[]): ReadonlyMap<string, XFact>;
+  /** Takes the profiles of `ids` that the fleet has, which is free, and says how many nobody has and how many are due again. SocialData is not asked. */
+  takeShared(ids: readonly string[]): Promise<Readonly<{ unread: number; stale: number }>>;
   /** Resolves when the queued refresh (if any) settles; for tests. */
   settled(): Promise<void>;
 }>;
@@ -80,6 +87,7 @@ export function createXFollowerCache(options: Readonly<{
   const now = options.now ?? Date.now;
   const entries = new Map<string, Entry>();
   const queued = new Set<string>();
+  const failed = new Set<string>();
   let running: Promise<void> = Promise.resolve();
   let busy = false;
   let recheckAtMs = 0;
@@ -102,6 +110,7 @@ export function createXFollowerCache(options: Readonly<{
 
   /** Store an entry as the newest, dropping the oldest past `X_FOLLOWERS_MAX_ENTRIES`. */
   function keep(id: string, entry: Entry): void {
+    failed.delete(id);
     entries.delete(id);
     entries.set(id, entry);
     if (entries.size > X_FOLLOWERS_MAX_ENTRIES) entries.delete(entries.keys().next().value!);
@@ -180,6 +189,8 @@ export function createXFollowerCache(options: Readonly<{
       return false;
     }
     const answer = await client.usersByIds(batch.ids);
+    // Until an answer about it is kept, below or in a later turn.
+    for (const id of batch.ids) failed.add(id);
     if (answer.kind === "refused") await batch.giveBack();
     if (answer.kind === "refused" || answer.kind === "unknown") return false;
     // SocialData's docs show a 404 "User not found" without saying when a batch gets it. It may be about one id of
@@ -197,6 +208,16 @@ export function createXFollowerCache(options: Readonly<{
     // As SocialData answered: what only this process knew stays here, so an old handle is not passed on as new.
     await client.store.set([...answers].map(([id, entry]) => [profileKey(id), JSON.stringify(entry)] as const), X_FOLLOWERS_KEPT_MS);
     return queued.size > 0;
+  }
+
+  async function takeShared(ids: readonly string[]): Promise<Readonly<{ unread: number; stale: number }>> {
+    const { client } = options;
+    if (!client || options.dailyLookups <= 0) return { unread: 0, stale: 0 };
+    const due = ids.filter((id) => X_ID.test(id) && !isFresh(entries.get(id)));
+    await readShared(client, due);
+    const left = due.filter((id) => !isFresh(entries.get(id)));
+    const unread = left.filter((id) => !entries.has(id)).length;
+    return { unread, stale: left.length - unread };
   }
 
   async function refresh(client: SocialDataClient): Promise<void> {
@@ -256,6 +277,14 @@ export function createXFollowerCache(options: Readonly<{
   return {
     read: (ids) => lookup(ids, "followers"),
     handles: (ids) => lookup(ids, "handle"),
+    facts: (ids) => new Map(ids.map((id) => {
+      const entry = entries.get(id);
+      return [id, {
+        state: entry ? (entry.missing ? "none" : "known") : "unread", failed: failed.has(id),
+        followers: entry?.followers ?? null, handle: entry?.handle ?? null, readAtMs: entry?.readMs ?? null,
+      }] as const;
+    })),
+    takeShared,
     settled: () => running,
   };
 }
@@ -273,6 +302,9 @@ export function xFollowersEnabled(): boolean {
 
 const processCache = () => processSingleton("social.home.x-followers", () =>
   createXFollowerCache({ client: socialDataClient(), dailyLookups: runtimeConfig().homeXFollowerDailyLookups }));
+
+/** The process's cache itself, for what reads on a clock (`outside-data/`). */
+export const homeXFollowers = (): XFollowerCache => processCache();
 
 /** The process's cached follower counts. */
 export function xFollowersOf(ids: readonly string[]): ReadonlyMap<string, number> {

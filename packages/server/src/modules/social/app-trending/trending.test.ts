@@ -64,9 +64,10 @@ function world() {
     assert.deepEqual([query.has("offset"), query.get("limit")], [false, "100"]);
     return JSON.stringify({ coins: state.coins.slice(0, 100) });
   };
-  const readListed = async () => { if (state.listedSlowMs > 0) await delay(state.listedSlowMs); if (state.listedAway) throw new Error("away"); return state.listed; };
+  const readListed = async () => { listedReads += 1; if (state.listedSlowMs > 0) await delay(state.listedSlowMs); if (state.listedAway) throw new Error("away"); return state.listed; };
   let listed = 0;
-  const list = async () => { listed += 1; if (state.perpsAway) throw new Error("away"); return { markets: state.perps, missing: state.parchmentAway ? ["parchment" as const] : [] }; };
+  let listedReads = 0;
+  const list = async () => { listed += 1; if (state.perpsAway) throw new Error("away"); return { markets: state.perps, missing: state.parchmentAway ? ["parchment" as const] : [], readAtMs: ms }; };
   const perps: ReturnType<TrendingListsDependencies["perps"]> = {
     list, heldList: async () => null,
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
@@ -75,9 +76,9 @@ function world() {
     const lists = createTrendingLists({ firstTypes, readHome, readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     const get = async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
-    return Object.assign(get, { keepReady: () => lists.keepReady(), firstNow: lists.firstNow, atNow: lists.atNow });
+    return Object.assign(get, { keepReady: () => lists.keepReady(), largeCoins: lists.largeCoins, firstNow: lists.firstNow, atNow: lists.atNow });
   };
-  return { state, asked, perps, perpsAsked: () => listed, values, readCoins, server, later: (by: number) => { ms += by; } };
+  return { state, asked, perps, perpsAsked: () => listed, listedAsked: () => listedReads, values, readCoins, server, later: (by: number) => { ms += by; } };
 }
 const names = ({ items }: AppTrending) => items.map((item) => (item.kind === "coin" ? (item["symbol"] as string) : item.symbol));
 /** Lets a read that nobody waits for end. */
@@ -753,4 +754,17 @@ test("a scheduled ranking has time for the reader while ordinary requests keep t
   await server(true, source, undefined, null).keepReady();
   await server(true, source, undefined, null)();
   assert.deepEqual(waits, [7_000, 3_000, 3_000]);
+});
+
+test("large coins read on a clock are there for the first person, with the time of their read", async () => {
+  const { state, server, later, listedAsked } = world();
+  const one = server();
+  assert.deepEqual(await one.largeCoins(), { value: state.listed, readAtMs: NOW });
+  state.listedSlowMs = 5_000;
+  later(5_000);
+  assert.deepEqual(names(await one()).filter((name) => name === "SUI"), ["SUI"]);
+  assert.equal(listedAsked(), 1, "the page read nothing");
+  later(6_000);
+  assert.equal((await one.largeCoins()).readAtMs, NOW, "an answer that is being replaced keeps its own time");
+  assert.equal(listedAsked(), 2);
 });

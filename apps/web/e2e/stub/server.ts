@@ -18,9 +18,9 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { accountRoutes } from "./account-reads.ts";
 import { LANES, poolOf, PRESALE, VIEWER, type Lane } from "./board.ts";
-import { advanceCurve } from "./chain.ts";
+import { advanceCurve, curveAfterBuy } from "./chain.ts";
 import { Board, type QuietCoin } from "./home-read.ts";
-import { coinMarketRoutes, nextPoolTrade, sentTradesFrame, forgetSentTrades, setBusyChart } from "./coin-market.ts";
+import { coinMarketRoutes, nextCurveTrade, nextPoolTrade, sentTradesFrame, forgetSentTrades, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
@@ -325,6 +325,13 @@ async function control(request: Request, path: string): Promise<Response> {
       receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
       if (counted) receive({ ...sentTradesFrame(coin, { checkpoint: at, timestamp_ms: now, pool_key }), provenance: provenance(at, now) });
       return json({ ok: true });
+    }
+    case "curve-trade": {
+      const reserves = curveAfterBuy(board, String(body.symbol), BigInt(String(body.quoteAmount)));
+      if (!reserves) return json({ moved: false }, 400);
+      const now = Date.now(), { trade, summary } = nextCurveTrade(board.bySymbol(String(body.symbol)), now, reserves), { cursor, checkpoint: at, pool_key } = trade;
+      receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade, summary });
+      return json({ moved: true });
     }
     case "tick": return json(live.tick(body as never));
     case "rank": return stubRank(body);

@@ -33,7 +33,7 @@ import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.
 import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
 import { useCaptureActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
-import type { CurveRead } from "./curve-read";
+import type { CurveRead, PushedCurve } from "./curve-read";
 import { useCurveReads } from "./use-curve-reads";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
@@ -59,8 +59,12 @@ export type CurveTradeSession = Readonly<{
    * `wanted` says no by then.
    */
   rereadCurve(signal: AbortSignal, wanted: () => boolean): Promise<void>;
+  /** Shows the curve a trade left, as the live socket sent it. Only what is shown: a press still reads the curve from the node. */
+  pushCurve(curve: PushedCurve): void;
   /** When the curve was last asked for and answered. */
   curveReadAt(): number;
+  /** When `rereadCurve` last failed, until one is answered: its caller lets the node rest. */
+  curveFailedAt(): number;
   /** The connected wallet's balances, once a wallet is connected. */
   balances: Balances;
   balancesPending?: boolean;
@@ -237,7 +241,7 @@ export function CurveTradeProvider({
   const [trades] = useState(() => ledger ?? tradeLedger());
   const [refreshes, setRefreshes] = useState(0);
   const nextRefresh = useRef(0);
-  const { curve, curveGeneration, curveRef, launch, rereadCurve, curveReadAt } = useCurveReads({ chain, deployment, launchId, initial: initialCurve, refreshes, wallet: walletIdentity });
+  const { curve, curveGeneration, curveRef, launch, rereadCurve, pushCurve, curveReadAt, curveFailedAt } = useCurveReads({ chain, deployment, launchId, initial: initialCurve, refreshes, wallet: walletIdentity });
   const [balanceRead, setBalanceRead] = useState<Readonly<{ identity: string; value: Balances }> | null>(null);
   // Every change of the trader's own, on this rail or elsewhere, makes the balances read before it wrong.
   const ownChanges = useWalletBalanceRevision();
@@ -424,7 +428,7 @@ export function CurveTradeProvider({
 
   return (
     <Session
-      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, rereadCurve, curveReadAt, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
+      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, rereadCurve, pushCurve, curveReadAt, curveFailedAt, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
     >
       {children}
     </Session>

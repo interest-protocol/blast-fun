@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 
 import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
@@ -15,19 +16,30 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
  * same clock).
  */
 
+/* Trades of the quoted coins arrive here, as the live socket tells them. */
+const trades = new Map<() => void, readonly string[]>();
+Object.assign(globalThis, { __quoteTrades: trades });
+const watchUrl = `data:text/javascript,${encodeURIComponent("export const watchTrades = (_surface, coins, moved) => { globalThis.__quoteTrades.set(moved, coins); return () => globalThis.__quoteTrades.delete(moved); };")}`;
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier.endsWith("/home/activity-hints.ts") && /trade-quote-query\.ts$/.test(context.parentURL ?? "")) return { shortCircuit: true, url: watchUrl };
+  return next(specifier, context);
+} });
+const traded = () => { for (const moved of trades.keys()) moved(); };
+
 const dom = installTestDom();
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
-const { TRADE_QUOTE_DEBOUNCE_MS, TRADE_QUOTE_RETRY_MS, TRADE_QUOTE_SERVER_REFRESH_MS, TRADE_QUOTE_SHOWN_REFRESH_MS, tradeQuoteKey } = await import("./trade-quotes");
+const { TRADE_QUOTE_DEBOUNCE_MS, TRADE_QUOTE_MOVED_MS, TRADE_QUOTE_RETRY_MS, TRADE_QUOTE_SERVER_MOVED_MS, TRADE_QUOTE_SERVER_REFRESH_MS, TRADE_QUOTE_SHOWN_REFRESH_MS, tradeQuoteKey } = await import("./trade-quotes");
 type TradeQuoteAnswer = import("./trade-quotes").TradeQuoteAnswer;
 type TradeQuotePolicy = import("./trade-quotes").TradeQuotePolicy;
 const { useTradeQuoteQuery } = await import("./trade-quote-query");
 type TradeQuoteState = import("./trade-quote-query").TradeQuoteState;
 
 const KSTL = fixtureCoinType("KSTL");
+const PAIR = [FIXTURE_USDC, KSTL];
 const buy = (usdc: number): SocialTradeQuoteRequest => ({ in_coin: FIXTURE_USDC, out_coin: KSTL, side: "buy", amount_in: String(usdc * 1_000_000) });
 
 /** Lets answers land and TanStack Query tell its observers (on a later macrotask). */
@@ -38,7 +50,7 @@ const flush = async () => {
 /** `Date` follows each test's hand clock (TanStack Query stamps answers with it). */
 const clocked = new WeakSet<TestContext>();
 
-type Ask = Readonly<{ request: SocialTradeQuoteRequest | null; scope?: string; now?: boolean }>;
+type Ask = Readonly<{ request: SocialTradeQuoteRequest | null; scope?: string; now?: boolean; watch?: readonly string[]; held?: boolean }>;
 
 async function harness(t: TestContext, policy: Partial<TradeQuotePolicy> = { retryMs: TRADE_QUOTE_RETRY_MS }) {
   if (!clocked.has(t)) {
@@ -84,6 +96,8 @@ async function harness(t: TestContext, policy: Partial<TradeQuotePolicy> = { ret
       request: ask.request,
       ...(ask.scope === undefined ? {} : { scope: ask.scope }),
       ...(ask.now === undefined ? {} : { now: ask.now }),
+      ...(ask.watch === undefined ? {} : { watch: ask.watch }),
+      ...(ask.held === undefined ? {} : { held: ask.held }),
       timers: { after: clock.after, clear: (handle) => clock.clear(handle as number) },
       policy: { shownRefreshMs: TRADE_QUOTE_SHOWN_REFRESH_MS, serverRefreshMs: TRADE_QUOTE_SERVER_REFRESH_MS, ...policy },
     });
@@ -102,7 +116,7 @@ async function harness(t: TestContext, policy: Partial<TradeQuotePolicy> = { ret
     now: () => now,
     peek: () => latest!,
     /** What is typed now (a re-render with the new request). */
-    async ask(request: SocialTradeQuoteRequest | null, options: Readonly<{ now?: boolean; scope?: string }> = {}) {
+    async ask(request: SocialTradeQuoteRequest | null, options: Omit<Ask, "request"> = {}) {
       current = { request, ...options };
       await draw();
       await flush();
@@ -236,6 +250,132 @@ test("one failed refresh does not leave an estimate standing, on a surface that 
   await cold.advance(TRADE_QUOTE_SERVER_REFRESH_MS * 2);
   assert.equal(cold.asked.length, 1, "with no estimate shown, the surface's own Try again asks");
   await cold.close();
+});
+
+const estimated = (routed: boolean, nowMs: () => number) => (request: SocialTradeQuoteRequest): TradeQuoteAnswer =>
+  ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: false, nowMs: nowMs() }), routed });
+
+test("a trade told by the socket asks an estimate again, once more after it settles, then waits for the next", async (t) => {
+  const h = await harness(t, {});
+  const answer = estimated(true, h.now);
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  assert.deepEqual([...trades.values()], [[...PAIR].sort()], "either coin's trades count");
+  await h.answer(answer);
+  await h.advance(5_000);
+  assert.equal(h.asked.length, 1, "no trade, nothing asked before its time");
+  traded();
+  await h.advance(0);
+  assert.equal(h.asked.length, 2, "at once: the last answer is old enough");
+  await h.answer(answer);
+  for (let trade = 0; trade < 5; trade += 1) traded();
+  await h.advance(TRADE_QUOTE_MOVED_MS - 1);
+  assert.equal(h.asked.length, 2, "a busy coin is not asked on every trade");
+  await h.advance(1);
+  assert.equal(h.asked.length, 3);
+  await h.answer(answer);
+  await h.advance(TRADE_QUOTE_SHOWN_REFRESH_MS - 1);
+  assert.equal(h.asked.length, 3, "that answer holds them all");
+  await h.close();
+  assert.equal(trades.size, 0, "a closed form watches nothing");
+});
+
+test("a pair come back to asks the estimate kept for it once more: nothing was told of its trades meanwhile", async (t) => {
+  const h = await harness(t, {});
+  const answer = estimated(true, h.now);
+  const other = { ...buy(100), out_coin: fixtureCoinType("OTHER") };
+  const away = { now: true, watch: [FIXTURE_USDC, other.out_coin] };
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  await h.answer(answer);
+  traded();
+  await h.ask(other, away);
+  await h.answer(answer);
+  assert.equal(h.asked.length, 2);
+  await h.advance(TRADE_QUOTE_MOVED_MS * 2);
+  assert.equal(h.asked.length, 2, "the first pair's trade does not hurry this one");
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  await h.advance(0);
+  assert.equal(h.asked.length, 3);
+  await h.answer(answer);
+  await h.advance(TRADE_QUOTE_MOVED_MS);
+  await h.ask(buy(100), { now: true, watch: [...PAIR].reverse() });
+  await h.advance(TRADE_QUOTE_MOVED_MS);
+  assert.equal(h.asked.length, 3, "once, and a pair turned around is still the same one");
+  await h.close();
+});
+
+test("a trade told while the amount is empty is not hidden by the estimate kept for it", async (t) => {
+  const h = await harness(t, {});
+  const answer = estimated(true, h.now);
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  await h.answer(answer);
+  await h.advance(4_000);
+  await h.ask(null, { watch: PAIR });
+  traded();
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  await h.advance(0);
+  assert.equal(h.asked.length, 2);
+  await h.close();
+});
+
+test("an estimate our server prices is asked at most every 5 s, whatever trades", async (t) => {
+  const h = await harness(t, {});
+  const answer = estimated(false, h.now);
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  await h.answer(answer);
+  traded();
+  await h.advance(TRADE_QUOTE_SERVER_MOVED_MS - 1);
+  assert.equal(h.asked.length, 1);
+  await h.advance(1);
+  assert.equal(h.asked.length, 2);
+  await h.close();
+});
+
+test("amounts quoted earlier share the server's 5 s after a trade, and a refusal's wait", async (t) => {
+  const h = await harness(t, {});
+  const answer = estimated(false, h.now);
+  const show = (amount: number) => h.ask(buy(amount), { now: true, watch: PAIR });
+  for (const amount of [100, 200, 300]) {
+    await show(amount);
+    await h.answer(answer);
+  }
+  await h.advance(TRADE_QUOTE_SERVER_MOVED_MS + 1_000);
+  traded();
+  await h.advance(0);
+  assert.equal(h.asked.length, 4, "the amount shown is asked at once");
+  await show(100);
+  await h.answer(answer); // to the ask left behind, already dropped
+  await h.advance(TRADE_QUOTE_SERVER_MOVED_MS - 1);
+  assert.equal(h.asked.length, 4, "the one come back to waits out the same 5 s");
+  await h.advance(1);
+  assert.equal(h.asked.length, 5);
+  await h.answer(() => ({ status: "refused", code: "rate_limited", retryAfterSeconds: 9 }));
+  await show(200);
+  await h.advance(8_999);
+  assert.equal(h.asked.length, 5, "a refusal holds the other amounts too");
+  await h.advance(1);
+  assert.equal(h.asked.length, 6);
+  await h.close();
+});
+
+test("a trade told never asks under a trade under way, nor before a refusal's wait is over", async (t) => {
+  const h = await harness(t, {});
+  const answer = estimated(true, h.now);
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  await h.answer(answer);
+  await h.ask(buy(100), { now: true, watch: PAIR, held: true });
+  traded();
+  await h.advance(TRADE_QUOTE_SHOWN_REFRESH_MS);
+  assert.equal(h.asked.length, 1, "held");
+  await h.ask(buy(100), { now: true, watch: PAIR });
+  await h.advance(0);
+  assert.equal(h.asked.length, 2, "let go, it catches up");
+  await h.answer(() => ({ status: "refused", code: "rate_limited", retryAfterSeconds: 9 }));
+  traded();
+  await h.advance(8_999);
+  assert.equal(h.asked.length, 2);
+  await h.advance(1);
+  assert.equal(h.asked.length, 3);
+  await h.close();
 });
 
 test("a refused quote keeps the last answer and is asked again after its Retry-After", async (t) => {

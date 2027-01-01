@@ -128,6 +128,16 @@ export function sentTradesFrame(coin: BoardCoin, { checkpoint, timestamp_ms, poo
   };
 }
 
+let curveTrades = 0;
+/** A buy on the coin's curve that left `reserves`, as the live line sends it: the trade, and the curve after it. */
+export function nextCurveTrade(coin: BoardCoin, now: number, reserves: { meme_reserve: string; quote_reserve: string }) {
+  const { pool: summary } = forCoin(curvePoolBody("live", now, 1_000), coin) as unknown as { pool: { pool_key: string; inputs: object } };
+  const last = nextPoolTrade(coin, now, { side: "buy", trader: busyWallet(1), volume_usd: "100" });
+  const checkpoint = last.checkpoint + (curveTrades += 1), cursor = `${checkpoint}:0:0:0`;
+  const trade = { ...last, checkpoint, cursor, pool_key: summary.pool_key, venue: "blast_curve", kind: "buy", venue_swap: null };
+  return { trade, summary: { ...summary, inputs: { ...summary.inputs, ...reserves }, last_trade_cursor: cursor } };
+}
+
 const busyWallet = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
 /** The busy chart's traders with a profile, by wallet: the first ten have a picture, the others the drawn default. The other 11 wallets have no name. */
 export const BUSY_PEOPLE = new Map(([[2, "mika"], [3, "tidepool"], [5, "juno_k"], [6, "the_longest_name_yet"], [9, "sol_and_sea"], [11, "pepper"], [14, "nightowl"], [17, "rui"], [20, "goldie"], [23, "kato"], [12, "blobfish"], [15, "zed"], [18, "marble"], [21, "ferro"]] as const)

@@ -55,7 +55,7 @@ import { compareEventCursors } from "@blast/core/modules/launchpad-contract/curs
 import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { DEPLOYMENT_NETWORKS } from "@blast/core/web/launchpad-read.ts";
 import { MARKET_STREAM_BUDGET, MARKET_STREAM_PATH } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { HELLO_DEADLINE_MS, type MarketEventSource } from "#web/components/launchpad/market-stream-hub.ts";
+import { coinKey, HELLO_DEADLINE_MS, type MarketEventSource } from "#web/components/launchpad/market-stream-hub.ts";
 import { browserConnectivity } from "#web/lib/live-stream/connectivity.ts";
 import { browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
@@ -197,6 +197,7 @@ type Surface = {
   name: string;
   signal: FreshnessSignal;
   accepts: HintFilter | undefined;
+  spreadMs: number;
   last: number;
   kept: { handle: unknown; hint: FreshnessHint } | null;
 };
@@ -245,9 +246,9 @@ export class ActivityHints {
     this.#deps = dependencies;
   }
 
-  /** A surface's subscription: the socket opens with the first and closes with the last. */
-  subscribe(name: string, signal: FreshnessSignal, accepts?: HintFilter): () => void {
-    const surface: Surface = { name, signal, accepts, last: Number.NEGATIVE_INFINITY, kept: null };
+  /** A surface's subscription: the socket opens with the first and closes with the last. `spreadMs`: its own share of the tabs' spread. */
+  subscribe(name: string, signal: FreshnessSignal, accepts?: HintFilter, spreadMs = this.#deps.spreadMs ?? 0): () => void {
+    const surface: Surface = { name, signal, accepts, spreadMs, last: Number.NEGATIVE_INFINITY, kept: null };
     this.#surfaces.add(surface);
     if (this.#surfaces.size === 1) {
       this.#refused = false;
@@ -442,7 +443,7 @@ export class ActivityHints {
       return;
     }
     const gap = surface.last + HINT_GAP_MS - this.#deps.now();
-    const spread = this.#deps.spreadMs ?? 0;
+    const spread = surface.spreadMs;
     const wait = gap > 0 || spread === 0 ? gap : Math.floor(Math.min(Math.max(this.#deps.random(), 0), 1) * spread);
     if (wait <= 0) return this.#tell(surface, hint);
     const kept = { hint, handle: this.#deps.setTimeout(() => {
@@ -517,8 +518,8 @@ export class ActivityHints {
 }
 
 /** One surface's view of the hint socket, as a freshness source. */
-export function activityHints(surface: string, hints: ActivityHints, accepts?: HintFilter): FeedFreshnessSource {
-  return { name: "activity", subscribe: (signal) => hints.subscribe(surface, signal, accepts), hints: hints.subscribeHints };
+export function activityHints(surface: string, hints: ActivityHints, accepts?: HintFilter, spreadMs?: number): FeedFreshnessSource {
+  return { name: "activity", subscribe: (signal) => hints.subscribe(surface, signal, accepts, spreadMs), hints: hints.subscribeHints };
 }
 
 /**
@@ -608,12 +609,27 @@ export function tabActivityHints(): ActivityHints | null {
 /**
  * A live surface's freshness: `anyFreshness(activityHints(…), pollingFreshness(…))`
  * when the tab has a hint socket, the poll alone otherwise. `surface` names it
- * in the metrics.
+ * in the metrics. `spreadMs`: a shorter spread, for a surface whose reads do not land on our origin.
  */
-export function liveFreshness(surface: string, pollMs = NEW_POSTS_POLL_MS, accepts?: HintFilter): FeedFreshnessSource {
+export function liveFreshness(surface: string, pollMs = NEW_POSTS_POLL_MS, accepts?: HintFilter, spreadMs?: number): FeedFreshnessSource {
   const hints = tabActivityHints();
   const poll = pollingFreshness(pollMs);
-  return hints === null ? poll : anyFreshness(activityHints(surface, hints, accepts), poll);
+  return hints === null ? poll : anyFreshness(activityHints(surface, hints, accepts, spreadMs), poll);
+}
+
+/**
+ * Tells `moved` of each trade of these coins, and whenever one may have been missed. `ids` are coin types and presale ids,
+ * since a hint may name only one of the two. Returns its unsubscribe; without a socket, nothing is told.
+ */
+export function watchTrades(surface: string, ids: readonly string[], moved: () => void): () => void {
+  const hints = tabActivityHints();
+  if (hints === null) return () => undefined;
+  const watched = new Set(ids.map((id) => coinKey(id) ?? id));
+  return activityHints(surface, hints, ({ cause, trade }) => {
+    // Any connection, the first too: what traded while the socket was still opening was told to nobody.
+    if (cause !== "hint") return true;
+    return [trade?.presaleId, coinKey(trade?.coinType)].some((id) => id != null && watched.has(id));
+  }).subscribe(moved);
 }
 
 /**

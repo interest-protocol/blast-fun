@@ -376,3 +376,36 @@ test("the cache logs its hits, misses and held-back requests together, without a
   assert.ok(Number(stale) > 0 && Number(blocked) > 0);
   assert.doesNotMatch(JSON.stringify(lines), /user_1|user_2|fixture-key/);
 });
+
+test("taking what the fleet has is free, and leaves nothing for a reader to pay for", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(5) });
+  const { clock, start, workers } = fleet({ provider });
+  await readAll(workers, ["1", "2"]);
+  const later = start();
+  assert.deepEqual(await later.takeShared(["1", "2", "3", "not-an-id"]), { unread: 1, stale: 0 });
+  assert.equal(later.read(["1"]).get("1"), 10, "the first reader of this process finds it");
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  assert.deepEqual(await later.takeShared(["1", "2", "3"]), { unread: 1, stale: 2 });
+  assert.deepEqual(provider.askedIds(), ["1", "2"]);
+  later.read(["4"]);
+  await later.settled();
+  assert.deepEqual(provider.askedIds(), ["1", "2", "4"]);
+});
+
+test("an account nobody read, one without a profile and a failed read are told apart", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const { clock, workers: [worker] } = fleet({ provider });
+  await readAll([worker], ["1", "999"]);
+  provider.state.failures.push("timeout");
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  await readAll([worker], ["1", "2"]);
+  const facts = worker.facts(["1", "2", "3", "999"]);
+  const told = [...facts.values()].map(({ state, failed, followers }) => [state, failed, followers]);
+  assert.deepEqual(told, [["known", true, 10], ["unread", true, null], ["unread", false, null], ["none", false, null]]);
+  const asked = provider.calls.length;
+  await worker.settled();
+  assert.equal(provider.calls.length, asked, "looking starts nothing");
+  clock.ms += DISPLAY_WAIT_MS;
+  await readAll([worker], ["1", "2"]);
+  assert.deepEqual([...worker.facts(["1", "2"]).values()].map(({ state, failed }) => [state, failed]), [["known", false], ["known", false]]);
+});

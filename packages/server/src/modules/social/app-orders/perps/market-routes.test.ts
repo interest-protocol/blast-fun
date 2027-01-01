@@ -59,7 +59,7 @@ function world({ settings = on, ...change }: Partial<Omit<PerpsMarketsDependenci
     await new Promise((resolve) => setImmediate(resolve));
     return appPerpMarketsSchema.parse(await get("list"));
   };
-  return { get, list, later: (by: number) => { ms += by; } };
+  return { get, list, markets, later: (by: number) => { ms += by; } };
 }
 
 test("the list has both venues, coins only, with what Aftermath's service knows", async () => {
@@ -399,4 +399,32 @@ test("when charts and prices of a slow venue take all places, the other venue is
   const live = appPerpLiveSchema.parse(await get("live", `/parchment:${PUMP.objectId}/live?interval=1m&after=1798415000000-1798415000001`));
   assert.deepEqual([live.market.symbol, live.candles, live.newest], ["PUMP", [], "1798415000000-1798415000001"]);
   await Promise.allSettled(waits);
+});
+
+test("a list says when its older venue was asked, and not when somebody looked", async () => {
+  const away = async () => { throw new AftermathReadError("away"); };
+  let isAway = false;
+  const { markets, later } = world({ state: { markets: async () => { if (isAway) throw new AftermathReadError("away"); return [market(FIRST)]; } } });
+  assert.equal((await markets.list()).readAtMs, NOW);
+  isAway = true;
+  later(5_000);
+  await markets.list();
+  await new Promise((resolve) => setImmediate(resolve));
+  const held = await markets.list();
+  assert.deepEqual([held.readAtMs, held.missing], [NOW, []]);
+  later(7_000);
+  const without = await markets.list();
+  assert.deepEqual([without.missing, without.readAtMs! > NOW], [["aftermath"], true]);
+  assert.equal((await world({ state: { markets: away }, parchment: { markets: away, candles: away } }).markets.list()).readAtMs, null);
+
+  // A venue that answers without a market has no part in the list, so the list isn't as old as that answer.
+  let gone = false;
+  const empty = world({ state: { markets: async () => { if (gone) throw new AftermathReadError("away"); return []; } } });
+  await empty.markets.list();
+  gone = true;
+  empty.later(5_000);
+  await empty.markets.list();
+  await new Promise((resolve) => setImmediate(resolve));
+  const other = await empty.markets.list();
+  assert.deepEqual([other.missing, other.readAtMs], [["aftermath"], NOW + 5_000]);
 });
