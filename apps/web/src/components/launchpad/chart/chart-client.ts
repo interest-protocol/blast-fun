@@ -5,7 +5,7 @@ import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-con
 
 import { responseError } from "#web/lib/errors.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls, type ChartRequest } from "./chart-model";
-import { joinInterval } from "./chart-history.ts";
+import { cropPage, joinedPage, type StoredCandle } from "./join-candles.ts";
 import type { OlderPage } from "./older-seconds.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { wholeSeconds, sameChartMigration } from "./chart-live-model";
@@ -49,7 +49,8 @@ export const chartsVenue = (venuePoolKey: string | null): boolean => venuePoolKe
 /** One independently fenced pool read for a streaming chart's recovery. */
 /** `unsettled`: the page may lack later trades of its own checkpoint, so it is drawn but a read must confirm it. */
 export type ChartPoolRead = Readonly<{ section: Section<StreamChartPage>; page: StreamChartPage | null; unsettled?: boolean }>;
-export type StreamChartPage = PoolCandlePage & Pick<ChartCandlePage, "liveTrades" | "truncated">;
+/** `parts`: the shorter candles the server closes, for a page of candles joined from them. */
+export type StreamChartPage = PoolCandlePage & Pick<ChartCandlePage, "liveTrades" | "truncated"> & Readonly<{ parts?: readonly StoredCandle[] }>;
 
 /** An older REST page cannot take over a chart that advanced before a stream restart. */
 export function chartReadAtLeast<T extends ChartPoolRead>(read: T, checkpoint: number | undefined): T {
@@ -138,11 +139,11 @@ function displayPage(page: PoolCandlePage, request: ChartRequest): StreamChartPa
   const full = page.candles.length >= source.limit;
   const first = page.candles[0];
   const partial = full && first && first.bucketStart !== candleBucketStart(interval, first.bucketStart);
-  const joined = joinInterval(page.candles, interval);
-  if (partial) joined.shift();
+  const joined = joinedPage(page, interval);
+  const candles = partial ? joined.candles.slice(1) : joined.candles;
   // Cropping to an explicitly chosen time span isn't a missing piece of that span.
-  const truncated = source.capped && (full || joined.length > limit);
-  return { ...page, interval, candles: joined.slice(-limit), ...(truncated && { truncated: true }) };
+  const truncated = source.capped && (full || candles.length > limit);
+  return { ...cropPage(joined, candles.slice(-limit)), ...(truncated && { truncated: true }) };
 }
 
 export async function readChartPool(poolKey: string, controls: ChartControls, dependencies: MarketDataDependencies, now: number, migration: MigrationMarker | null = null): Promise<ChartPoolRead> {

@@ -227,7 +227,7 @@ export function useListRestoration<T>(
       const { value } = current.current;
       const snapshot = typeof value === "function" ? (value as () => T)() : value;
       const saved = { value: snapshot, position, ...(positionKey ? { positionKey } : {}) };
-      window.history.replaceState({ ...state, [STATE_KEY]: { ...state[STATE_KEY], [identity]: saved } }, "");
+      writeState({ ...state, [STATE_KEY]: { ...state[STATE_KEY], [identity]: saved } });
     };
     const saveCurrent = () => {
       // A visible preview can change while its content still delays the scroll anchor.
@@ -271,7 +271,7 @@ export function useListRestoration<T>(
     const capture = (target?: Element | null) => {
       observer?.disconnect();
       window.cancelAnimationFrame(frame);
-      window.dispatchEvent(new window.Event("blast:capture-content"));
+      captureContent();
       writeEntry(target);
     };
     const restoreEntry = (event?: Event) => {
@@ -364,16 +364,97 @@ export function initialListContent<T>(identity: string, fallback: T): T {
   return content?.[identity] ?? fallback;
 }
 
+type Content = Readonly<Record<string, unknown>>;
+
+/**
+ * Choices made on each history entry, held from the moment they change: the browser's own Back gives no time to write
+ * them into the entry it leaves. Only where the browser names its entries, so no choice reaches another visit.
+ */
+const made = new Map<string, Content>();
+const entryKey = () => window.navigation?.currentEntry?.key;
+
+function choicesHere(): Content {
+  if (typeof window === "undefined") return {};
+  const entry = entryKey();
+  return { ...window.history.state?.blastListContent, ...(entry === undefined ? undefined : made.get(entry)) };
+}
+
 /** Ordered items belong to the same history entry as its controls and scroll anchor. */
 export function savedListContent<T>(identity: string): T | undefined {
-  return typeof window === "undefined" ? undefined : window.history.state?.blastListContent?.[identity];
+  return choicesHere()[identity] as T | undefined;
+}
+
+const MOST_ENTRIES = 50;
+
+function hold(identity: string, value: unknown): void {
+  const entry = entryKey();
+  if (entry === undefined) return;
+  const content = { ...made.get(entry), [identity]: value };
+  // The entry in use goes last, so the longest unused one is forgotten first.
+  made.delete(entry);
+  made.set(entry, content);
+  const [oldest] = made.keys();
+  if (made.size > MOST_ENTRIES && oldest !== undefined) made.delete(oldest);
+}
+
+/** Safari refuses more than 100 writes in 30 seconds. A place or choice that was not saved must not stop the page. */
+function writeState(state: unknown): void {
+  try {
+    window.history.replaceState(state, "");
+  } catch { /* It is saved with the next change. */ }
+}
+
+/** One history write for them all, and none for what the entry already holds. */
+function writeContent(content: Content): void {
+  const state = window.history.state ?? {};
+  const saved = (state.blastListContent ?? {}) as Content;
+  if (Object.entries(content).every(([identity, value]) => identity in saved && JSON.stringify(saved[identity]) === JSON.stringify(value))) return;
+  writeState({ ...state, blastListContent: { ...saved, ...content } });
+}
+
+let batch: Record<string, unknown> | null = null;
+
+/** Every list's choice, saved together as the reader leaves the page. */
+function captureContent(): void {
+  carried = null;
+  const choices: Record<string, unknown> = {};
+  batch = choices;
+  window.dispatchEvent(new window.Event("blast:capture-content"));
+  batch = null;
+  writeContent(choices);
+}
+
+/** What a page's lists hold as one of its own tabs opens under another address: `to` takes them over from `from`. */
+let carried: Readonly<{ from: string; to: string; content: Content }> | null = null;
+
+/**
+ * Call before a tab of the page navigates to `href`, its own history entry: each tab's filter is still there when the
+ * reader comes back to it. A link from anywhere else starts a new visit.
+ */
+export function carryLists(href: string): void {
+  captureContent();
+  carried = { from: window.location.href, to: new URL(href, window.location.href).href, content: choicesHere() };
+}
+
+function adoptCarried(): void {
+  if (!carried || window.location.href === carried.from) return;
+  const { to, content } = carried;
+  carried = null;
+  if (window.location.href === to) writeContent({ ...content, ...choicesHere() });
 }
 
 /** Record control choices at interaction time; pagehide can run after a reload has saved its entry. */
 export function saveListContent<T>(identity: string, value: T): void {
-  const state = window.history.state ?? {};
-  window.history.replaceState({ ...state, blastListContent: { ...state.blastListContent, [identity]: value } }, "");
+  hold(identity, value);
+  if (batch) batch[identity] = value;
+  else writeContent({ [identity]: value });
 }
+
+/** The page the reader is on: another history entry, or another address in this one, is another page. */
+const pageKey = () => (entryKey() ?? window.history.length) + ":" + window.location.pathname;
+
+/** A choice settles first: Safari refuses more than 100 history writes in 30 seconds. */
+const SAVE_AFTER_MS = 350;
 
 /** Keep this above any keyed market that can remount during a router refresh. */
 export type ListVisit<T> = { current: { identity: string; entry: string; pathname: string; value: T } | null };
@@ -388,22 +469,37 @@ export function useListContent<T>(
   { restoreOnMount = false, visit: visitRef }: { restoreOnMount?: boolean; visit?: ListVisit<T> } = {},
 ): void {
   const initial = useRef(value);
+  const kept = useRef(identity);
   const current = useRef({ value, restore });
-  useLayoutEffect(() => { current.current = { value, restore }; });
+  useLayoutEffect(() => {
+    current.current = { value, restore };
+    // A tab that opened under its own address may keep this list mounted.
+    adoptCarried();
+  });
   useLayoutEffect(() => {
     if (identity === null) {
       if (visitRef) visitRef.current = null;
       return;
     }
-    const capture = () => {
-      saveListContent(identity, current.current.value);
-    };
+    const page = pageKey();
+    const capture = () => saveListContent(identity, current.current.value);
+    // Another wallet or person in the same list starts with none of the last one's choices.
+    const fresh = kept.current !== identity;
+    kept.current = identity;
     const back = () => {
       if (visitRef) visitRef.current = null;
       restoreTraversedLists();
+      adoptCarried();
       const saved = savedListContent<T>(identity);
-      if (saved !== undefined) current.current.restore(saved);
-      else if (visitRef) current.current.restore(initial.current);
+      if (saved !== undefined) {
+        current.current.restore(saved);
+        // The list can close before the restored value renders.
+        current.current = { ...current.current, value: saved };
+      } else if (visitRef) current.current.restore(initial.current);
+      else if (fresh && restoreOnMount) {
+        current.current.restore(initial.current);
+        current.current = { ...current.current, value: initial.current };
+      }
     };
     if (restoreTraversedLists() || (restoreOnMount && !visitRef)) back();
     window.addEventListener("blast:capture-content", capture);
@@ -413,8 +509,24 @@ export function useListContent<T>(
       window.removeEventListener("blast:capture-content", capture);
       window.removeEventListener(LIST_TRAVERSAL_EVENT, back);
       window.removeEventListener("popstate", back);
+      // A tab of the page closes its list without leaving the page: it opens as it was left.
+      if (restoreOnMount && !visitRef && pageKey() === page) capture();
     };
   }, [identity, restoreOnMount, visitRef]);
+
+  // The browser's own Back gives no moment to save: the choice is held at once and written soon after.
+  const written = restoreOnMount && !visitRef && identity !== null ? JSON.stringify([identity, value]) : null;
+  const first = useRef(written);
+  useLayoutEffect(() => {
+    if (identity === null || written === null || written === first.current) return;
+    first.current = null;
+    hold(identity, current.current.value);
+    const page = pageKey();
+    const timer = setTimeout(() => {
+      if (pageKey() === page) saveListContent(identity, current.current.value);
+    }, SAVE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [identity, written]);
 
   // A refresh can replace history.state and remount a market in the same commit.
   // Never reuse a choice for a new history entry, even if its URL is identical.
@@ -429,7 +541,8 @@ export function useListContent<T>(
     const saved = savedListContent<T>(identity);
     const choice = saved !== undefined ? saved : same ? previous.value : initial.current;
     visitRef.current = { identity, entry, pathname, value: choice };
-    if (same && saved === undefined && choice !== initial.current) saveListContent(identity, choice);
+    const lost = window.history.state?.blastListContent?.[identity] === undefined;
+    if (lost && (same || saved !== undefined) && choice !== initial.current) saveListContent(identity, choice);
     if (choice !== current.current.value) current.current.restore(choice);
   });
 }

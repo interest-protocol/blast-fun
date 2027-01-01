@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { atPeaks, barReader, dollarBars, dollarHighs, dollarPeak, joinBars, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
 import { barChanges, barTone, liveBars, foldTrades } from "./kline-model.ts";
-import { joinInterval } from "#web/components/launchpad/chart/chart-history.ts";
+import { joinInterval } from "#web/components/launchpad/chart/join-candles.ts";
 import { applyChartFrame, candlesFromTrades } from "#web/components/launchpad/chart/chart-live-model.ts";
 
 const HOUR = 3_600_000;

@@ -61,7 +61,7 @@ async function open(t: TestContext, answers: Answers, launchId: string | null = 
   </SocialViewerProvider>)));
   await act(async () => settleQueries(client));
   const press = (name: string) => act(async () => { [...page.querySelectorAll("button")].find(button => button.textContent === name)!.click(); await settleQueries(client); });
-  return { asked, page, press, figures: () => Object.fromEntries([...page.querySelectorAll("dl > div")].map(item => [item.querySelector("dt")!.textContent, item.querySelector("dd")!.textContent])) };
+  return { asked, client, page, press, figures: () => Object.fromEntries([...page.querySelectorAll("dl > div")].map(item => [item.querySelector("dt")!.textContent, item.querySelector("dd")!.textContent])) };
 }
 
 test("the Dev tab says what the dev holds and sold, and how each other coin of theirs did", async t => {
@@ -132,6 +132,34 @@ test("on an API from before the dev's reads, only what its older ones say has a 
   const none = await open(t, {}, id(1), older([]));
   assert.deepEqual(none.figures(), { "Dev sold": "$0", "Dev locked": "None" });
   assert.equal(none.page.querySelector('[role="alert"]'), null);
+});
+
+// Fails if what the dev holds and sold stands long after a server last said so, on either of its reads.
+for (const [api, now] of [["with the dev's reads", true], ["from before them", false]] as const) test(`what the dev holds and sold turns into a dash six minutes after the last answer of an API ${api}`, async t => {
+  let down = false;
+  const held = { coin_type: type(1, "PICO"), symbol: "PICO", decimals: 6, balance: "5000000", value_usd: "42.00", basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
+  const answers: readonly (readonly [RegExp, object])[] = [
+    ...(now ? [[/\/pads\/coins$/, { coins: [made(1, "PICO"), made(2, "NAP", { dev: { status: "holds" } })], next_offset: null }], [/\/pads\/coins\//, { wallet: holding }]] as const : []),
+    [/social\/wallets\/0xd+\/trades$/, { address: dev, scope: "indexed_blast_trades", trades: [], next: null, summary: [], market_through: "1", receipts_through: "1" }],
+    [/social\/wallets\/0xd+$/, { address: dev, callsign: null, pnl: PROFILE_PNL, coins: [held] }],
+  ];
+  const { client, figures, page } = await open(t, {}, id(1), path => {
+    if (down) return Response.json({}, { status: 503 });
+    const body = answers.find(([asked]) => asked.test(path))?.[1];
+    return body ? Response.json(body) : Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 });
+  });
+  const shown = () => [figures()["Dev holds"], figures()["Dev sold"]], start = Date.now(), before = [now ? "0.04%" : "$42", "$0"];
+  assert.deepEqual(shown(), before);
+  down = true;
+  const readAgain = async (after: number) => {
+    t.mock.method(Date, "now", () => start + after);
+    await act(async () => { await client.refetchQueries(); await settleQueries(client); });
+  };
+  await readAgain(300_000);
+  assert.deepEqual(shown(), before);
+  await readAgain(361_000);
+  await waitFor(() => shown().every(text => text === "—"), "the figures to go");
+  assert.doesNotMatch(page.textContent!, /Still holds/);
 });
 
 test("a failed read says so and never reads as zero coins; a coin launched elsewhere has no holding", async t => {

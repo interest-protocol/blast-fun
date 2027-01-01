@@ -21,8 +21,20 @@ test("an open trader's trades are all marked once, beside the marks that were on
   // "7" is a trade their list has not loaded: the mark follows the list.
   const marks = withTrader([paid, trade("7", ADA), trade("3", BOB)], { trader, fills: traderFills(trader) });
   assert.deepEqual(marks.map(({ id }) => id), ["3", "9", "2"]);
-  assert.equal(marks[2], paid, "what the chart knew of the trade stays");
+  assert.deepEqual(marks[2], paid, "what the chart knew of the trade stays");
   assert.deepEqual([marks[1]!.usd, marks[1]!.meme, marks[1]!.side], [0.4, 70n, "sell"]);
+});
+
+// This fails if a trade recorded without dollars reads $100 or <$0.01 depending on which layers are on.
+test("an open trader's trade says the same dollars whatever the filter shows", () => {
+  const trader = { address: ADA, name: "Ada", averageBuyUsd: null, fills: [
+    { id: "2", timestampMs: 2_000, side: "buy" as const, usd: "100", tokens: "70" }, { id: "1", timestampMs: 1_000, side: "buy" as const, usd: null, tokens: "7" },
+  ] };
+  const open = { trader, fills: traderFills(trader) };
+  const known = [trade("2", ADA, { usd: Number.MIN_VALUE, quote: 100_000_000n }), trade("1", ADA, { usd: 5, quote: 5n })];
+  const shown = withTrader(known, open, known), hidden = withTrader([], open, known);
+  assert.deepEqual(shown, hidden);
+  assert.deepEqual(shown.map(({ usd, quote }) => [usd, quote]), [[100, 100_000_000n], [5, 5n]]);
 });
 
 /** A plot 100 px wide with three one-minute candles 20 px apart. */

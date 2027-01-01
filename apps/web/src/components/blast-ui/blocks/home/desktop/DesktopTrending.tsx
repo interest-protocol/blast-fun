@@ -21,7 +21,6 @@ import { BlastTag, CautionMark, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { launchStage } from "../RowProgress.tsx";
-import { RowFollow } from "../RowFollow.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { trendingShape, type TrendingWait } from "./trending-shape.ts";
 import { HeldNews } from "../HeldNews.tsx";
@@ -321,7 +320,7 @@ const TrendingRow = memo(function TrendingRow({ columns, row, onQuickBuy, timefr
   const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
-      <span className={clsx("tr-c0 num", styles.place)} role="cell"><RowFollow className={styles.follow} coin={coin} />{rank}</span>
+      <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} columns={columns} row={row} onQuickBuy={onQuickBuy} />
       {columns.map((column) => <FigureCell column={column} key={column} onQuickBuy={onQuickBuy} other={other} row={row} timeframe={timeframe} />)}
       <RowBuyModeFace />

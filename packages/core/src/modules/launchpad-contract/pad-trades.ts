@@ -31,6 +31,8 @@ export const padTradeSchema = z.object({
   held: atoms.nullable().default(null),
   gain_usd: signedUsd,
   history_known: historyKnown,
+  /** Our own route left the figures out: whoever made it keeps their portfolio to themselves. Waiting brings none. */
+  withheld: z.boolean().default(false),
 });
 export type PadTradeFacts = Readonly<z.infer<typeof padTradeSchema>>;
 

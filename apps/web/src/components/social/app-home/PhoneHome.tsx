@@ -125,7 +125,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   }, [board, nowMs]);
   const onSwap = () => swap.open();
   useShellAction("openSwapBuy", (action) => swap.open(swapToBuy(action)));
-  const switches = useLaunchSwitches(home.tab === "launches");
+  const switches = useLaunchSwitches(home);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, balances, trading,
     // Trending and Theses can plan a sale from their own row with the same screen clock.
@@ -488,7 +488,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
       onRow={(_, age) => setFilter(withAge(filter, age))}
       ranges={{ list: trendingRanges(shown), values: filter.ranges, onChange: (id, end, text) => setFilter(withRange(filter, id, end, text)) }}
       // Movers and Most holders have one order each.
-      open={sheet} parts={{ column: shownList, ...partsOf(home, shownList, PART_LISTS, true) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
+      open={sheet} parts={{ column: shownList, window: shown, ...partsOf(home, shownList, PART_LISTS, true) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
     {personal ? <PersonalCoins key={JSON.stringify(own)} {...list} holdings={holdings} onAll={onAll} own={own} />

@@ -8,7 +8,7 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { PublicError } from "#web/lib/errors.ts";
-import { healsByItself, QueryTransientError } from "#web/lib/query/client.ts";
+import { healsByItself, QueryTransientError, shouldRetry } from "#web/lib/query/client.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -122,10 +122,10 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
  * holds. `listOld`: the list has to be read again for it.
  */
 type Said = Readonly<{ position?: HeldThesis["position"]; holding?: HeldThesis["holding"]; atMs: number }>;
-/** What was said of each thesis, and when: every answer adds to the ones before. `byList`: the server refused the question. `asks`: when the last questions went out. */
-type Told = Readonly<{ said: ReadonlyMap<string, Said>; byList: boolean; atMs: number; asks: readonly number[] }>;
+/** What was said of each thesis, and when: every answer adds to the ones before. `byList`: the server refused the question. */
+type Told = Readonly<{ said: ReadonlyMap<string, Said>; byList: boolean; atMs: number }>;
 const NOTHING_ASKED: ThesisHoldings = { positions: {}, holdings: {} };
-const NOTHING_TOLD: Told = { said: new Map(), byList: false, atMs: 0, asks: [] };
+const NOTHING_TOLD: Told = { said: new Map(), byList: false, atMs: 0 };
 /** A row the reader only scrolls past is not asked about. */
 const SEEN_MS = 200;
 /** Soon, and not in a tight loop while the answer is on its way. */
@@ -134,26 +134,29 @@ const ASK_NOW_MS = 100;
 const OVERDUE = 1.25;
 /** For `all`, no more than this many are asked about at once, three questions. The refreshes bring the rest, and keep twice as many known. */
 const AT_ONCE = 3 * THESIS_HOLDINGS_MAX;
-/** The ceiling: whatever is missing, no question goes out early while this many did within one refresh's time. */
+/** The ceiling: whatever is missing, no question goes out early while this many did within one refresh's time, the failed ones too. */
 const MOST_ASKS = 5;
+/** Of each question, for the ones off screen that wait: a screen full of theses leaves them this many places. */
+const OFF_SCREEN = 20;
 
 /** The theses a list shows in its order, the ones of them on screen (null until the page has said so: any can be), and whether `all` have to be known. */
 type Listed = Readonly<{ ids: readonly string[]; seen: ReadonlySet<string> | null; all: boolean }>;
 
-/** What the next question asks about: the ones on screen and the ones not spoken of yet, or `all`. First the ones on screen that this refresh has not had yet, then those not spoken of for longest. */
+/** What the next question asks about: the ones on screen and the ones not spoken of yet, or `all`. First the ones on screen that this refresh has not had yet, with room kept for the others, then those not spoken of for longest. */
 function askedOf({ ids, seen, all }: Listed, said: Told["said"], everyMs: number): readonly string[] {
   const nowMs = Date.now();
   const saidMs = (id: string) => said.get(id)?.atMs ?? 0;
   const onScreen = (id: string) => !seen || seen.has(id);
-  const first = (id: string) => onScreen(id) && nowMs - saidMs(id) >= everyMs / 2;
-  return ids.filter((id) => all || onScreen(id) || !said.has(id))
-    .toSorted((a, b) => Number(first(b)) - Number(first(a)) || saidMs(a) - saidMs(b))
-    .slice(0, THESIS_HOLDINGS_MAX);
+  const due = (id: string) => nowMs - saidMs(id) >= everyMs / 2;
+  const first = (id: string) => onScreen(id) && due(id);
+  const oldest = ids.filter((id) => all || onScreen(id) || !said.has(id)).toSorted((a, b) => saidMs(a) - saidMs(b));
+  const room = Math.min(OFF_SCREEN, oldest.filter((id) => due(id) && !onScreen(id)).length);
+  return [...oldest.filter(first).slice(0, THESIS_HOLDINGS_MAX - room), ...oldest.filter((id) => !first(id))].slice(0, THESIS_HOLDINGS_MAX);
 }
 
 /** Whether the next question can't wait for its turn: one on screen has missed its refresh, or `all` have to be known and too few are. */
-function waits({ ids, seen, all }: Listed, { byList, said, asks }: Told, everyMs: number): boolean {
-  if (byList || asks.filter((atMs) => Date.now() - atMs < everyMs).length >= MOST_ASKS) return false;
+function waits({ ids, seen, all }: Listed, { byList, said }: Told, everyMs: number): boolean {
+  if (byList) return false;
   const ago = (id: string) => Date.now() - (said.get(id)?.atMs ?? 0);
   return ids.some((id) => seen?.has(id) && ago(id) >= everyMs * OVERDUE)
     || (all && ids.filter((id) => ago(id) < SURE_MS).length < Math.min(ids.length, AT_ONCE));
@@ -181,13 +184,16 @@ function useTold(listed: Listed, eachMinute: boolean) {
   const queryKey = queryKeys.me.thesisHoldings(scope, useMemo(() => ids.toSorted(), [ids]));
   // As they are when the question goes out: the query can be told to ask again long after the render it came from.
   const now = useRef<Listed & Readonly<{ told?: Told }>>(listed);
+  // When the last questions went out, whatever came of them.
+  const asks = useRef<readonly number[]>([]);
+  const mayAsk = () => asks.current.filter((atMs) => Date.now() - atMs < everyMs).length < MOST_ASKS;
   const read = useQuery({
     queryKey,
     queryFn: async ({ signal }): Promise<Told> => {
       const { told, ...list } = now.current;
       const said = new Map(told?.said);
       const asked = askedOf(list, said, everyMs);
-      const asks = [...told?.asks ?? [], Date.now()].slice(-MOST_ASKS);
+      asks.current = [...asks.current, Date.now()].slice(-MOST_ASKS);
       try {
         const answer = asked.length ? await askHoldings(client, viewer.getAccessToken ?? signedOut, asked, signal) : NOTHING_ASKED;
         const atMs = Date.now();
@@ -195,7 +201,7 @@ function useTold(listed: Listed, eachMinute: boolean) {
         const posted = client.getQueryData<OwnTheses>(queryKeys.me.ownTheses(scope))?.posted?.card.thesis_id;
         if (posted && answer.positions?.[posted]) dropPostedPosition(client, scope);
         for (const id of asked) said.set(id, { position: answer.positions?.[id], holding: answer.holdings[id], atMs });
-        return { said, byList: false, atMs, asks };
+        return { said, byList: false, atMs };
       } catch (error) {
         // Whatever its body said, or could not say.
         if (error instanceof PublicError && error.httpStatus === 401) {
@@ -210,9 +216,10 @@ function useTold(listed: Listed, eachMinute: boolean) {
     placeholderData: (previous, query) => query?.queryKey.includes(scope) ? previous : undefined,
     staleTime: FEED_FRESH_MS,
     gcTime: 0,
+    retry: (failures, error) => mayAsk() && shouldRetry(failures, error),
     refetchInterval: (query) => {
       const { data, error } = query.state;
-      if (data && !error && waits(listed, data, everyMs)) return ASK_NOW_MS;
+      if (data && !error && mayAsk() && waits(listed, data, everyMs)) return ASK_NOW_MS;
       return eachMinute && !data?.byList ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query);
     },
     refetchOnWindowFocus: true,

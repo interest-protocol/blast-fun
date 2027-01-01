@@ -744,6 +744,13 @@ test("Top is the others' likes plus how many times the price multiplied, ten at 
     assert.deepEqual((await following("leo")).theses.map((row) => row.thesis_id), [ids.liked]);
     assert.deepEqual((await following("leo", COIN)).theses.map((row) => row.thesis_id), [ids.liked]);
     assert.deepEqual((await following("leo", `${hex("0ff")}::other::OTHER`)).theses, [], "only the coin asked about");
+    await admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'account', $2, 'user')", [A.leo, A.maya]);
+    for (const [blocker, blocked] of [[A.nova, A.leo], [A.leo, A.nova]]) {
+      await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [blocker, blocked]);
+      assert.deepEqual((await following("leo")).theses.map((row) => row.thesis_id), [ids.three, ids.old], "a follow outlives a block, and says nothing while it stands");
+      await admin.query("DELETE FROM social_account_blocks");
+    }
+    assert.equal((await following("leo")).theses.length, 3);
 
     assert.equal(await remove("maya", ids.three), 204);
     assert.equal(await like("PUT", fans[0]!, ids.three), 404);

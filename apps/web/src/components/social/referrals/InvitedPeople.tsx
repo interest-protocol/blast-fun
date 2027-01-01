@@ -45,7 +45,7 @@ function PersonRow({ person, now }: Readonly<{ person: ReferralInvitee; now: num
 /** Everyone who joined through the account's link. */
 export function InvitedPeople({ callsign, getAccessToken }: Readonly<{ callsign: string; getAccessToken: () => Promise<string | null> }>) {
   const now = useChartClock(30_000, true);
-  const { field, matches, clear } = useListSearch("profile:invites:people", INVITE_LABELS.people);
+  const { field, matches, clear } = useListSearch("profile:invites:people:" + callsign, INVITE_LABELS.people);
   const invitees = useInfiniteQuery({
     queryKey: queryKeys.me.invitees(callsign),
     staleTime: VIEWER_STALE_MS,

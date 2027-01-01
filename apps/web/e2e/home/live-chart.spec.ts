@@ -121,6 +121,9 @@ for (const frame of ["phone", "desktop"] as const) {
     const text = await block.innerText();
     const held = await places();
     assert.ok(held.every(Boolean), "the block, and the overview after it");
+    // On a phone the row of changes under the plot has the windows, and the block names the one that Live reads: the last five minutes.
+    const windows = frame === "phone" ? page.locator("[data-return-window]:visible") : block.getByRole("group", { name: "Window" }).getByRole("button");
+    const counted = frame === "phone" ? /^Last 5 minutes at the \S+ SUI price Buys \d+ \$\S+ Net \S+ Sells \d+ \$\S+$/ : / Bought \$\S+ Net \S+ as of \S+ Sold \$\S+$/;
     assert.match(text.replaceAll(/\s+/g, " "), /^Last 24 hours as of \S+ Bought \$\S+ Net \S+ Sold \$\S+$/, "Home's day, and nothing made up from the trade");
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), counted: false });
     await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
@@ -128,11 +131,11 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(await block.innerText(), text);
     assert.deepEqual(await places(), held);
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "100", trader: wallet(3) });
-    await block.getByRole("group", { name: "Window" }).waitFor();
-    assert.match((await block.innerText()).replaceAll(/\s+/g, " "), / Bought \$\S+ Net \S+ as of \S+ Sold \$\S+$/, "the day keeps its names when the server's count comes");
+    await (frame === "phone" ? block.filter({ hasText: "Last 5 minutes" }) : windows.first()).waitFor();
+    assert.match((await block.innerText()).replaceAll(/\s+/g, " "), counted, frame === "phone" ? "the server's own count" : "the day keeps its names when the server's count comes");
     assert.deepEqual(await places(), held, "the server's count fills the places that were held");
     // Reviewed at bb56e7329: after a trade the message does not count yet, the 5m move stood at the price from before it.
-    const five = (direction: string) => block.getByRole("button", { name: /^5m/ }).locator(`[data-direction=${direction}]`).waitFor();
+    const five = (direction: string) => windows.filter({ hasText: /^5m/ }).locator(`[data-direction=${direction}]`).waitFor();
     await five("up");
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "300", trader: wallet(4), move: 0.9, counted: false });
     await five("down");

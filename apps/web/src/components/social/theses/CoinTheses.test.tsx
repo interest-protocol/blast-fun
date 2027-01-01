@@ -258,7 +258,7 @@ test("Still holding waits for who holds, and says nobody does only once that is 
   await waitFor(() => /Theses did not load/.test(text(container.querySelector("[role=alert]"))), "it can't be told");
   routes.holdings = { body: thesisHoldings([THESES[2]!]) };
   await act(async () => button(container, "Retry")!.click());
-  await waitFor(() => /No author here still holds/.test(text(container)), "the only one known has sold");
+  await waitFor(() => /No shared holdings found/.test(text(container)), "the only one known has sold");
   routes.holdings = { body: thesisHoldings() };
   await act(() => client.refetchQueries());
   await waitFor(() => rowsOf(container).length === 2, "the two who hold");
@@ -301,7 +301,7 @@ test("a server without that request can say that everybody sold", async (t) => {
   const { container } = await tab(t, { holdings: NO_ROUTE, theses: { body: { ...thesisFeed(), theses: sold } } });
   await waitFor(() => /Sold/.test(text(rowsOf(container)[0])), "the theses");
   await act(async () => button(container, "Still holding")!.click());
-  await waitFor(() => /No author here still holds/.test(text(container)), "the answer");
+  await waitFor(() => /No shared holdings found/.test(text(container)), "the answer");
   assert.equal(button(container, "Retry"), undefined, "nothing failed");
 });
 
@@ -342,7 +342,7 @@ test("who sold and kept a thousandth stays sold, and goes with its balance after
   routes.holdings = { body: thesisHoldings([sold], { [sold.thesis_id]: { ...BAG, balance_atoms: "144000000000000" } }) };
   await act(async () => button(container, "Still holding")!.click());
   await act(() => client.refetchQueries());
-  await waitFor(() => /No author here still holds/.test(text(container)), "a crumb is not held");
+  await waitFor(() => /No shared holdings found/.test(text(container)), "a crumb is not held");
 });
 
 const POSITION = /Still holds|Added|Sold|Their position now/;
@@ -486,7 +486,7 @@ test("what an author did goes when nobody has said it for six minutes, and Still
   assert.doesNotMatch(rowsOf(container).map(text).join(), /Still holds|Added|Sold/);
   assert.equal(rowsOf(container).length, THESES.length, "the words stay");
   await act(async () => button(container, "Still holding")!.click());
-  assert.doesNotMatch(text(container), /No author here still holds/);
+  assert.doesNotMatch(text(container), /No shared holdings found/);
   routes.holdings = { body: thesisHoldings() };
   await act(async () => (await waitFor(() => button(container, "Retry"), "the failure")).click());
   await waitFor(() => rowsOf(container).length === 2, "who holds, asked again");

@@ -72,7 +72,7 @@ const EARLIER: readonly Readonly<{ symbol: string; side: "buy" | "sell"; usd: nu
   { symbol: "SNOW", side: "buy", usd: 88, by: 0, minutes: 900 },
 ];
 
-function streamPage(board: Board) {
+function streamPage(board: Board, marketCaps: boolean) {
   const now = Date.now();
   const earlier = EARLIER.map(({ symbol, side, usd: worth, by, minutes }, i): SentTrade => ({
     id: `${90 - i}:0:${i}:0`, n: board.bySymbol(symbol).n, side, sui: worth / SUI_USD, usd: worth,
@@ -95,7 +95,7 @@ function streamPage(board: Board) {
           chain: "sui", network: "mainnet", coin_type: coin.coinType, presale_id: row.presale_id, lifecycle: row.lifecycle,
           decimals: row.decimals, symbol: coin.symbol, name: coin.name, icon_url: row.icon_url,
         },
-        ...(recorded.has(id) && row.market_cap_usd && { market_cap_usd: row.market_cap_usd }),
+        ...(marketCaps && recorded.has(id) && row.market_cap_usd && { market_cap_usd: row.market_cap_usd }),
       };
     }),
   });
@@ -315,7 +315,7 @@ export function readRoutes(): Route[] {
         return json(unreadBody(false));
       }),
     },
-    { method: "GET", path: SOCIAL_HOME_ACTIVITY_STREAM_PATH, handle: (r) => json(streamPage(r.live.board)) },
+    { method: "GET", path: SOCIAL_HOME_ACTIVITY_STREAM_PATH, handle: (r) => json(streamPage(r.live.board, r.url.searchParams.get("market_caps") === "1")) },
     // The viewer follows no coin: Following then holds only what the people below bought.
     { method: "GET", path: SOCIAL_WATCHLIST_KEYS_PATH, handle: signedIn(() => json(checked(socialWatchlistKeysSchema, { keys: [] }))) },
     // A press on a coin's follow button is kept by the page alone, so one spec's coins never reach another's.

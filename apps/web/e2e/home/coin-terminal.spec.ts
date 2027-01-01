@@ -9,6 +9,7 @@ import { launchIdOf } from "../stub/board.ts";
 import { launchThesesAnswer } from "../stub/coin-page.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
+import { topGap } from "../lib/plot.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 /** A press before the page answers is lost, so wait for the chart it draws once it does. */
@@ -297,7 +298,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
 }
 
 for (const frame of ["phone", "desktop"] as const) {
-  test(frame + " candle values stay above the canvas while inspecting and switching chart styles", async t => {
+  test(frame + " candle values stay above the candles while inspecting and switching chart styles", async t => {
     const { page } = await openHome(t, { frame, path: "/", reducedMotion: true,
       storage: { "blast.coin-chart.style": "line" },
     });
@@ -315,7 +316,11 @@ for (const frame of ["phone", "desktop"] as const) {
         labels: [...element.querySelectorAll("abbr")].map(label => label.title),
       }));
       assert.deepEqual(bounds.labels, ["Open", "High", "Low", "Close", "Volume"]);
-      assert.ok(bounds.fits && bounds.bottom <= (await plot.boundingBox())!.y + 1);
+      const { y } = (await plot.boundingBox())!;
+      assert.ok(bounds.fits, "no value is cut");
+      // On a phone they stand over the plot's own top gap, which the price scale keeps free of candles.
+      const room = frame === "phone" ? await topGap(plot) : 0;
+      assert.ok(bounds.bottom <= y + room + 1, `the values end at ${bounds.bottom}, the candles begin at ${y + room}`);
     };
     await check();
     const smoothed = row.locator("[data-heikin-ashi]");

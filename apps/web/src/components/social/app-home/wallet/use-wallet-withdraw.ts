@@ -13,9 +13,11 @@ import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import { useCaptureViewerScope } from "../../SignInGate.tsx";
+import { useFormPress } from "../../coins/use-form-press.ts";
 import { whenViewerLeaves } from "../../viewer-left.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { plainText } from "../../trade/trade-ticket.ts";
+import { withdrawalStarts } from "../../coins/withdraw-toast.ts";
 import { checkForm, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
@@ -54,10 +56,10 @@ export type WalletWithdrawInput = Readonly<{
   fee: SocialTransferFee;
   /** The Blast wallet's own address (sending to it is refused). */
   own: string;
-  /** Builds, signs and sends one withdrawal (the V1 flow). With `check` it never sends: it asks after that one. */
-  send: (coin: WalletCoinView, atoms: bigint, recipient: string, check?: SentAttempt) => Promise<WithdrawSendResult>;
-  /** How a send or a check ended, for the toast. `seen`: the form is on screen and says it too. */
-  onResult: (result: WithdrawSendResult, amountText: string, seen: boolean) => void;
+  /** Builds, signs and sends one withdrawal (the V1 flow), unless `press` ends before it goes out. With `check` it never sends: it asks after that one. */
+  send: (coin: WalletCoinView, atoms: bigint, recipient: string, press: AbortSignal, check?: SentAttempt) => Promise<WithdrawSendResult>;
+  /** How a send or a check ended, for the toast. `seen`: the form is on screen and says it too. `overtaken`: its number once another withdrawal has started since. */
+  onResult: (result: WithdrawSendResult, amountText: string, seen: boolean, overtaken: number | null) => void;
   onDone: () => void;
 }>;
 
@@ -123,6 +125,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
+  const pressOf = useFormPress(active, own);
   const captureViewer = useCaptureViewerScope();
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
@@ -240,14 +243,15 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     held.current = true;
     setSending(ready);
     const sameViewer = captureViewer();
+    const overtaken = withdrawalStarts(check !== undefined);
     // A check that broke off knows no more than before it.
-    const result = await send(ready.coin, ready.atoms, ready.recipient, check?.attempt).catch(() => check ?? UNKNOWN);
+    const result = await send(ready.coin, ready.atoms, ready.recipient, pressOf(), check?.attempt).catch(() => check ?? UNKNOWN);
     held.current = false;
     // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
     const mine = sameViewer();
     const here = mine && mounted.current && shown.current.own === ready.own;
     const seen = here && shown.current.active;
-    if (mine) onResult(result, ready.amountText, seen);
+    if (mine) onResult(result, ready.amountText, seen, overtaken());
     if (!mounted.current) return;
     setSending(null);
     const waits = mine && result.status === "pending" && result.attempt !== undefined;
@@ -327,7 +331,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     onChange: () => {
       if (busy) return;
       // It is no longer on this form: its toast keeps the link, and an equal withdrawal still only asks after it.
-      if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false);
+      if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false, null);
       openWithdrawField("query", () => {
         setSent(null);
         setCoinKey(null);

@@ -7,7 +7,7 @@ import { cache, Suspense } from "react";
 
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
-import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
+import { type AppHomePrefs, APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink, withLaunchLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { phoneDocument } from "#web/lib/phone-document.ts";
@@ -81,9 +81,10 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
   const saved = parseAppHomePrefs(jar.get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never
   // overwrites the saved choice (the next press saves the screen as it then is, and drops the link).
-  const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
-  // A personal Launches link must not show public rows before the viewer's filters hydrate.
-  const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
+  const linked = withLaunchLink(saved, (key) => params?.[key]);
+  const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(linked) : linked;
+  // Launches' own switches, saved or linked, must not show public rows before the viewer's filters hydrate.
+  const personal = Boolean(prefs.held || prefs.followed);
   // A closed strip, or a phone document, makes no requests for Top 10.
   const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),

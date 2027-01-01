@@ -25,6 +25,12 @@ export type Curve = Readonly<{
 
 export type CurveRead = Readonly<{ status: "ok"; curve: Curve }> | Readonly<{ status: "unavailable"; message: string }>;
 
+/** Whether `read` shows the same launch after a later change than `other` does. */
+export function isNewerCurve(read: CurveRead | Readonly<{ status: "reading" }>, other: CurveRead | Readonly<{ status: "reading" }>): boolean {
+  if (read.status !== "ok" || other.status !== "ok" || read.curve.launch.objectId !== other.curve.launch.objectId) return false;
+  return BigInt(read.curve.observation.version) > BigInt(other.curve.observation.version);
+}
+
 /** The decimals whose canonical one-billion supply is `atomicSupply`, through the SDK; null if none. */
 function decimalsOf(atomicSupply: bigint): number | null {
   for (let decimals = 0; decimals <= 19; decimals += 1) {

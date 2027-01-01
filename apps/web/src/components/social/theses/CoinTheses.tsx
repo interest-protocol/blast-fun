@@ -71,7 +71,7 @@ function useOrderedTheses(coin: string, signedIn: boolean) {
 
 /**
  * The list with what its authors still have, and whether only those who still hold are `shown`: undefined until `unread`
- * is read, because nobody is said to have sold before it is known. On a long list that is known of the `checked` ones; undefined where it is of all.
+ * is read, because nobody is said to have sold before it is known. `checked`: of how many it is known.
  */
 function useStillHolding(listed: readonly ThesisCard[] | undefined, list: ThesesRead) {
   const [holding, setHolding] = useState(false);
@@ -83,7 +83,7 @@ function useStillHolding(listed: readonly ThesisCard[] | undefined, list: Theses
   const unread = listOld || !theses ? list : read;
   const still = holding ? theses?.filter(stillIn) : theses;
   const shown = holding && !enough && theses?.length && !still?.length ? undefined : still;
-  return { theses, shown, observe, unread, checked: theses && checked < theses.length ? checked : undefined, holding, setHolding };
+  return { theses, shown, observe, unread, checked, holding, setHolding };
 }
 
 /** No list yet: it is on its way, or could not be read. */

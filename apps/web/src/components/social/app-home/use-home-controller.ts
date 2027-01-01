@@ -4,13 +4,14 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
-import { addColumn, hideParts, pickColumn, removeColumn, savedColumns, startParts, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn, type RowList } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { hideParts, pickColumn, removeColumn, savedColumns, startParts, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn, type RowList } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import { layoutPref, NO_TAB_FILTERS, partsPref } from "./app-home-model";
+import { replaceUrl } from "#web/lib/replace-url.ts";
+import { launchFilterUrl, layoutPref, NO_TAB_FILTERS, partsPref, withLaunchSwitches } from "./app-home-model";
 import type { LiveBy, AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
@@ -152,7 +153,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     ownColumns: prefs.columns !== undefined,
     /** Puts another list in the column at `at`. */
     pickColumn: (at: number, pick: LaunchColumn) => arrange((columns) => pickColumn(columns, at, pick)),
-    addColumn: (column: LaunchColumn) => arrange((columns) => addColumn(columns, column)),
+    setColumns: (columns: readonly LaunchColumn[]) => arrange(() => columns),
     removeColumn: (column: LaunchColumn) => arrange((columns) => removeColumn(columns, column)),
     resetColumns: () => update((now) => ({ ...now, columns: undefined })),
     /** How four columns or more are laid out. */
@@ -186,6 +187,13 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
+    /** Launches' Positions and Following switches. The URL shows them too, so a copied link opens the same board. */
+    held: prefs.held === true,
+    followed: prefs.followed === true,
+    setLaunchFilters: (held: boolean, followed: boolean) => {
+      update((now) => withLaunchSwitches(now, held, followed));
+      replaceUrl(launchFilterUrl(window.location.href, held, followed));
+    },
     /** Trending's own filters, each on its own: the coins you hold, and the ones you follow or people you follow bought. */
     following: prefs.following,
     positions: prefs.positions === true,

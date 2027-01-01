@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PAD_COIN_WALLETS_MAX } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { padTradesPageSchema } from "@blast/core/modules/launchpad-contract/pad-trades.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { hex } from "../../../../../core/test/kit.ts";
 import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts";
@@ -11,13 +12,17 @@ import { createFollowingPadRoutes } from "./route.ts";
 const LAUNCH = hex("1a");
 const [FRIEND, OTHER] = [hex("f1"), hex("f2")];
 
-function world({ trading = true, follows = [FRIEND], visible = true, answer = () => Response.json({ holders: [] }) }: Partial<{ trading: boolean; follows: string[]; visible: boolean; answer: () => Response }> = {}) {
+function world({ trading = true, shares = true, follows = [FRIEND], visible = true, answer = () => Response.json({ holders: [] }) }: Partial<{ trading: boolean; shares: boolean; follows: string[]; visible: boolean; answer: () => Response }> = {}) {
+  const asked: string[] = [];
   const sent: { path: string; body: unknown }[] = [];
   const kit = {
     route: (_spec: unknown, handler: (context: SocialRequestContext) => Promise<Response>) => (request: Request) =>
       handler({ request, trading, account: { account_id: "viewer" }, json: (body: unknown) => Response.json(body) } as unknown as SocialRequestContext),
   } as unknown as SocialRouteKit;
-  const database = { read: async () => ({ rows: follows.map((address) => ({ address, account_id: "friend", named_from_ms: "1000.5" })) }) } as unknown as ReadableDatabase;
+  const database = { read: async (sql: string) => {
+    asked.push(sql);
+    return { rows: follows.map((address) => ({ address, account_id: "friend", named_from_ms: "1000.5", shares })) };
+  } } as unknown as ReadableDatabase;
   const routes = createFollowingPadRoutes({
     kit,
     primary: () => database,
@@ -33,7 +38,7 @@ function world({ trading = true, follows = [FRIEND], visible = true, answer = ()
   });
   const get = (list: keyof typeof routes, query = "", launch = LAUNCH) =>
     (routes[list] as unknown as (request: Request) => Promise<Response>)(new Request(`https://blast.fun/api/social/me/${list === "mine" ? `pads/coins/${launch}/trades` : `following/pads/coins/${launch}/${list}`}${query}`));
-  return { get, sent };
+  return { get, sent, asked };
 }
 
 const failsWith = (code: string) => (error: unknown) => error instanceof SocialRouteError && error.code === code;
@@ -54,6 +59,24 @@ test("a trade from before its wallet was linked is left out, and the page keeps 
   const trade = (trader: string | null, at: number) => ({ trader, timestamp_ms: at, action: "buy" });
   const { get } = world({ answer: () => Response.json({ pads_checkpoint: 7, next_before: "9-1-2", trades: [trade(FRIEND, 1_001), trade(FRIEND, 1_000), trade(OTHER, 2_000), trade(null, 2_000)] }) });
   assert.deepEqual(await (await get("trades")).json(), { pads_checkpoint: 7, next_before: "9-1-2", trades: [trade(FRIEND, 1_001)] });
+});
+
+// Fails if Following says of somebody with a private portfolio what they hold or made.
+test("whoever keeps their portfolio to themselves is in Following's trades with the plain trade alone", async () => {
+  const plain = { cursor: "9-1-2", launch_id: LAUNCH, timestamp_ms: 1_001, digest: "d", venue: "curve", trader: FRIEND, side: "sell", quote_amount: "5", coin_amount: "7", amount_usd: "3", market_cap_usd: "9" };
+  const told = { ...plain, labels: ["whale"], action: "sell_part", sold_bps: "5000", held: "7", gain_usd: "12", realized_usd: "12", history_known: true, later_field: "1" };
+  const page = (shares: boolean) => world({ shares, answer: () => Response.json({ next_before: null, trades: [told] }) });
+  assert.deepEqual(await (await page(true).get("trades")).json(), { next_before: null, trades: [told] });
+  const kept = await (await page(false).get("trades")).json();
+  assert.deepEqual(kept, { next_before: null, trades: [{ ...plain, labels: [], action: null, sold_bps: null, held: null, gain_usd: null, realized_usd: null, history_known: null, later_field: null, withheld: true }] });
+  assert.equal(padTradesPageSchema.safeParse(kept).success, true, "the page still reads it");
+  assert.deepEqual(await (await page(false).get("mine")).json(), { next_before: null, trades: [told] }, "the viewer's own say everything");
+  // A label says what they hold as well: who is asked for by one is only whoever shares that.
+  for (const [query, sharing] of [["", false], ["?label=whale", true]] as const) {
+    const { get, asked } = page(true);
+    await get("trades", query);
+    assert.equal(/AND s\.portfolio_public/.test(asked[0]!), sharing, query);
+  }
 });
 
 test("the viewer's own list is every trade of their linked wallets, also from before they linked them", async () => {
@@ -97,4 +120,11 @@ test("a wrong query never reaches blast-infra, and each failure has its own answ
   for (const [status, code] of [[400, "invalid_parameter"], [401, "service_unavailable"], [503, "service_unavailable"]] as const) {
     await assert.rejects(world({ answer: () => Response.json({}, { status }) }).get("holders"), failsWith(code));
   }
+});
+
+// Fails if a data service from before one of the filters breaks the list: the page asks wallet by wallet on `not_found`.
+test("a data service that doesn't know the request says there is no such list", async () => {
+  const refuses = (message: string) => () => Response.json({ error: { code: "invalid_parameter", message } }, { status: 400 });
+  await assert.rejects(world({ answer: refuses("invalid pad trades request") }).get("trades"), failsWith("not_found"));
+  await assert.rejects(world({ answer: refuses("before is not a cursor") }).get("trades"), failsWith("invalid_parameter"));
 });

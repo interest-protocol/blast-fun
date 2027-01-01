@@ -52,4 +52,7 @@
 :global([data-blast-ui]) .phone .size.size:global(.k-btn) { inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; padding-inline: 0; font-size: .875rem; }
 .phone > .more.more[data-ui-disclosure] { inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; min-block-size: 2.75rem; justify-content: center; gap: .125rem; padding-inline: 0; border-radius: var(--rd-m); }
 .row.phone > .more.more[data-ui-disclosure] { --control-pad-start: 0rem; --control-pad-end: 0rem; }
+/* One step holds a size or the arrow, not both: with a size that is not on the row the button is its name. */
+.phone > .more.more:not([data-on-row="always"]) > [data-ui-chevron] { display: none !important; }
+.phone > .more.more:not([data-on-row="always"]) > [data-ui-label] { justify-content: center; }
 .long.long { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: .5rem; }

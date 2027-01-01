@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { filterLaunches, launchEmptyReason, launchFilterUrl, launchMembership } from "./LaunchFilters.tsx";
+import { launchFilterUrl } from "./app-home-model.ts";
+import { filterLaunches, launchEmptyReason, launchMembership } from "./LaunchFilters.tsx";
 import { statKey } from "./app-home-live.ts";
 import { largeBuyAccent } from "./use-home-board.ts";
 

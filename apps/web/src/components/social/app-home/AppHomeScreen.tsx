@@ -10,11 +10,9 @@ import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contract
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
-import { RowFollows, type RowFollowProps } from "#web/components/blast-ui/blocks/home/RowFollow.tsx";
 import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
 
-import { FollowRowCoin } from "../watchlist/FollowCoin.tsx";
-import { returnedPrefs, type AppHomePrefs } from "./app-home-model";
+import type { AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/lazy-desktop-home";
 import { PhoneHome } from "./PhoneHome";
 import { useUnreadPosts } from "./posts/use-unread-posts.ts";
@@ -24,8 +22,6 @@ import { useHomePrefs } from "./use-home-prefs";
 import { useHomeSeeds } from "./use-home-seeds";
 import { useQuickBuy, type QuickBuyTap } from "./use-quick-buy";
 import styles from "./AppHomeScreen.module.css";
-
-const rowFollow = (props: RowFollowProps) => <FollowRowCoin {...props} />;
 
 export type AppHomeScreenProps = Readonly<{
   initial: AppHomeRead | null;
@@ -57,12 +53,10 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
   const [displayOpen, setDisplayOpen] = useState(false);
-  const [prefs, update] = useHomePrefs(initialPrefs);
-  // Snapshot only list choices. Positions and Following are URL-backed, and
-  // wallet data, balances and financial presets never enter browser history.
-  const list = useListRestoration("home", prefs, (saved) => {
-    update((now) => returnedPrefs(saved, now));
-  }, { restoreOnMount: "history-traversal" });
+  const [prefs, update, restore] = useHomePrefs(initialPrefs);
+  // Snapshot only list choices. Wallet data, balances and financial presets
+  // never enter browser history.
+  const list = useListRestoration("home", prefs, restore, { restoreOnMount: "history-traversal" });
   // After the prefs: on a return to Home they come from the cookie, the tab the trader left Home on.
   const onPhone = useOnPhone();
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
@@ -75,7 +69,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
       <DesktopHome topSeed={topSeed} home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
     </Activity>
   );
-  return <HomeQuickBuy ref={buy} store={home.quickBuys}><RowFollows value={rowFollow}>
+  return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeDisplay value={{
       open: displayOpen, setOpen: setDisplayOpen,
       focus: Boolean(prefs.focus), top: prefs.top !== false,
@@ -97,7 +91,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
       </div>
     </div>
     </HomeDisplay>
-  </RowFollows></HomeQuickBuy>;
+  </HomeQuickBuy>;
 }
 
 function WidePending() {

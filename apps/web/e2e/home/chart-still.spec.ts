@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Locator, Page } from "playwright-core";
 
 import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
+import { drawnChart } from "../lib/plot.ts";
 import { VIEWER } from "../stub/board.ts";
 import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 
@@ -46,7 +47,7 @@ async function openBusyCoin(t: TestContext, frame: Frame, size?: Size) {
  * Where the chart stands: the px of its first, highest and last candle, its visible bars, the prices at the plot's top
  * and foot, the plot's box and every scroll position over it. `nudge` first moves the chart that many px.
  */
-const chartPlace = (page: Page, nudge = 0) => page.evaluate(async (by) => {
+const chartPlace = async (page: Page, nudge = 0) => (await drawnChart(page.locator("[data-kline-plot]").first())).evaluate(async (chart, by) => {
   const frames = (count: number) => new Promise<void>((done) => {
     const next = (left: number) => left ? requestAnimationFrame(() => next(left - 1)) : done();
     next(count);
@@ -54,23 +55,7 @@ const chartPlace = (page: Page, nudge = 0) => page.evaluate(async (by) => {
   await frames(4);
   const plot = document.querySelector<HTMLElement>("[data-kline-plot]")!;
   type Point = { timestamp?: number; value: number };
-  type Drawn = {
-    convertToPixel(points: Point[], at: object): { x?: number; y?: number }[]; convertFromPixel(points: object[], at: object): { value?: number }[];
-    getDataList(): { timestamp: number; high: number; low: number }[]; getVisibleRange(): object; getBarSpace(): object; scrollByDistance(px: number): void;
-  };
-  type Fiber = { return: Fiber | null; memoizedState: unknown };
-  type Hook = { memoizedState?: { current?: Partial<Drawn> | null } | null; next?: Hook | null };
-  // The chart draws on a canvas and hands its instance to nobody, so it is read from the component that holds it.
-  const find = () => {
-    const key = Object.keys(plot).find((name) => name.startsWith("__reactFiber$"))!;
-    for (let fiber: Fiber | null = (plot as unknown as Record<string, Fiber>)[key]!; fiber; fiber = fiber.return) {
-      for (let hook = fiber.memoizedState as Hook | null | undefined; hook && typeof hook === "object"; hook = hook.next) {
-        if (typeof hook.memoizedState?.current?.convertToPixel === "function") return hook.memoizedState.current as Drawn;
-      }
-    }
-    throw new Error("no chart instance found under the plot");
-  };
-  const chart = find(), pane = { paneId: "candle_pane" };
+  const pane = { paneId: "candle_pane" };
   if (by) { chart.scrollByDistance(by); await frames(4); }
   // The candles are chosen once: a trade may add to the last one, but its place on the plot stays.
   const kept = window as unknown as { chartStillCandles?: Point[] };
