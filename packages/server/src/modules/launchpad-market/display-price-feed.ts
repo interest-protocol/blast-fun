@@ -113,7 +113,8 @@ export type DisplayPriceSubscription = Readonly<{
 }>;
 
 const READ_INTERVAL_MS = 1_000;
-const RETRY_INTERVAL_MS = 10_000;
+/** A read that fails is tried again after a second, then twice as long each time up to this: one refusal passes at once, an outage is not hammered. */
+const RETRY_MAX_MS = 10_000;
 
 function priceChanged(previous: DisplayPrice, price: DisplayPrice): boolean {
   return price.as_of_ms !== previous.as_of_ms || price.usd_price !== previous.usd_price ||
@@ -128,6 +129,7 @@ export class DisplayPriceFeed {
   #timer?: ReturnType<typeof setTimeout>;
   #read?: AbortController;
   #nextReadAt = 0;
+  #failures = 0;
   #checkpoint = -1;
   #checkpointMs?: number;
 
@@ -247,6 +249,7 @@ export class DisplayPriceFeed {
         read.signal,
         AbortSignal.timeout(3_000),
       ]));
+      this.#failures = 0;
       if (read.signal.aborted || frame.checkpoint < this.#checkpoint) return;
       const progressed = frame.checkpoint > this.#checkpoint;
       this.#checkpoint = frame.checkpoint;
@@ -257,7 +260,7 @@ export class DisplayPriceFeed {
       }
     } catch {
       if (!read.signal.aborted) {
-        delay = RETRY_INTERVAL_MS;
+        delay = Math.min(READ_INTERVAL_MS * 2 ** this.#failures++, RETRY_MAX_MS);
         this.#markUnavailable();
       }
     } finally {

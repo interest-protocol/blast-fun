@@ -1,4 +1,4 @@
-import { documentVersion } from "#web/lib/browser-session.ts";
+import { documentVersion, sessionChanged } from "#web/lib/browser-session.ts";
 
 /** Waits before asking again when Blast had no free place, before their jitter. The server has already kept the call in line by then. */
 const BUSY_WAITS_MS = [1_000, 2_000] as const;
@@ -30,14 +30,19 @@ export type BusyOptions<Result extends Answer = Answer> = Readonly<{
   alsoAgain?: (answer: Result) => boolean;
 }>;
 
-/** Makes a call again, once per wait at most, while Blast is busy. Any other answer is returned as it came. */
+/**
+ * Makes a call again, once per wait at most, while Blast is busy. Any other answer is returned as it came.
+ *
+ * Reading the sign-in takes time too, so every call, the first included, asks `sameAccount` once it has it and before
+ * it sends anything more (a resend after a 401), and sends nothing on a no. For a repeat the answer is then the one before.
+ */
 export async function whileBusy<Result extends Answer>(
-  call: () => Promise<Result>,
+  call: (sameAccount: () => boolean) => Promise<Result>,
   options: BusyOptions<Result> = {},
 ): Promise<Result> {
-  const session = documentVersion();
+  const account = watchAccount();
   const end = Date.now() + (options.withinMs ?? Infinity);
-  let answer = await call();
+  let answer = await call(account.same);
   for (const wait of options.busyWaitsMs ?? BUSY_WAITS_MS) {
     if (options.signal?.aborted) break;
     const busy = isBusy(answer);
@@ -46,14 +51,24 @@ export async function whileBusy<Result extends Answer>(
     if (Date.now() + waitMs >= end) break;
     if (busy) options.onBusy?.(waitMs);
     await pause(waitMs, options.signal);
-    // Someone who signed out or switched accounts meanwhile must not have it done by the other account.
-    if (options.signal?.aborted || documentVersion() !== session) break;
-    // No timer runs while a phone sleeps.
-    if (Date.now() >= end) break;
+    // The time is read again: no timer runs while a phone sleeps.
+    if (options.signal?.aborted || Date.now() >= end || !account.same()) break;
     options.onRepeat?.();
-    answer = await call();
+    const next = await call(account.same);
+    if (account.switched()) break;
+    answer = next;
   }
   return answer;
+}
+
+/** Someone who signed out or switched accounts meanwhile must not have it done by the other account. `switched`: `same` has said no. */
+function watchAccount() {
+  const session = documentVersion();
+  let switched = false;
+  return {
+    same: () => !(switched ||= documentVersion() !== session || sessionChanged()),
+    switched: () => switched,
+  };
 }
 
 /** Ends early when the caller gives up. */

@@ -100,6 +100,43 @@ test("the clock follows the newest read, stands still while reads fail, and ends
   assert.equal(feed.clock(), undefined);
 });
 
+test("one refused read costs a second, and an outage is asked less and less", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // The feed counts the time between reads on the monotonic clock.
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  let down = false;
+  const reads: number[] = [];
+  const feed = new DisplayPriceFeed(async () => {
+    reads.push(clock / 1_000);
+    if (down) throw new Error("refused");
+    return { checkpoint: reads.length, prices: [] };
+  });
+  const run = async (seconds: number) => {
+    reads.length = 0;
+    for (const end = clock + seconds * 1_000; clock < end;) {
+      clock += 500;
+      t.mock.timers.tick(500);
+      await new Promise(setImmediate);
+    }
+    return reads;
+  };
+  const subscription = feed.subscribe([longCoin(1)], () => {}, () => {})!;
+  t.after(() => subscription.stop());
+  await run(3);
+  down = true;
+  const start = clock / 1_000;
+  const outage = await run(60);
+  const gaps = outage.slice(1).map((at, index) => at - outage[index]!);
+  assert.deepEqual(gaps, [1, 2, 4, 8, 10, 10, 10, 10], `from ${start}`);
+  down = false;
+  await run(20);
+  down = true;
+  const refused = (await run(1))[0]!;
+  down = false;
+  assert.equal((await run(2))[0]! - refused, 1, "the next read follows after a second again");
+});
+
 test("a price is sent again when only its oldest link changes", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now });
   const coin = longCoin(1);

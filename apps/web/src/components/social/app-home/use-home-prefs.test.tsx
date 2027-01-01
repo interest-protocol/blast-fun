@@ -24,9 +24,9 @@ async function freshTab(name: string, cookie: (write: (line: string) => void, re
   const write = (line: string) => { writes.push(line); real.set!.call(dom.window.document, line); };
   const read = () => real.get!.call(dom.window.document) as string;
   Object.defineProperty(dom.window.document, "cookie", { configurable: true, ...cookie(write, read) });
-  const view = { seen: APP_HOME_DEFAULT_PREFS as AppHomePrefs, update: (() => {}) as Update };
+  const view = { seen: APP_HOME_DEFAULT_PREFS as AppHomePrefs, update: (() => {}) as Update, restore: (() => {}) as (saved: AppHomePrefs) => void };
   function Probe({ initial }: Readonly<{ initial: AppHomePrefs }>) {
-    [view.seen, view.update] = useHomePrefs(initial);
+    [view.seen, view.update, view.restore] = useHomePrefs(initial);
     return null;
   }
   const mount = dom.window.document.getElementById("mount")!;
@@ -124,6 +124,29 @@ test("an old Following link holds on Back until a press saves the screen, then l
     await act(async () => view.update((now) => ({ ...now, tab: "launches" })));
     await tab.remount(APP_HOME_DEFAULT_PREFS);
     assert.equal(view.seen.tab, "launches", "Back now reads the saved choice");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("Launches' switches hold when Home opens again without them in its URL, and a link alone saves nothing", async () => {
+  const tab = await freshTab("launch-switches");
+  const { view, dom } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    await act(async () => view.update((now) => ({ ...now, held: false, followed: true })));
+    // A coin, then the Home button: a new visit to "/", drawn from a payload older than the press.
+    await tab.remount(APP_HOME_DEFAULT_PREFS);
+    assert.equal(view.seen.followed, true);
+    const writes = tab.writes.length;
+    dom.reconfigure({ url: "https://blast.test/?positions=1" });
+    await tab.remount(APP_HOME_DEFAULT_PREFS);
+    assert.deepEqual([view.seen.held, view.seen.followed], [true, undefined], "the link's own board");
+    assert.equal(tab.writes.length, writes);
+    assert.equal(tab.stored().followed, true, "the saved choice stays");
+    await act(async () => view.restore({ ...view.seen, focus: true }));
+    assert.equal(view.seen.focus, true);
+    assert.equal(tab.writes.length, writes, "nor does Back to a board a link opened replace it");
   } finally {
     await tab.close();
   }

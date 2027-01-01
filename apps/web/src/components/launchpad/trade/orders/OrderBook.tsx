@@ -225,11 +225,14 @@ function NoOrders({ address, page, view, orders, failed, retry, locked, onClear 
   return page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
 }
 
+/** The profile and the drawer reopen as they were left. A coin's History always opens on its past orders. */
+const keptAs = (address: string, coinType: string | undefined, page: boolean) => coinType ? null : (page ? "profile:orders:" : "orders:") + address;
+
 /** One wallet's orders: the DCAs running, the limits waiting, then what is over. */
 function Orders({ address, coinType, page = false, start = null }: Scope & Readonly<{ page?: boolean; start?: OrderView | null }>) {
   const [list, set] = useState<ListState>({ view: start, query: "", shown: PAGE, read: PAGE });
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
-  useListContent(page ? "profile:orders" : null, list, set, { restoreOnMount: true });
+  useListContent(keptAs(address, coinType, page), list, set, { restoreOnMount: true });
   const read = useOrderView({ address, coinType }, list.view);
   const { view, orders, pending, failed, retry } = read;
   const { found, more, reading } = useSearch(orders, list, change);

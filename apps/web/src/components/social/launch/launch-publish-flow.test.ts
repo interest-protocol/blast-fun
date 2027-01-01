@@ -133,6 +133,7 @@ test("a refused launch step says what happened and what to do, and never credits
   assert.equal(refusalMessage("dry_run_failed", {}), "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.");
   assert.equal(refusalMessage("rate_limited", { reason: "daily_limit" }), "You’ve reached today’s launch limit. Try again after 00:00 UTC.");
   assert.equal(refusalMessage("budget_exceeded", {}), "Launching is limited right now. Try again shortly.");
+  assert.equal(refusalMessage("busy", {}), "Blast is busy right now. This step didn’t start. Resume to go on.");
   // The coin exists and only its next step has to wait: that is not a failure.
   assert.equal(refusalMessage("service_unavailable", { reason: "step_saved" }), "This step is taking longer than usual. Resume to go on.");
   // The creator pays launch gas (owner ruling 2026-12-05), so no launch copy offers a Blast-paid fee.
@@ -338,4 +339,28 @@ test("a refunded publication says what to do for the server that answered it", a
       postQuantum: terms, paymentState: "paid", refundsToDraft, sign: () => assert.fail(),
     }), words);
   }
+});
+
+test("a full server after the fee was paid never reads as a step that didn’t start", async () => {
+  const terms = { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" };
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "busy" } }, { status: 503 }) },
+    client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: "00000000-0000-4000-8000-000000000605", version: 1, creator: CREATOR, fee: "wallet", progress: () => {},
+    postQuantum: terms, paymentState: "paid", refundsToDraft: true, sign: () => assert.fail(),
+  }), { code: "busy", message: /couldn’t confirm delivery to your wallet/ });
+});
+
+test("the one repeat after a paid fee waits as long as the server asked", async (t) => {
+  const waits: number[] = [];
+  t.mock.method(globalThis, "setTimeout", (end: () => void, ms: number) => { waits.push(ms); queueMicrotask(end); return 0; });
+  const publish = (retryAfter: string | null) => publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "service_unavailable" } }, { status: 503, headers: retryAfter ? { "retry-after": retryAfter } : {} }) },
+    client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: "00000000-0000-4000-8000-000000000606", version: 1, creator: CREATOR, fee: "wallet", progress: () => {},
+    postQuantum: { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" }, paymentState: "paid", refundsToDraft: true, sign: () => assert.fail(),
+  });
+  await assert.rejects(publish(null), { code: "service_unavailable" });
+  await assert.rejects(publish("5"), { code: "service_unavailable" });
+  assert.deepEqual(waits, [1_000, 5_000]);
 });

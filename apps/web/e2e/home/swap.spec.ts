@@ -117,6 +117,16 @@ test("desktop: each side can browse and search for coins", async (t) => {
   await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();
 });
 
+/** The server's answer when it has no price for a pair. */
+const unpriced = (asked: Readonly<Record<string, unknown>>, reason: "no_pool" | "pool_unavailable") => ({
+  balance_failure: null, quote_id: null, expires_at_ms: null, quoted_at_ms: Date.now(),
+  ...asked, amount_in: null, amount_out: null, min_out: null,
+  price_impact_bps: null, price_impact_unavailable: null, fee_bps: null, fee_amount: null,
+  blast_fee_bps: null, blast_fee_amount: null, route: [], route_label: null, price_per_out: null,
+  amount_in_usd: null, amount_out_usd: null, network_fee: null, dry_run: "not_run",
+  offer_refused: null, unavailable_reason: reason,
+});
+
 for (const scenario of ["no_pool", "quote request failure", "no_pool with a cached launch"] as const) {
   test(`desktop: Retry discovers a picker coin's curve after ${scenario}`, async (t) => {
     const home = await openHome(t, { frame: "desktop", signedIn: true });
@@ -138,14 +148,7 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
         return route.fulfill({ status: 422, json: { error: { code: "pool_unavailable", message: "No route available." } } });
       }
       const { side, in_coin, out_coin, slippage_bps } = route.request().postDataJSON();
-      return route.fulfill({ json: {
-        balance_failure: null, quote_id: null, expires_at_ms: null, quoted_at_ms: Date.now(),
-        side, in_coin, out_coin, slippage_bps, amount_in: null, amount_out: null, min_out: null,
-        price_impact_bps: null, price_impact_unavailable: null, fee_bps: null, fee_amount: null,
-        blast_fee_bps: null, blast_fee_amount: null, route: [], route_label: null, price_per_out: null,
-        amount_in_usd: null, amount_out_usd: null, network_fee: null, dry_run: "not_run",
-        offer_refused: null, unavailable_reason: "no_pool",
-      } });
+      return route.fulfill({ json: unpriced({ side, in_coin, out_coin, slippage_bps }, "no_pool") });
     });
     let showCurve = false;
     let resolved = 0;
@@ -455,6 +458,61 @@ test("desktop: signed out, Swap opens sign-in", async (t) => {
   assert.deepEqual(home.wallet.requests(), []);
   assert.deepEqual(await stub.trades(), []);
 });
+
+for (const [frame, before] of [["desktop", "a pool out for a moment"], ["desktop", "a price"], ["phone", "a price"]] as const) {
+  test(`${frame}: after ${before}, a coin page's price refused as busy is asked for less and less, then a press brings it back`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, path: `/coin/${encodeURIComponent(COINS.AUG!.coinType)}` });
+    const { page } = home;
+    await aggregatorDown(page);
+    const asked: number[] = [];
+    let full = true;
+    await page.route("**/api/social/trades/quote", async (route) => {
+      if (!full) return route.fallback();
+      asked.push(await page.evaluate(() => Date.now()));
+      if (asked.length > 1) return route.fulfill({ status: 503, headers: { "retry-after": "1" }, json: { error: { code: "busy", message: "Busy." } } });
+      if (before === "a price") return route.fallback();
+      const { side, in_coin, out_coin, slippage_bps = 50 } = route.request().postDataJSON();
+      return route.fulfill({ json: unpriced({ side, in_coin, out_coin, slippage_bps }, "pool_unavailable") });
+    });
+    if (frame === "phone") await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy", exact: true }).tap({ timeout: 30_000 });
+    const amount = page.locator("[data-coin-focus]").filter({ visible: true });
+    await amount.waitFor({ timeout: 30_000 });
+    // The form starts over once the page knows who is signed in. What is typed before that is lost.
+    await page.getByText("Balance 25 USDC").filter({ visible: true }).waitFor({ timeout: 30_000 });
+    await page.clock.install();
+    // A browser's clock counts whole milliseconds. This one doesn't while a timer with a random wait fires, and
+    // `BigInt(Date.now())` in the vesting notices then throws.
+    await page.evaluate(() => { const now = Date.now; Date.now = () => Math.floor(now()); });
+    await amount.fill("10");
+    const press = page.locator("[data-trade]").filter({ visible: true });
+    const again = press.filter({ hasText: "Price didn’t load. Try again" });
+    const price = leastOut(page.locator("body"), "AUG").filter({ visible: true });
+    if (before === "a price") {
+      await price.waitFor({ timeout: 30_000 });
+      await page.clock.runFor(60_000);
+    }
+    await page.getByText("Couldn’t get a price. Checking again…").filter({ visible: true }).waitFor({ timeout: 30_000 });
+    assert.equal(await again.count(), 0, "it still asks by itself");
+    await eventually(async () => {
+      await page.clock.runFor(1_000);
+      return await again.count() === 1;
+    }, "the button offers another try", 90_000);
+    assert.equal(asked.length, 7, "the first answer, then six refusals");
+    const waits = asked.slice(2).map((at, index) => at - asked[index + 1]!);
+    for (const [index, least] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) assert.ok(waits[index]! >= least, `wait ${index + 1}: ${waits[index]} ms`);
+    assert.equal(await price.count(), 0, "a price nobody keeps current is gone");
+    await page.clock.runFor(120_000);
+    assert.equal(asked.length, 7, "nothing more by itself");
+    assert.equal(await price.count(), 0);
+    full = false;
+    if (frame === "phone") await again.tap();
+    else await again.click();
+    await press.filter({ hasText: /^Buy .*AUG$/ }).waitFor({ timeout: 15_000 });
+    await price.waitFor();
+    await page.getByText("Couldn’t get a price").filter({ visible: true }).waitFor({ state: "hidden" });
+    assert.equal(home.wallet.requests().length, 0, "the press only asks for the price");
+  });
+}
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: transaction delay lets you cancel a swap before the wallet signs`, async (t) => {

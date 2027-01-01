@@ -4,6 +4,8 @@ import test, { type TestContext } from "node:test";
 import { z } from "@blast/core/lib/zod.ts";
 
 import { callSocialApi } from "./social-api.ts";
+import { call as callCreateApi, uploadAllowlist } from "./create/create-client.ts";
+import { createTrade } from "./trades/trades-client.ts";
 import { whileBusy } from "./while-busy.ts";
 
 const BUSY = { status: "refused", code: "busy", httpStatus: 503, retryAfterSeconds: 1 } as const;
@@ -78,6 +80,76 @@ test("an action is never repeated by another account", async (t) => {
   }));
   assert.equal(result, BUSY);
   assert.equal(call.count, 1);
+});
+
+test("an action is never repeated once another tab has changed the account", async (t) => {
+  const page = { cookie: "blast_session_version=one" };
+  t.after(() => { Reflect.deleteProperty(globalThis, "document"); });
+  Object.defineProperty(globalThis, "document", { configurable: true, value: page });
+  const call = answers(BUSY);
+  const { result } = await skippingWaits(t, () => whileBusy(call, { onBusy: () => { page.cookie = "blast_session_version=two"; } }));
+  assert.equal(result, BUSY);
+  assert.equal(call.count, 1);
+});
+
+test("an action is never repeated once the account changes while the sign-in is read", async (t) => {
+  t.after(() => { Reflect.deleteProperty(globalThis, "document"); });
+  const contract = z.object({ id: z.number() });
+  type Api = Parameters<typeof callSocialApi>[0];
+  const actions: Record<string, (api: Api) => Promise<Readonly<{ status: string }>>> = {
+    social: (api) => callSocialApi(api, "/api/social/x", { method: "POST" }, contract),
+    trade: (api) => createTrade(api, {} as Parameters<typeof createTrade>[1]),
+    create: (api) => callCreateApi(api, "/api/social/create/x", { method: "POST" }, contract),
+    allowlist: (api) => uploadAllowlist(api, new Blob(["a"]), "sui"),
+  };
+  // Another tab replaces the cookie, or this page itself moves to another sign-in.
+  const switches = [(page: { cookie: string }) => { page.cookie = "blast_session_version=two"; },
+    () => Object.defineProperty(globalThis, "document", { configurable: true, value: { cookie: "blast_session_version=two" } })];
+  for (const [name, action] of Object.entries(actions)) for (const change of switches) {
+    const page = { cookie: "blast_session_version=one" };
+    Object.defineProperty(globalThis, "document", { configurable: true, value: page });
+    let tokens = 0;
+    const sent: (string | null)[] = [];
+    const api: Api = {
+      getAccessToken: async () => {
+        tokens += 1;
+        if (tokens === 2) change(page);
+        return tokens === 1 ? "first" : "second";
+      },
+      fetch: (async (_path: string, init: RequestInit) => {
+        sent.push(new Headers(init.headers).get("authorization"));
+        return Response.json({ error: { code: "busy" } }, { status: 503, headers: { "retry-after": "1" } });
+      }) as typeof fetch,
+    };
+    const { result } = await skippingWaits(t, () => action(api));
+    assert.deepEqual(sent, ["Bearer first"], name);
+    assert.equal(tokens, 2, name);
+    assert.equal("code" in result && result.code, "busy", `${name}: the answer is still that nothing was done`);
+    t.mock.restoreAll();
+  }
+});
+
+test("nothing goes out for another account on the first call either: not once the sign-in is read, nor again after a 401", async (t) => {
+  t.after(() => { Reflect.deleteProperty(globalThis, "document"); });
+  for (const changesAt of [1, 2, 3]) {
+    const page = { cookie: "blast_session_version=one" };
+    Object.defineProperty(globalThis, "document", { configurable: true, value: page });
+    const sent: (string | null)[] = [];
+    let tokens = 0;
+    const answer = await callSocialApi({
+      getAccessToken: async () => {
+        tokens += 1;
+        if (tokens === changesAt) page.cookie = "blast_session_version=two";
+        return `token ${tokens}`;
+      },
+      fetch: (async (_path: string, init: RequestInit) => {
+        sent.push(new Headers(init.headers).get("authorization"));
+        return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }) as typeof fetch,
+    }, "/api/social/x", { method: "POST" }, z.object({ id: z.number() }));
+    assert.deepEqual(sent, [[], ["Bearer token 1"], ["Bearer token 1", "Bearer token 2"]][changesAt - 1]);
+    assert.equal("code" in answer && answer.code, changesAt === 1 ? "authentication_unavailable" : "unauthorized");
+  }
 });
 
 test("an action is sent again with the same body, and a read is left to its own retry", async (t) => {

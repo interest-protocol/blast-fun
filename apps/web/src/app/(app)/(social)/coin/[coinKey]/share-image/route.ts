@@ -11,13 +11,13 @@ const noStore = { "Cache-Control": "private, no-store" };
 // The figures are a snapshot stamped with their time; five minutes matches the process cache.
 const SHARED = "public, max-age=300, s-maxage=300, stale-while-revalidate=600";
 
-export async function GET(_request: Request, { params }: { params: Params }): Promise<Response> {
+export async function GET(request: Request, { params }: { params: Params }): Promise<Response> {
   const coin = parseCoinRouteKey((await params).coinKey);
   if (!coin) return new Response(null, { status: 404, headers: noStore });
 
   try {
     await keepListedCoins();
-    const card = await loadCoinShareImage(coin);
+    const card = await loadCoinShareImage(coin, request.signal);
     if (!card) return new Response(null, { status: 404, headers: noStore });
     return new Response(new Uint8Array(card.bytes), {
       headers: {
@@ -28,7 +28,7 @@ export async function GET(_request: Request, { params }: { params: Params }): Pr
       },
     });
   } catch (error) {
-    if (!(error instanceof SemaphoreTimeoutError)) recordMetric("coin.share_image.failed", { outcome: "unavailable" });
+    if (!(error instanceof SemaphoreTimeoutError) && !request.signal.aborted) recordMetric("coin.share_image.failed", { outcome: "unavailable" });
     return new Response(null, { status: 503, headers: { ...noStore, "Retry-After": "5" } });
   }
 }

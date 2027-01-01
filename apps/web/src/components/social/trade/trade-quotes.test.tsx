@@ -21,8 +21,9 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
-const { TRADE_QUOTE_DEBOUNCE_MS, TRADE_QUOTE_RETRY_MS, TRADE_QUOTE_SHOWN_REFRESH_MS, tradeQuoteKey } = await import("./trade-quotes");
+const { TRADE_QUOTE_DEBOUNCE_MS, TRADE_QUOTE_RETRY_MS, TRADE_QUOTE_SERVER_REFRESH_MS, TRADE_QUOTE_SHOWN_REFRESH_MS, tradeQuoteKey } = await import("./trade-quotes");
 type TradeQuoteAnswer = import("./trade-quotes").TradeQuoteAnswer;
+type TradeQuotePolicy = import("./trade-quotes").TradeQuotePolicy;
 const { useTradeQuoteQuery } = await import("./trade-quote-query");
 type TradeQuoteState = import("./trade-quote-query").TradeQuoteState;
 
@@ -39,7 +40,7 @@ const clocked = new WeakSet<TestContext>();
 
 type Ask = Readonly<{ request: SocialTradeQuoteRequest | null; scope?: string; now?: boolean }>;
 
-async function harness(t: TestContext) {
+async function harness(t: TestContext, policy: Partial<TradeQuotePolicy> = { retryMs: TRADE_QUOTE_RETRY_MS }) {
   if (!clocked.has(t)) {
     t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     clocked.add(t);
@@ -84,7 +85,7 @@ async function harness(t: TestContext) {
       ...(ask.scope === undefined ? {} : { scope: ask.scope }),
       ...(ask.now === undefined ? {} : { now: ask.now }),
       timers: { after: clock.after, clear: (handle) => clock.clear(handle as number) },
-      policy: { shownRefreshMs: TRADE_QUOTE_SHOWN_REFRESH_MS, retryMs: TRADE_QUOTE_RETRY_MS },
+      policy: { shownRefreshMs: TRADE_QUOTE_SHOWN_REFRESH_MS, serverRefreshMs: TRADE_QUOTE_SERVER_REFRESH_MS, ...policy },
     });
     return null;
   }
@@ -179,7 +180,7 @@ test("one in flight: a change while a quote is out stops it; its stale answer is
   await h.close();
 });
 
-test("an offered quote is asked again two seconds before it expires; a browser-routed one every 20 s; a server answer shown only is not", async (t) => {
+test("an offered quote is asked again two seconds before it expires; a browser-routed one every 20 s; one our server priced every 60 s", async (t) => {
   const h = await harness(t);
   await h.ask(buy(100), { now: true });
   await h.answer(h.offered);
@@ -204,9 +205,37 @@ test("an offered quote is asked again two seconds before it expires; a browser-r
   const shown = await harness(t);
   await shown.ask(buy(100), { now: true, scope: "out" });
   await shown.answer((request) => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: false, nowMs: shown.now() }) }));
-  await shown.advance(TRADE_QUOTE_SHOWN_REFRESH_MS * 3);
-  assert.equal(shown.asked.length, 1, "no idle server re-quote");
+  await shown.advance(TRADE_QUOTE_SERVER_REFRESH_MS - 1);
+  assert.equal(shown.asked.length, 1, "our server is not asked every 20 s");
+  await shown.advance(1);
+  assert.equal(shown.asked.length, 2, "its price does not stand until the page is loaded again");
+  await shown.answer((request) => ({ status: "ok", quote: { ...fixtureTradeQuote(request, { signedIn: false, nowMs: shown.now() }), amount_out: null, min_out: null, unavailable_reason: "no_pool" } }));
+  await shown.advance(TRADE_QUOTE_SERVER_REFRESH_MS * 2);
+  assert.equal(shown.asked.length, 2, "a pair nothing routes waits for another amount or pair");
   await shown.close();
+});
+
+test("one failed refresh does not leave an estimate standing, on a surface that retries no failure (the swap)", async (t) => {
+  const h = await harness(t, {});
+  const estimate = (request: SocialTradeQuoteRequest): TradeQuoteAnswer => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: false, nowMs: h.now() }) });
+  await h.ask(buy(100), { now: true });
+  await h.answer(estimate);
+  await h.advance(TRADE_QUOTE_SERVER_REFRESH_MS);
+  await h.answer(() => ({ status: "error" }));
+  assert.equal(h.peek().error?.code, "network_unavailable");
+  assert.ok(h.peek().quote !== null, "the estimate stays while the network is away");
+  await h.advance(TRADE_QUOTE_SERVER_REFRESH_MS);
+  assert.equal(h.asked.length, 3, "and is asked again at its own pace");
+  await h.answer(estimate);
+  assert.equal(h.peek().error, null);
+  await h.close();
+
+  const cold = await harness(t, {});
+  await cold.ask(buy(5), { now: true });
+  await cold.answer(() => ({ status: "error" }));
+  await cold.advance(TRADE_QUOTE_SERVER_REFRESH_MS * 2);
+  assert.equal(cold.asked.length, 1, "with no estimate shown, the surface's own Try again asks");
+  await cold.close();
 });
 
 test("a refused quote keeps the last answer and is asked again after its Retry-After", async (t) => {

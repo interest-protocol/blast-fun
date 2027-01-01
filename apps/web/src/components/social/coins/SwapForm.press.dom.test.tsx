@@ -57,7 +57,7 @@ function elsewhere(change: (trades: readonly OpenTrade[]) => readonly OpenTrade[
 }
 
 /** A pooled coin's page with time under the test's control, and a wallet that answers when the test says so. */
-async function openPage(t: test.TestContext, { price = () => 100n, quoted = async () => {}, trade, pair = { inCoin: usd, outCoin: coin, focus: coin.key } }: Readonly<{ pair?: Readonly<{ inCoin: typeof usd; outCoin: typeof usd; focus: string }>;  price?: () => bigint; /** When a quote is answered. */ quoted?: () => Promise<void>; trade: (ask: TradeAsk) => Promise<TradeOutcome> }>) {
+async function openPage(t: test.TestContext, { price = () => 100n, quoted = async () => {}, full = () => false, trade, pair = { inCoin: usd, outCoin: coin, focus: coin.key } }: Readonly<{ pair?: Readonly<{ inCoin: typeof usd; outCoin: typeof usd; focus: string }>;  price?: () => bigint; /** When a quote is answered. */ quoted?: () => Promise<void>; /** Blast has no place for a quote. */ full?: () => boolean; trade: (ask: TradeAsk) => Promise<TradeOutcome> }>) {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_791_000_000_000 });
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => Response.json({ address: place.address, coin_type: new URL(String(input), "https://blast.test").searchParams.get("balance_coin"), atoms: "900000000000", as_of_ms: Date.now() }));
   publishMarket(coin.coinType, { observed: 1, poolKey: "cetus:0x9", cap: 1_600_000, quotePerToken: 0.002, quoteUsd: 1, quote: usd });
@@ -74,6 +74,7 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
       trading={{ signedIn: true, walletAddress: place.address, onSignIn: () => undefined, listCoins: async () => [], trade,
         look: (where) => lookForOpenTrades(where, async ({ digest }) => sui.get(digest) ?? "pending", () => mounted, () => {}),
         requestQuote: async (body) => {
+          if (full()) return { status: "refused", code: "busy", httpStatus: 503, retryAfterSeconds: 1 };
           const quote = fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
           await quoted();
           const part = price();
@@ -462,7 +463,7 @@ async function randomRun(t: test.TestContext, run: number, seen: typeof nothingS
 
 const allSeen = { ...nothingSeen };
 for (const part of [0, 1, 2, 3]) test(`random orders of presses, edits, order types, reloads, another tab, refusals, expiry and late answers: one trade a press, and the one on screen (${part + 1} of 4)`, async (t) => {
-  for (let run = part; run < 32; run += 4) await randomRun(t, run, allSeen);
+  for (let run = part; run < 40; run += 4) await randomRun(t, run, allSeen);
 });
 test("the random orders came by everything they are for", (t) => {
   for (const [what, times] of Object.entries(allSeen)) assert.ok(times > 2, `${what}: ${times}`);
@@ -559,4 +560,19 @@ test("a press that loses its price to the end of an older trade says so, and the
   await page.wait(1_000);
   assert.equal(asks.length, 1);
   assert.equal(page.alert(), "");
+});
+
+test("a price that was refused as busy too often waits for a press, which asks for it again", async (t) => {
+  let full = true;
+  const page = await openPage(t, { full: () => full, trade: () => held().promise });
+  assert.match(page.text(), /Couldn’t get a price\. Checking again…/);
+  assert.equal(page.label(), "Can’t trade right now");
+  for (const wait of [2_000, 4_000, 8_000, 16_000, 30_000]) await page.wait(wait);
+  assert.match(page.text(), /Couldn’t get a price\. Try again\./);
+  assert.deepEqual([page.label(), page.off()], ["Price didn’t load. Try again", false]);
+  full = false;
+  await page.press();
+  assert.doesNotMatch(page.text(), /Couldn’t get a price/);
+  assert.match(page.label(), /^Buy .*KSTL$/);
+  assert.equal(page.off(), false);
 });

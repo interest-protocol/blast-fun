@@ -1,7 +1,7 @@
 import { DEFAULT_PERCENTS } from "#web/components/blast-ui/preset-prefs.ts";
 import { tradedToast } from "../trade/trade-result.ts";
 import { IDLE_TRADE_QUOTE, tradeRequestKey, type TradeQuoteSnapshot } from "#web/components/social/trade/trade-quotes.ts";
-import { CANT_TRADE, EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
+import { CANT_TRADE, PRICE_FAILED, EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -12,7 +12,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { priceText, type WalletCoinView } from "./coin-model";
 
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { canTrade, curveBuyOf, coinQuoteFacts, ecosystemCoinViews, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
+import { canTrade, curveBuyOf, coinQuoteFacts, ecosystemCoinViews, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteDiagnostic, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -294,6 +294,12 @@ test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", ()
   assert.equal(cta({ snapshot: answered(quoteOf({ unavailable_reason: "not_tradable" })) }).block?.reason, "This coin isn’t trading yet");
   // A failed quote: the error line above says what failed, with its code.
   assert.deepEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", error: { code: "service_unavailable" } } }), { label: "Swap", enabled: false, action: null, busy: false, block: CANT_TRADE });
+  // Blast was busy too often: whatever the last price said, only a press asks for the next one.
+  const gaveUp = { code: "busy", waitMs: null };
+  for (const quote of [null, quoteOf({ unavailable_reason: "pool_unavailable" }), quoteOf({ unavailable_reason: "not_tradable" })]) {
+    assert.equal(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", quote, error: gaveUp } }).block, PRICE_FAILED);
+    assert.notEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", quote, error: gaveUp, loading: true } }).block, PRICE_FAILED, "asked again already");
+  }
   // AC-6: in flight (the first answer, or a refresh) and stale are off.
   // No answer yet is no reason: the verb stays.
   assert.deepEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", loading: true } }), { label: "Swap", enabled: false, action: null, busy: false });
@@ -624,4 +630,10 @@ test("the route is the coins it passes through, and a split step names each venu
   assert.equal(route.label, quote.route_label);
   assert.deepEqual(route.coins.map((coin) => coin.symbol), ["SUI", "DEEP", "USDC"], "a coin Blast does not list keeps its place");
   assert.deepEqual(route.steps.map((step) => [step.from.symbol, step.to.symbol, step.venue]), [["SUI", "DEEP", "Cetus, Bluefin"], ["DEEP", "USDC", "Cetus"]]);
+});
+
+test("a busy server reads as asked again while it is, and as over once it isn't", () => {
+  const said = (waitMs: number | null) => quoteDiagnostic({ loading: false, error: { code: "busy", waitMs } });
+  assert.match(said(1_000)!, /^Couldn’t get a price\. Checking again…/);
+  assert.match(said(null)!, /^Couldn’t get a price\. Try again\./);
 });

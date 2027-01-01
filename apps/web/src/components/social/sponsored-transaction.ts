@@ -220,8 +220,8 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
   const limit = api.withinMs === undefined ? null : anyAbort(api.signal ? [api.signal] : [], api.withinMs);
   const signal = limit ? limit.signal : api.signal;
   const untilMs = api.withinMs === undefined ? undefined : Date.now() + api.withinMs;
-  const answer = await whileBusy(async () => {
-    const answered = await executeSponsored({ ...api, signal, untilMs, busyWaitsMs: [], leave: unsure ? undefined : api.leave }, reservationId, signature);
+  const answer = await whileBusy(async (sameAccount) => {
+    const answered = await executeSponsored({ ...api, signal, untilMs, sameAccount, busyWaitsMs: [], leave: unsure ? undefined : api.leave }, reservationId, signature);
     unsure ||= isUnavailable(answered);
     return answered;
   }, {

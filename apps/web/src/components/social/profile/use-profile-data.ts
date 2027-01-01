@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { use, useCallback, useState } from "react";
 
 import { ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -108,6 +109,7 @@ export function useAccountRecord(address: string | undefined, wallet: ReturnType
 /** Read historical marks only on explicit selection, never in the header or public profile. */
 export function usePeriodPnl(hidden: boolean) {
   const [range, setRange] = useState<"1w" | "1m" | "all">("all");
+  useListContent("pnl:account", range, setRange, { restoreOnMount: true });
   const { scope, ready, loading, failed, refresh, token } = usePnlScope();
   const enabled = range !== "all" && !hidden && ready;
   const query = useQuery({

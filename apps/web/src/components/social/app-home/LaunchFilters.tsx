@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { replaceUrl } from "#web/lib/replace-url.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { LaunchFilterControls } from "#web/components/blast-ui/blocks/home/LaunchFilterControls.tsx";
@@ -14,6 +13,7 @@ import { inFollowing } from "./app-home-following";
 import { statKey, type Board } from "./app-home-live";
 import { HomeRetry } from "./HomeRetry";
 import type { Portfolio } from "./portfolio/use-portfolio";
+import type { HomeController } from "./use-home-controller";
 import { useLaunchFollows, useSignedOut } from "./use-following-rows";
 import styles from "./LaunchFilters.module.css";
 
@@ -61,37 +61,11 @@ function filterStatus(positions: Positions | undefined, followed: boolean, follo
   return { error, waiting };
 }
 
-const changed = "blast:launch-filters";
-function subscribe(notify: () => void) {
-  window.addEventListener("popstate", notify);
-  window.addEventListener(changed, notify);
-  return () => {
-    window.removeEventListener("popstate", notify);
-    window.removeEventListener(changed, notify);
-  };
-}
-
-export function launchFilterUrl(href: string, held: boolean, followed: boolean): URL {
-  const url = new URL(href);
-  for (const [key, active] of [["positions", held], ["followBuys", followed]] as const) {
-    if (active) url.searchParams.set(key, "1");
-    else url.searchParams.delete(key);
-  }
-  return url;
-}
-
-function selectFilters(held: boolean, followed: boolean) {
-  replaceUrl(launchFilterUrl(window.location.href, held, followed));
-  window.dispatchEvent(new Event(changed));
-}
-
-/** Only share the switches. Each viewer reads their own wallet, and the coins and people they follow. */
-export function useLaunchSwitches(enabled: boolean) {
-  const search = useSyncExternalStore(subscribe, () => window.location.search, () => "");
-  const params = new URLSearchParams(search);
+/** The viewer's own switches while Launches is open: each viewer reads their own wallet, and the coins and people they follow. */
+export function useLaunchSwitches(home: Pick<HomeController, "tab" | "held" | "followed" | "setLaunchFilters">) {
   const signedOut = useSignedOut();
-  return { signedOut, onlyHeld: enabled && !signedOut && params.get("positions") === "1",
-    onlyFollowed: enabled && !signedOut && params.get("followBuys") === "1" };
+  const enabled = home.tab === "launches" && !signedOut;
+  return { signedOut, onlyHeld: enabled && home.held, onlyFollowed: enabled && home.followed, select: home.setLaunchFilters };
 }
 
 type Membership = Readonly<{ owner: string; keys: ReadonlySet<string> }>;
@@ -112,7 +86,7 @@ export function launchMembership(previous: Membership | null, owner: string | nu
 }
 
 export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner, positionPresales }: Pick<Portfolio, "positions" | "positionOwner" | "positionPresales">, signIn: () => void) {
-  const { signedOut, onlyHeld, onlyFollowed } = switches;
+  const { signedOut, onlyHeld, onlyFollowed, select } = switches;
   const follows = useLaunchFollows(onlyFollowed);
   const [previous, setPrevious] = useState<Membership | null>(null);
   const current = onlyHeld ? positions : undefined;
@@ -122,11 +96,11 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const followedKeys = onlyFollowed ? follows.keys : undefined;
   const { error, waiting } = filterStatus(heldKeys, onlyFollowed, follows);
   const controls = <LaunchFilterControls held={onlyHeld} followed={onlyFollowed}
-    onHeld={signedOut ? signIn : () => selectFilters(!onlyHeld, onlyFollowed)}
-    onFollowed={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)} />;
+    onHeld={signedOut ? signIn : () => select(!onlyHeld, onlyFollowed)}
+    onFollowed={signedOut ? signIn : () => select(onlyHeld, !onlyFollowed)} />;
   // A holdings refresh can briefly return pending. Only a different selection owns a new order.
   const key = JSON.stringify([onlyHeld, onlyFollowed, follows.viewer, onlyHeld ? positionOwner : null]);
-  const notice = filterNotice(error, waiting, () => selectFilters(false, false), follows) ?? followingNotice(follows);
+  const notice = filterNotice(error, waiting, () => select(false, false), follows) ?? followingNotice(follows);
   // The coins both switches keep, once each has settled.
   const members = useMemo(() => launchMembers(heldKeys, followedKeys, positionPresales), [heldKeys, followedKeys, positionPresales]);
   // The same coins after a refresh are the same read, so their ids keep one identity.
@@ -134,7 +108,7 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const readIds = useMemo(() => new Set(ids ? ids.split(",") : []), [ids]);
   const reason = launchEmptyReason(heldKeys, followedKeys, follows.following, follows.limit);
   return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason, members, readIds,
-    clear: () => selectFilters(false, false), failed: Boolean(error), active: onlyHeld || onlyFollowed,
+    clear: () => select(false, false), failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
 }
 

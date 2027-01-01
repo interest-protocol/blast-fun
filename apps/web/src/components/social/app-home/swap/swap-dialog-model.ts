@@ -12,7 +12,7 @@ import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-hom
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import { balanceFigure } from "#web/lib/market-format.ts";
-import { BALANCE_FAILED, CANT_TRADE, type TradeBlock } from "../../trade/trade-ticket.ts";
+import { BALANCE_FAILED, CANT_TRADE, PRICE_FAILED, type TradeBlock } from "../../trade/trade-ticket.ts";
 
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
@@ -379,6 +379,7 @@ export type ControlsState = Readonly<{
   inBalancePending?: boolean;
   /** Set when the pay balance could not be read. */
   retryBalance?: (() => void) | null;
+  retryPrice?: (() => void) | null;
 }>;
 
 /**
@@ -416,11 +417,12 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
 }
 
 /** The button with nothing in flight: sign in, retry, the coin's page, why it is off, or the trade's verb. */
-function readyAction({ cta, review, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string, buys: boolean): SwapDialogView["action"] {
+function readyAction({ cta, review, quoteError, inBalancePending, retryBalance, retryPrice }: ControlsState, verb: string, buys: boolean): SwapDialogView["action"] {
   if (cta.action === "sign-in") return { verb: "Sign in" };
   if (cta.action === "retry" || cta.action === "page") return { verb: cta.label, waiting: !cta.enabled };
   if (cta.enabled) return { verb: review?.verb ?? verb, buys };
   if (retryBalance) return { verb, block: { reason: BALANCE_FAILED, fix: retryBalance } };
+  if (retryPrice) return { verb, block: { ...PRICE_FAILED, fix: retryPrice } };
   if (cta.block) return { verb, block: cta.block };
   // The message above says what failed, with its code. A balance being read again may clear it.
   return quoteError === null || inBalancePending ? { verb, waiting: true } : { verb, block: CANT_TRADE };

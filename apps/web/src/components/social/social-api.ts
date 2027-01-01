@@ -17,6 +17,8 @@ export type SocialApiOptions = Readonly<{
   leave?: AbortSignal;
   /** No request goes out from this moment on (`isUnsent`). A signal alone can be late: no timer runs while a phone sleeps. */
   untilMs?: number;
+  /** Set for a repeat (`whileBusy`): asked once the sign-in is read, and on a no nothing goes out. */
+  sameAccount?: () => boolean;
   fetch?: typeof globalThis.fetch;
 }> & BusyOptions;
 
@@ -166,8 +168,8 @@ export function callSocialApi<Body>(
   init: SocialApiInit,
   contract: SocialResponseBody<Body>,
 ): Promise<ApiResult<Body>> {
-  const send = () => sendSocialApi(options, path, init, contract);
-  return init.method === "GET" ? send() : whileBusy(send, options);
+  const send = (sameAccount = options.sameAccount) => sendSocialApi({ ...options, sameAccount }, path, init, contract);
+  return init.method === "GET" ? send() : whileBusy((same) => send(() => same() && options.sameAccount?.() !== false), options);
 }
 
 async function sendSocialApi<Body>(
@@ -198,7 +200,7 @@ async function sendSocialApi<Body>(
   const auth = await socialRequestAuth(options.getAccessToken);
   if (isOver()) return CANCELLED;
   if (options.leave?.aborted) return LEFT;
-  if (!auth) return NO_SIGN_IN;
+  if (!auth || options.sameAccount?.() === false) return NO_SIGN_IN;
   let response: Response;
   let body: unknown;
   try {
@@ -210,7 +212,7 @@ async function sendSocialApi<Body>(
     if (response.status === 401 && socialErrorBody(body)?.code === "unauthorized") {
       const again = await socialRequestAuth(options.getAccessToken);
       // The same token again would only be refused again.
-      if (again?.headers.authorization && again.headers.authorization !== auth.headers.authorization && !isOver() && !options.leave?.aborted) {
+      if (again?.headers.authorization && again.headers.authorization !== auth.headers.authorization && !isOver() && !options.leave?.aborted && options.sameAccount?.() !== false) {
         response = await send(again);
         body = await response.json().catch(() => null);
       }

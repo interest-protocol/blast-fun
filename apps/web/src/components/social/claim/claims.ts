@@ -253,6 +253,8 @@ export function claimRefusalDescription(code: string): string {
     case "deployment_mismatch":
     case "service_unavailable":
       return "Claims are paused for a moment. Nothing was claimed. Try again soon.";
+    case "busy":
+      return "Blast is busy right now. Nothing was claimed. Try again in a moment.";
     case "unauthorized":
     case "account_required":
       return "Sign in again to claim.";

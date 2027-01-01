@@ -1,6 +1,7 @@
 import { Worker } from "node:worker_threads";
 import type { MemeCreatorRecipientInput } from "@interest-protocol/blast-sdk/launchpad/template";
 
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { requestWorkSignal } from "@blast/server/lib/request-work.ts";
 
 /** A bytecode build failure, named so logs and metrics can tell the steps apart. */
@@ -34,19 +35,25 @@ export type MemeTemplate = Readonly<{ bytecode: (input: MemeBytecodeInput) => Pr
 
 const MAX_BYTES = 1024 * 1024;
 
-/** Two offline builds at a time, no queue; a permit survives cancellation until its worker exits. */
-export function createMemeTemplateExecutor(ports: Readonly<{ timeoutMs?: number; worker?: (input: MemeBytecodeInput) => Worker }> = {}): MemeTemplate {
-  let active = 0;
+/** A build takes about half a second of a server’s one processor, so a launch waits for its turn instead of failing. */
+const BUILD_WAIT_MS = 10_000;
+
+/** Two offline builds at a time, the others in line; a permit survives cancellation until its worker exits. */
+export function createMemeTemplateExecutor(ports: Readonly<{ timeoutMs?: number; waitMs?: number; worker?: (input: MemeBytecodeInput) => Worker }> = {}): MemeTemplate {
+  const slots = createSemaphore(2);
   return {
     async bytecode(input) {
       const signal = requestWorkSignal();
       signal?.throwIfAborted();
-      if (active === 2) throw new MemeBytecodeError("MemeBytecodeBusy", "Meme bytecode busy");
-      active++;
+      const release = await slots.acquire(ports.waitMs ?? BUILD_WAIT_MS, signal).catch(() => {
+        signal?.throwIfAborted();
+        throw new MemeBytecodeError("MemeBytecodeBusy", "Meme bytecode busy");
+      });
       let worker: Worker | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let cancel: (() => void) | undefined;
       try {
+        signal?.throwIfAborted();
         timer = setTimeout(() => cancel?.(), ports.timeoutMs ?? 4000);
         worker = ports.worker ? ports.worker(input) : new Worker(new URL("./meme-template-worker.ts", import.meta.url), {
           env: {}, workerData: input, stdout: true, stderr: true,
@@ -67,7 +74,7 @@ export function createMemeTemplateExecutor(ports: Readonly<{ timeoutMs?: number;
         clearTimeout(timer);
         if (cancel) signal?.removeEventListener("abort", cancel);
         try { if (worker) await worker.terminate(); }
-        finally { active--; }
+        finally { release(); }
       }
     },
   };

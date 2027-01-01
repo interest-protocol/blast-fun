@@ -98,6 +98,8 @@ export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok
     case "service_unavailable":
     case "identity_unavailable":
       return diagnosticMessage("Withdrawals are paused for a moment. Nothing was sent. Try again soon.", result);
+    case "busy":
+      return diagnosticMessage("Blast is busy right now. Nothing was sent. Try again in a moment.", result);
     case "dry_run_failed":
       return diagnosticMessage("This withdrawal would fail on Sui. Check the amount. Nothing was sent.", result);
     case "invalid_recipient":
