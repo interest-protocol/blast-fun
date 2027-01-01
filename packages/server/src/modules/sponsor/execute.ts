@@ -120,7 +120,11 @@ async function countCall(context: Pick<PresaleRequestContext, "consume">, bucket
   if (!allowed) throw new PresaleRouteError("rate_limited", { retryAfterSeconds });
 }
 
-/** One send on Blast's gas: the person first, so that someone at their own limit uses up none of their network's. */
+/**
+ * One send on Blast's gas: the person first, so that someone at their own limit uses up none of their network's. It is
+ * counted before the signature is checked and the reservation won, so it only ever counts too many: the same request
+ * twice at once, a wrong signature, an expired reservation and a retry of one that never went out each take one.
+ */
 async function countSend(context: Pick<PresaleRequestContext, "consume">, intent: SponsorIntent): Promise<void> {
   const trade = intent === "trade";
   await countCall(context, trade ? "presale_sponsor_trade_person" : "presale_sponsor_exec_person");

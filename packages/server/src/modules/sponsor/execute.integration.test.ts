@@ -214,9 +214,10 @@ async function row(pool: Pool, id: string) {
   return result.rows[0] as Record<string, unknown>;
 }
 
-async function budgetUsed(pool: Pool): Promise<number> {
+async function budgetUsed(pool: Pool, policy = "presale_sponsor_exec"): Promise<number> {
   const result = await pool.query<{ count: number }>(
-    "SELECT coalesce(sum(request_count), 0)::int AS count FROM mission_control_rate_limit_windows WHERE policy_name = 'presale_sponsor_exec'",
+    "SELECT coalesce(sum(request_count), 0)::int AS count FROM mission_control_rate_limit_windows WHERE policy_name = $1",
+    [policy],
   );
   return result.rows[0]?.count ?? 0;
 }
@@ -377,6 +378,11 @@ test(
       for (const body of bodies) assert.deepEqual(body, bodies[0]);
       assert.equal(h.pool.state.submissions.length, 1);
       assert.equal(await budgetUsed(setup.pool), 1);
+      // The hourly count comes before the reservation is won: the others may be in it, the one that went out always is.
+      for (const policy of ["presale_sponsor_exec_person", "presale_sponsor_exec_ip"]) {
+        const sends = await budgetUsed(setup.pool, policy);
+        assert.ok(sends >= 1 && sends <= 6, `${policy}: ${sends}`);
+      }
       assert.equal((await row(setup.pool, reservation.id)).state, "executed");
     });
   },

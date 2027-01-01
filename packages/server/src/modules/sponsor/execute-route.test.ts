@@ -420,6 +420,47 @@ test("trades are counted apart from every other send, and a person before their 
   }
 });
 
+test("a send is counted before it is won: too many for the same request twice at once, a wrong signature or a retry, never too few", async () => {
+  const sendsOf = (limiter: MemoryLimiter) => limiter.calls.filter((bucket) => bucket.startsWith("presale_sponsor_trade_"));
+  const one = ["presale_sponsor_trade_person", "presale_sponsor_trade_ip"];
+  const trade = { intent: "trade", presaleId: null } as const;
+
+  // Both are counted before either goes on to win the reservation.
+  const limits = new MemoryLimiter();
+  const consume = limits.consume.bind(limits);
+  limits.consume = async (...call) => {
+    const decision = await consume(...call);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return decision;
+  };
+  const twice = await reserved({ limiter: limits }, trade);
+  const both = await Promise.all([1, 2].map(() => twice.h.route(executeRequest(twice.reservation.id, { user_signature: twice.signature }), testClient())));
+  for (const answer of both) assert.equal((await successBody(answer)).digest, twice.reservation.digest);
+  assert.equal(twice.h.pool.state.submissions.length, 1, "it went out once");
+  assert.deepEqual(sendsOf(twice.h.limiter as MemoryLimiter).sort(), [...one, ...one].sort());
+
+  const wrong = await reserved({ limiter: new MemoryLimiter() }, trade);
+  await assertError(await wrong.h.route(executeRequest(wrong.reservation.id, { user_signature: await signed(wrong.reservation.txBytes, otherKey) }), testClient()), "invalid_signature");
+  assert.deepEqual(sendsOf(wrong.h.limiter as MemoryLimiter), one);
+
+  const late = await reserved({ limiter: new MemoryLimiter() }, { ...trade, expiresAt: new Date(0) });
+  await assertError(await late.h.route(executeRequest(late.reservation.id, { user_signature: late.signature }), testClient()), "reservation_expired");
+  assert.deepEqual(sendsOf(late.h.limiter as MemoryLimiter), one);
+
+  const limiter = new MemoryLimiter();
+  const unsent = await reserved({ limiter }, trade);
+  const down = createSuiGasPoolExecutor({ url: await closedPort(), token: "pool-fixture-token" });
+  let up = false;
+  const h = executeHarness({ pool: () => (up ? h.pool.executor : down) }, { limiter });
+  h.executions.rows.push(unsent.reservation);
+  const send = () => h.route(executeRequest(unsent.reservation.id, { user_signature: unsent.signature }), testClient());
+  await assertError(await send(), "busy");
+  assert.deepEqual(sendsOf(limiter), one, "the gas pool was never reached");
+  up = true;
+  await successBody(await send());
+  assert.deepEqual(sendsOf(limiter), [...one, ...one], "and its retry is a second one");
+});
+
 test("a presale buy that is asked to come back counts as no send", async () => {
   const limiter = new MemoryLimiter();
   const { reservation, signature } = await reserved({ limiter });
