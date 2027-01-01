@@ -3825,7 +3825,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     const mid = await launch("f2", "MID", 3 * DAY, subject);
     const late = await launch("f3", "LATE", 2 * DAY, subject);
     const claimed = await launch("f4", "CLAIMED", DAY, subject, { creator: W.mayaA });
-    const alone = await launch("f5", "ALONE", DAY, other);
+    const alone = await launch("f5", "ALONE", DAY - HOUR, other);
     const plain = { coin_type: coinOf(hex("f6"), "PLAIN"), launch_id: null };
     const page = [mid, late, claimed, alone, plain];
     const rows = await readMadeForCounts({ replica, primary }, page) ?? [];
