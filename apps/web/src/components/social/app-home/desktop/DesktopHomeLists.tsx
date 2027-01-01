@@ -538,7 +538,7 @@ export function LaunchesPanel({ streaming, latest, portfolio, signIn, personal: 
     onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
     <div className={clsx(styles.laneSwitch, styles.compactSwitch)}>{laneSelector(open, columns)}</div>
     {personal.notice}
-    <PaidPlaces keys={paidKeys}><NewestRows value={{ rows: stages.flatMap(visible), figuresOf }}><div className={styles.lanes} data-layout={hasLayouts(columns) ? home.layout : undefined} data-scrolls="board">
+    <PaidPlaces keys={paidKeys}><NewestRows value={{ rows: stages.flatMap(visible), figuresOf }}><div className={styles.lanes} data-layout={hasLayouts(columns) ? home.layout : undefined} data-lists={columns.length} data-scrolls="board">
       {columns.map((column, at) => {
         // The column just changed is the one to see where only one fits.
         const pick = pickOf(home, at, setOpened);

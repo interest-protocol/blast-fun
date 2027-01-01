@@ -27,7 +27,10 @@
   .side { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); display: block; min-width: 0; }
 }
 
-.lanes { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .5rem; padding: 0 0 .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
+/* The page can arrive one list at a time, so the three it starts with have their places from the first. */
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 0 .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
+.lanes[data-lists="1"] { grid-template-columns: minmax(0, 1fr); }
+.lanes[data-lists="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Focus has no cards: the lists stand on the page with room between them. */
 [data-density="focus"] .lanes { --home-board-fill: transparent; --home-board-edge: none; gap: 1.5rem; background: transparent; }
 [data-density="focus"] .lanes[data-layout="rows"] { gap: 1rem; }
@@ -52,6 +55,7 @@
     --lane-switch-height: 3.25rem;
     --lane-header-top: calc(var(--pin-top) + var(--lane-switch-height));
   }
+  .lanes.lanes { grid-template-columns: minmax(0, 1fr); }
   .lane:not([data-current="true"]) { display: none; }
   .laneList .compactSwitch {
     display: flex;
