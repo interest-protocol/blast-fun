@@ -146,7 +146,7 @@ export type CoinSheetProps = Readonly<{
   listHoldings?: HoldingsLoader;
   /** Whose form it is: another value is a new form (`useFormOwner`). */
   holdingsOwner?: string | null;
-  /** The visitor pressed this form's own sign-in, so what they typed comes back with them. A page has other sign-ins; an open sheet has none. */
+  /** The visitor pressed this form's own sign-in (`useFormOwner`). */
   signInAsked?: boolean;
 }>;
 
@@ -385,6 +385,11 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   </ButtonBase>;
 }
 
+/** Whether what a visitor typed comes back with them from the sign-in page: on a page only from the form's own sign-in. An open sheet has no other. */
+function leavesDraft({ inline, signInAsked, trading }: CoinSheetProps, screen: CoinScreen): boolean {
+  return (!inline || signInAsked === true) && !trading.signedIn && screen.kind === "trade";
+}
+
 function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const storedPins = useCoinPins();
   const [browsers, setBrowsers] = useState<Readonly<Record<string, CoinBrowserState>>>({});
@@ -399,7 +404,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const savePurchaseDraft = useCallback((draft: CommitDraft) => {
     setPurchaseDrafts(current => ({ ...current, [trade.pair.out]: draft }));
   }, [trade.pair.out]);
-  useSignInDraft(props.draftKey ?? "coins:trade", (!props.inline || props.signInAsked) && !props.trading.signedIn && screen.kind === "trade" ? {
+  useSignInDraft(props.draftKey ?? "coins:trade", leavesDraft(props, screen) ? {
     in: trade.pair.in, out: trade.pair.out, text: trade.field.typed, focus: trade.focus ?? "", detail: String(trade.detail),
     coins: JSON.stringify([...picked, ...extraCoins].filter((coin) => !publicPreferredCoins().some((base) => base.coinType === coin.coinType)).map((coin) => encodeTradeAction({ side: "buy", coin: { presale_id: coin.presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, usd_price: coin.price?.toString() ?? null, icon_url: coin.iconUrl } }))),
   } : null, (saved) => {
