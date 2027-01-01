@@ -27,7 +27,8 @@ const flush = async () => {
   for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 1)));
 };
 
-type Props = Readonly<{ request: SocialTradeQuoteRequest | null; viewer: string | null; held?: boolean; now?: boolean; tickets?: number; policy?: Partial<import("./trade-quotes").TradeQuotePolicy> }>;
+/** `tickets`: how many, or what each has of its own (null: that one is closed). */
+type Props = Readonly<{ request: SocialTradeQuoteRequest | null; viewer: string | null; held?: boolean; now?: boolean; prefetch?: readonly SocialTradeQuoteRequest[]; tickets?: number | readonly (Partial<Props> | null)[]; policy?: Partial<import("./trade-quotes").TradeQuotePolicy> }>;
 
 async function harness(t: TestContext, client = createTestQueryClient({ queries: { gcTime: 60_000, retryDelay: 0 } })) {
   t.mock.timers.enable({ apis: ["Date"], now: 1_791_000_000_000 });
@@ -58,10 +59,10 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
     },
     clear: (handle: unknown) => void timers.delete(handle as number),
   };
-  let latest: TradeQuoteState | null = null;
+  const latest: TradeQuoteState[] = [];
   let renders = 0;
-  function Probe({ props }: Readonly<{ props: Props }>) {
-    latest = useTradeQuoteQuery({ read, request: props.request, held: props.held === true, now: props.now === true, timers: clock, policy: props.policy });
+  function Probe({ props, ticket }: Readonly<{ props: Props; ticket: number }>) {
+    latest[ticket] = useTradeQuoteQuery({ read, request: props.request, held: props.held === true, now: props.now === true, timers: clock, policy: props.policy, prefetch: props.prefetch });
     renders += 1;
     return null;
   }
@@ -72,7 +73,8 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
     withQueryClient(
       client,
       <SocialViewerProvider callsign={props.viewer} getAccessToken={async () => null} signedIn={props.viewer !== null}>
-        {Array.from({ length: props.tickets ?? 1 }, (_, ticket) => <Probe key={ticket} props={props} />)}
+        {(typeof props.tickets === "object" ? props.tickets : Array.from({ length: props.tickets ?? 1 }, () => ({})))
+          .map((own, ticket) => own && <Probe key={ticket} props={{ ...props, ...own }} ticket={ticket} />)}
       </SocialViewerProvider>,
     );
   return {
@@ -80,7 +82,7 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
     timers,
     asked,
     renders: () => renders,
-    peek: () => latest!,
+    peek: (ticket = latest.length - 1) => latest[ticket]!,
     answerAtOnce(answer: TradeQuoteAnswer | null) {
       atOnce = answer;
     },
@@ -89,7 +91,8 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
       await act(async () => root.render(tree(props)));
       await flush();
     },
-    async advance(ms: number) {
+    /** `apart`: of two tickets' timers for one moment, the second runs once the first one's answer is here, before React draws it. */
+    async advance(ms: number, { apart = false } = {}) {
       const until = now + ms;
       for (;;) {
         const due = [...timers.entries()].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
@@ -100,7 +103,10 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
         t.mock.timers.tick(due[1].at - now);
         now = due[1].at;
         await act(async () => {
-          for (const [, timer] of together) timer.run();
+          for (const [, timer] of together) {
+            timer.run();
+            if (apart) await new Promise((resolve) => setTimeout(resolve, 1));
+          }
           // A kit that answers at once has answered before React draws what the timer set (as outside a test,
           // where that draw waits for the scheduler): let its answer land first.
           if (atOnce !== null) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -328,14 +334,92 @@ test("two tickets with the same question ask a full server as often as one, and 
   for (const [at, wait] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) {
     assert.equal(h.asked.length, at + 2, "one question out for both");
     await h.refuse(full());
-    assert.equal(h.peek().error?.waitMs, wait);
+    for (const ticket of [0, 1]) assert.equal(h.peek(ticket).error?.waitMs, wait);
     await h.advance(wait);
   }
   assert.equal(h.asked.length, 7);
   await h.refuse(full());
-  assert.equal(quoteGaveUp(h.peek()), true);
+  for (const ticket of [0, 1]) assert.equal(quoteGaveUp(h.peek(ticket)), true);
   await h.advance(600_000);
   assert.equal(h.asked.length, 7, "nothing more on its own");
+});
+
+test("a ticket that joins a question, or leaves it, changes nothing about when it is asked", async (t) => {
+  // After each of the six busy answers the second ticket takes up the question, and after the next one it is gone again.
+  const question = { request: sell("1000"), now: true };
+  const ways: Record<string, (Partial<Props> | null)[]> = {
+    "at once": [question],
+    "after its pause": [{ request: sell("1000"), now: false }],
+    "with the amount read ahead": [{ request: sell("2000"), now: true, prefetch: [sell("1000")] }, question],
+  };
+  const waits = [1_000, 2_000, 4_000, 8_000, 15_000, null];
+  for (const [how, second] of Object.entries(ways)) for (const joinsAfter of waits.keys()) {
+    await t.test(`joins ${how}, after ${joinsAfter + 1} busy answers`, async (t) => {
+      const h = await harness(t);
+      t.mock.method(Math, "random", () => 0);
+      t.after(() => h.close());
+      const show = (other: Partial<Props> | null) => h.show({ ...question, viewer: "kai", tickets: [question, other] });
+      const asked = () => h.asked.filter((request) => request.amount_in === "1000").length;
+      const join = async (answers: number, wait: number | null) => {
+        for (const props of second) await show(props);
+        await h.advance(500);
+        assert.equal(asked(), answers, "joining asks nothing");
+        assert.equal(h.peek(1).error?.waitMs, wait, "it waits with the other, or offers Retry with it");
+        return 500;
+      };
+      h.answerAtOnce(full());
+      await show(null);
+      for (const [at, wait] of waits.entries()) {
+        assert.equal(asked(), at + 1);
+        assert.equal(h.peek(0).error?.waitMs, wait);
+        if (at === joinsAfter + 1) await show(at % 2 ? null : { request: sell("3000"), now: true });
+        const waited = at === joinsAfter ? await join(at + 1, wait) : 0;
+        await h.advance((wait ?? 600_000) - waited);
+      }
+      assert.equal(quoteGaveUp(h.peek(0)), true);
+      assert.equal(asked(), 6, "six in all");
+      await act(async () => h.peek(0).refresh({ cancel: true }));
+      await flush();
+      assert.equal(asked(), 7);
+      assert.equal(h.peek(0).error?.waitMs, 1_000, "Retry starts the waits over");
+    });
+  }
+});
+
+test("the first ticket may close: the other goes on where the question was", async (t) => {
+  const h = await harness(t);
+  t.mock.method(Math, "random", () => 0);
+  t.after(() => h.close());
+  const props = { request: sell("1000"), viewer: "kai", now: true };
+  h.answerAtOnce(full());
+  await h.show({ ...props, tickets: [{}, {}] });
+  await h.advance(3_000);
+  assert.equal(h.asked.length, 3);
+  await h.show({ ...props, tickets: [null, {}] });
+  assert.equal(h.peek(1).error?.waitMs, 4_000);
+  await h.advance(600_000);
+  assert.equal(h.asked.length, 6);
+  assert.equal(quoteGaveUp(h.peek(1)), true);
+  await h.show({ ...props, tickets: [null, null] });
+  await h.show({ ...props, tickets: [{}, null] });
+  assert.equal(h.asked.length, 7, "nobody asked it any more, so it starts over");
+  assert.equal(h.peek(0).error?.waitMs, 1_000);
+});
+
+test("a ticket whose timer runs after the other's answer came leaves it at that answer", async (t) => {
+  const h = await harness(t);
+  t.mock.method(Math, "random", () => 0);
+  t.after(() => h.close());
+  h.answerAtOnce(full());
+  await h.show({ request: sell("1000"), viewer: "kai", now: true, tickets: 2 });
+  for (const [at, wait] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) {
+    assert.equal(h.asked.length, at + 1, "one question for both");
+    for (const ticket of [0, 1]) assert.equal(h.peek(ticket).error?.waitMs, wait);
+    await h.advance(wait, { apart: true });
+  }
+  for (const ticket of [0, 1]) assert.equal(quoteGaveUp(h.peek(ticket)), true);
+  await h.advance(600_000, { apart: true });
+  assert.equal(h.asked.length, 6);
 });
 
 test("the price of another amount doesn't come back while a question that failed is asked again", async (t) => {

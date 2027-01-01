@@ -129,6 +129,29 @@ test("an action is never repeated once the account changes while the sign-in is 
   }
 });
 
+test("nothing goes out for another account on the first call either: not once the sign-in is read, nor again after a 401", async (t) => {
+  t.after(() => { Reflect.deleteProperty(globalThis, "document"); });
+  for (const changesAt of [1, 2, 3]) {
+    const page = { cookie: "blast_session_version=one" };
+    Object.defineProperty(globalThis, "document", { configurable: true, value: page });
+    const sent: (string | null)[] = [];
+    let tokens = 0;
+    const answer = await callSocialApi({
+      getAccessToken: async () => {
+        tokens += 1;
+        if (tokens === changesAt) page.cookie = "blast_session_version=two";
+        return `token ${tokens}`;
+      },
+      fetch: (async (_path: string, init: RequestInit) => {
+        sent.push(new Headers(init.headers).get("authorization"));
+        return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }) as typeof fetch,
+    }, "/api/social/x", { method: "POST" }, z.object({ id: z.number() }));
+    assert.deepEqual(sent, [[], ["Bearer token 1"], ["Bearer token 1", "Bearer token 2"]][changesAt - 1]);
+    assert.equal("code" in answer && answer.code, changesAt === 1 ? "authentication_unavailable" : "unauthorized");
+  }
+});
+
 test("an action is sent again with the same body, and a read is left to its own retry", async (t) => {
   const sent: string[] = [];
   const api = {

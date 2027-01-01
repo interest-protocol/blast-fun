@@ -33,8 +33,8 @@ export type BusyOptions<Result extends Answer = Answer> = Readonly<{
 /**
  * Makes a call again, once per wait at most, while Blast is busy. Any other answer is returned as it came.
  *
- * Reading the sign-in takes time too, so the call asks `sameAccount` once it has it, and sends nothing on a no. The answer
- * is then the one before.
+ * Reading the sign-in takes time too, so every call, the first included, asks `sameAccount` once it has it and before
+ * it sends anything more (a resend after a 401), and sends nothing on a no. For a repeat the answer is then the one before.
  */
 export async function whileBusy<Result extends Answer>(
   call: (sameAccount: () => boolean) => Promise<Result>,
@@ -42,7 +42,7 @@ export async function whileBusy<Result extends Answer>(
 ): Promise<Result> {
   const account = watchAccount();
   const end = Date.now() + (options.withinMs ?? Infinity);
-  let answer = await call(() => true);
+  let answer = await call(account.same);
   for (const wait of options.busyWaitsMs ?? BUSY_WAITS_MS) {
     if (options.signal?.aborted) break;
     const busy = isBusy(answer);
