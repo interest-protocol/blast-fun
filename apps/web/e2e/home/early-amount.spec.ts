@@ -1,34 +1,60 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Page } from "playwright-core";
+
 import { COINS, openHome } from "../lib/home.ts";
 
 const ACCOUNT = "**/api/social/me";
 
-for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: an amount typed before the page knows who is signed in stays when the account arrives`, async (t) => {
+type Frame = "desktop" | "phone";
+
+/** The page's answer about the account waits for `known`, each time it is asked. */
+async function holdAccount(page: Page, answer: () => Promise<"fail" | "pass">) {
+  const asked = Promise.withResolvers<void>();
+  await page.route(ACCOUNT, async (route) => {
+    asked.resolve();
+    if (await answer() === "fail") await route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
+    else await route.fallback();
+  });
+  return asked.promise;
+}
+
+/** Sell 1.5 AUG, typed while nobody knows who is signed in. */
+async function typeEarly(page: Page, frame: Frame) {
+  await page.reload({ waitUntil: "commit" });
+  if (frame === "phone") await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Sell", exact: true }).tap({ timeout: 60_000 });
+  const form = frame === "phone" ? page.getByRole("dialog").last() : page.locator('section[aria-label="Trade"]');
+  if (frame === "desktop") await form.getByRole("tab", { name: "Sell", exact: true }).click({ timeout: 60_000 });
+  const amount = form.getByRole("textbox").first();
+  await amount.fill("1.5");
+  return { form, amount };
+}
+
+for (const frame of ["desktop", "phone"] as const) for (const how of ["arrives", "fails first, then arrives"] as const) {
+  test(`${frame}: an amount typed before the page knows who is signed in stays when the account ${how}`, async (t) => {
     const { page } = await openHome(t, { frame, signedIn: true, path: `/coin/${encodeURIComponent(COINS.AUG!.coinType)}`, reducedMotion: true });
-    const asked = Promise.withResolvers<void>();
     const known = Promise.withResolvers<void>();
     t.after(() => known.resolve());
-    await page.route(ACCOUNT, async (route) => {
-      asked.resolve();
+    let failing = how !== "arrives";
+    // Only a failure this page got counts: one for the page before the reload goes nowhere.
+    page.on("response", (response) => { if (response.status() === 503 && new URL(response.url()).pathname === "/api/social/me") failing = false; });
+    const asked = await holdAccount(page, async () => {
       await known.promise;
-      await route.fallback();
+      return failing ? "fail" : "pass";
     });
-    await page.reload({ waitUntil: "commit" });
-    if (frame === "phone") await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Sell", exact: true }).tap({ timeout: 60_000 });
-    const form = frame === "phone" ? page.getByRole("dialog").last() : page.locator('section[aria-label="Trade"]');
-    if (frame === "desktop") await form.getByRole("tab", { name: "Sell", exact: true }).click({ timeout: 60_000 });
-    const amount = form.getByRole("textbox").first();
-    await amount.fill("1.5");
-    await asked.promise;
-    const trade = form.locator("[data-trade]").filter({ visible: true });
-    assert.equal(await trade.getAttribute("aria-disabled"), "true", "nothing can be pressed yet");
-    const answered = page.waitForResponse(ACCOUNT);
+    const { form, amount } = await typeEarly(page, frame);
+    await asked;
+    assert.equal(await form.locator("[data-trade]").filter({ visible: true }).getAttribute("aria-disabled"), "true", "nothing can be pressed yet");
+    // The account's answer, and then the wallet read that only an account with a name asks for.
+    let named = false;
+    const answered = page.waitForResponse((response) => {
+      const { pathname, searchParams } = new URL(response.url());
+      if (pathname === "/api/social/me" && response.status() === 200) named = true;
+      return named && pathname === "/api/social/me/wallet" && searchParams.has("identity");
+    }, { timeout: 60_000 });
     known.resolve();
     await answered;
-    // The wallet's own balance on the form is the sign that the account is in it.
     await form.getByText(/^Balance\s+[\d,.]+/).first().waitFor({ timeout: 30_000 });
     assert.equal(await amount.inputValue(), "1.5");
     assert.equal(await amount.evaluate((field) => field === document.activeElement), true, "the cursor stays in the field");

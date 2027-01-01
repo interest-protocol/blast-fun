@@ -144,8 +144,10 @@ export type CoinSheetProps = Readonly<{
    */
   extraCoins?: readonly WalletCoinView[];
   listHoldings?: HoldingsLoader;
-  /** The account the form belongs to: null for a visitor, undefined until the session is known. */
+  /** Whose form it is: another value is a new form (`useFormOwner`). */
   holdingsOwner?: string | null;
+  /** The visitor pressed this form's own sign-in, so what they typed comes back with them. A page has other sign-ins; an open sheet has none. */
+  signInAsked?: boolean;
 }>;
 
 /**
@@ -336,23 +338,9 @@ function useSessionDraft({ trading, walletDraft, holdingsOwner, inline }: CoinSh
   return { draft: match ? walletDraft : undefined, resumed: true };
 }
 
-/**
- * Whose form this is. What is typed before the session is known stays for the first answer, a visitor or an account;
- * any other owner after that starts a new form. Nothing of an account can be in it by then: its price, its balance and
- * a press all wait for the session.
- */
-function useFormOwner(owner: CoinSheetProps["holdingsOwner"]) {
-  const [form, setForm] = useState({ owner, count: 0 });
-  if (owner === undefined || owner === form.owner) return form;
-  const next = { owner, count: form.owner === undefined ? form.count : form.count + 1 };
-  setForm(next);
-  return next;
-}
-
 function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
-  const { owner, count } = useFormOwner(props.holdingsOwner);
-  const { draft, resumed } = useSessionDraft({ ...props, holdingsOwner: owner });
-  return <CoinSheetForm key={`${count}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} />;
+  const { draft, resumed } = useSessionDraft(props);
+  return <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} />;
 }
 
 /**
@@ -411,7 +399,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const savePurchaseDraft = useCallback((draft: CommitDraft) => {
     setPurchaseDrafts(current => ({ ...current, [trade.pair.out]: draft }));
   }, [trade.pair.out]);
-  useSignInDraft(props.draftKey ?? "coins:trade", !props.trading.signedIn && screen.kind === "trade" ? {
+  useSignInDraft(props.draftKey ?? "coins:trade", (!props.inline || props.signInAsked) && !props.trading.signedIn && screen.kind === "trade" ? {
     in: trade.pair.in, out: trade.pair.out, text: trade.field.typed, focus: trade.focus ?? "", detail: String(trade.detail),
     coins: JSON.stringify([...picked, ...extraCoins].filter((coin) => !publicPreferredCoins().some((base) => base.coinType === coin.coinType)).map((coin) => encodeTradeAction({ side: "buy", coin: { presale_id: coin.presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, usd_price: coin.price?.toString() ?? null, icon_url: coin.iconUrl } }))),
   } : null, (saved) => {
