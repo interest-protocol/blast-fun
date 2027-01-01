@@ -31,14 +31,15 @@ export type BoardLayoutProps = Readonly<{
  */
 export function BoardLayout({ columns, onColumns, changed, onReset, layout, onLayout }: BoardLayoutProps) {
   const id = useId();
+  const shown = new Set(columns);
   const full = columns.length >= MOST_COLUMNS;
   return <KitPopover>
     <KitPopoverTrigger render={<IconButton aria-label="Layout" title="Layout" tone="muted"><LayoutIcon /></IconButton>} />
     <KitPopoverPopup aria-label="Layout" className={clsx(kitSlots.tabPopup, panel.panel)}>
       <OrderList changed={changed} label="Columns" noun="column" onReset={onReset} resetWord="Columns reset" title="Columns"
         onMove={(column, to) => onColumns(placeColumn(columns, column, to))}
-        items={[...columns, ...LAUNCH_COLUMNS.filter((column) => !columns.includes(column))].map((column) => {
-          const on = columns.includes(column);
+        items={[...columns, ...LAUNCH_COLUMNS.filter((column) => !shown.has(column))].map((column) => {
+          const on = shown.has(column);
           return { id: column, name: COLUMN_WORD[column], end: <Switch aria-label={COLUMN_WORD[column]} checked={on} disabled={on ? columns.length === 1 : full}
             onCheckedChange={(next) => onColumns(next ? addColumn(columns, column) : removeColumn(columns, column))} size="xs" /> };
         })} />
