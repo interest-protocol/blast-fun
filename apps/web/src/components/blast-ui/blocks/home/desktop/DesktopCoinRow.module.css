@@ -231,14 +231,14 @@
   [data-desktop-home] .row .line :global(.lr2-hot) { display: none; }
   /* Out of sight and out of a pointer's reach, and still there for a screen reader and the keyboard: on one of them they
      take the second line's place. The links keep to their one button, or the link in focus would go as the row makes room. */
-  [data-desktop-home] .row .line > :is(button, [data-links]) { position: absolute; clip-path: inset(50%); }
+  [data-desktop-home] .row .line > :is(:global(.lr2-cp), [data-links]) { position: absolute; clip-path: inset(50%); }
   [data-desktop-home] .row .line > [data-links] { flex-grow: 0; inline-size: 1.375rem; }
-  [data-desktop-home] .row .line.line:has(> button:focus-visible, > [data-links] :focus-visible) {
+  [data-desktop-home] .row .line.line:has(> :global(.lr2-cp:focus-visible), > [data-links] :focus-visible) {
     flex-wrap: wrap;
     row-gap: 0;
     block-size: auto;
-    > b { flex: 1 0 100%; }
-    > :is(button, [data-links]) { position: relative; clip-path: none; }
+    > .ticker { flex: 1 0 100%; }
+    > :is(:global(.lr2-cp), [data-links]) { position: relative; clip-path: none; }
     ~ :global(.k-row-sub) { display: none; }
   }
   [data-density] [data-desktop-home] .row:global(.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
@@ -261,7 +261,7 @@
 :global([data-hide~="change"]) .row :global(.lr-end) > :global(.k-delta),
 :global([data-hide~="cap"][data-hide~="change"]) .row > :global(.lr-end),
 :global([data-hide~="details"]) .row > .main > :global(.k-row-sub),
-[data-density="standard"] :global([data-hide~="links"]) .row .line > :is(button, [data-links]) { display: none; }
+[data-density="standard"] :global([data-hide~="links"]) .row .line > :is(:global(.lr2-cp), [data-links]) { display: none; }
 /* Without the graph a narrow row keeps no room for it under the words. */
 :global([data-hide~="graph"]) .row:global(.lr2.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
 /* The ticker alone stands in the middle of its picture. */
@@ -299,14 +299,14 @@
 }
 @container (width < 24.75rem) {
   /* A narrow column has room for the graph or the links beside a whole name. */
-  [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > :is(button, [data-links]) { position: absolute; clip-path: inset(50%); }
+  [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > :is(:global(.lr2-cp), [data-links]) { position: absolute; clip-path: inset(50%); }
   [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > [data-links] { flex-grow: 0; inline-size: 1.375rem; }
-  [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line.line:has(> button:focus-visible, > [data-links] :focus-visible) {
+  [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line.line:has(> :global(.lr2-cp:focus-visible), > [data-links] :focus-visible) {
     flex-wrap: wrap;
     row-gap: 0;
     block-size: auto;
-    > b { flex: 1 0 100%; }
-    > :is(button, [data-links]) { position: relative; clip-path: none; }
+    > .ticker { flex: 1 0 100%; }
+    > :is(:global(.lr2-cp), [data-links]) { position: relative; clip-path: none; }
     ~ :global(.k-row-sub) { display: none; }
   }
   /* Four columns or more leave the graph out here too. */
@@ -317,12 +317,12 @@
 [data-density="focus"] [data-desktop-home] :global([data-hide~="details"]) .row > .main > :global(.k-row-sub) { display: none; }
 /* In a wide column they wait out of sight too, and come back while a coin is pointed at or has the keyboard, over the graph's place, which that row empties for them. */
 @container (width >= 24.75rem) {
-  [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:not(:has(:focus-visible))) .row .line > :is(button, [data-links]) { position: absolute; clip-path: inset(50%); }
+  [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:not(:has(:focus-visible))) .row .line > :is(:global(.lr2-cp), [data-links]) { position: absolute; clip-path: inset(50%); }
   [data-density="focus"] [data-desktop-home] :global([data-hide~="links"]:not([data-hide~="graph"]) .k-qb:has(:focus-visible)) .row .line { margin-inline-end: -6rem; }
 }
 @media (hover: hover) and (pointer: fine) {
   @container (width >= 24.75rem) {
     [data-density="focus"] [data-desktop-home] :global([data-hide~="links"]:not([data-hide~="graph"]) .k-qb:hover) .row .line { margin-inline-end: -6rem; }
-    [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:hover:hover) .row .line > :is(button, [data-links]) { position: relative; clip-path: none; }
+    [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:hover:hover) .row .line > :is(:global(.lr2-cp), [data-links]) { position: relative; clip-path: none; }
   }
 }
