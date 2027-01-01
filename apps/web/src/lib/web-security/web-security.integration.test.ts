@@ -357,7 +357,7 @@ test(
 );
 
 test(
-  "servers before and after the raised limits never allow more together than the new limit",
+  "servers before and after the raised limits allow no more together than the new limit, and for sign-in the old one on top",
   { skip: databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set" },
   async () => {
     assert.ok(databaseUrl);
@@ -372,6 +372,7 @@ test(
         ...DEFAULT_RATE_POLICIES,
         social_account_create_ip: old("social_account_create", 5, 3_600),
         social_wallet_sign_out: old("social_wallet_sign_in", 20, 600),
+        social_wallet_sign_in: old("social_wallet_sign_in", 20, 600),
       },
     });
     const allowed = async (limiter: PostgresRateLimitEnforcer, bucket: RateBucket, subject: RateLimitSubject, tries: number) => {
@@ -390,6 +391,11 @@ test(
       assert.equal(await allowed(after, "social_wallet_sign_in", { ip: "203.0.113.22" }, 105), 100);
       assert.equal(await allowed(after, "social_wallet_sign_in", { ip: "203.0.113.23" }, 100), 100);
       assert.equal(await allowed(after, "social_wallet_sign_out", { ip: "203.0.113.23" }, 25), 20);
+      // Sign-in counts anew: in one window an address can use up both, the old servers' 20 and the new ones' 100, and no more.
+      const both = { ip: "203.0.113.24" };
+      assert.equal(await allowed(before, "social_wallet_sign_in", both, 25), 20);
+      assert.equal(await allowed(after, "social_wallet_sign_in", both, 105), 100);
+      assert.equal(await allowed(before, "social_wallet_sign_in", both, 5), 0);
       // Five accounts per sign-in stay five, whatever the network has used.
       assert.equal(await allowed(after, "social_account_create", { accountId: "did:privy:rollout" }, 10), 5);
     } finally {

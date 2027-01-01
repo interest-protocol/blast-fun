@@ -80,6 +80,11 @@ export const PRESALE_RATE_BUCKETS = [
   "presale_sponsor_ip",
   "presale_sponsor_global",
   "presale_sponsor_exec_ip",
+  "presale_sponsor_exec_person",
+  "presale_sponsor_exec_calls_ip",
+  "presale_sponsor_trade_ip",
+  "presale_sponsor_trade_person",
+  "presale_sponsor_trade_prepare_ip",
   "presale_sponsor_exec_global",
   "presale_sponsor_account_daily",
   "presale_sponsor_bad_signature",
@@ -211,6 +216,18 @@ export interface RatePolicyRegistryOptions {
 export const DEFAULT_PRESALE_SPONSOR_DAILY_CAP = 20_000;
 export const DEFAULT_PRESALE_SPONSOR_EXEC_DAILY_CAP = 5_000;
 const MAX_DAILY_CAP = 10_000_000;
+
+/**
+ * How many transactions Blast pays the gas for in an hour, by what is sent. Change the numbers here; what an
+ * address may prepare and ask follows from them. A trade pays Blast a fee, which covers its gas from about half
+ * a dollar on, so its limits only stop a machine. Nothing pays for the rest (withdrawals, bridging out, claims,
+ * launches, presale buys). An office or a phone carrier is one network. Neither trades, withdrawals nor bridging
+ * out have a daily limit (`dailyLimit` in `sponsor/intents.ts`), so these are what bounds their gas.
+ */
+export const SPONSORED_SENDS_PER_HOUR = {
+  trade: { person: 300, network: 1_200 },
+  other: { person: 60, network: 180 },
+} as const;
 
 function dailyCap(value: number | undefined, fallback: number): number {
   const cap = value ?? fallback;
@@ -521,11 +538,17 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   presale_allowlist_read: presalePolicy("presale_allowlist_read", "account_or_api_key", 120, 60),
   // Sponsored gas, per client IP on top of per account: free Privy accounts
   // would otherwise multiply the account budget. Four accounts' worth of
-  // reservations per ten minutes; executions an hour at a time. An office or a
-  // phone carrier is one IP, so 180 (Jose, 2026-12-31), under the platform's
-  // daily cap even around the clock (4,320 of 5,000).
+  // reservations per ten minutes, and for trades half as many again as may be
+  // sent in that time; executions an hour at a time.
   presale_sponsor_ip: presalePolicy("presale_sponsor_ip", "ip", 120, 600),
-  presale_sponsor_exec_ip: presalePolicy("presale_sponsor_exec_ip", "ip", 180, 3_600),
+  presale_sponsor_trade_prepare_ip: presalePolicy("presale_sponsor_trade_prepare_ip", "ip", SPONSORED_SENDS_PER_HOUR.trade.network / 4, 600),
+  presale_sponsor_exec_ip: presalePolicy("presale_sponsor_exec_ip", "ip", SPONSORED_SENDS_PER_HOUR.other.network, 3_600),
+  presale_sponsor_exec_person: presalePolicy("presale_sponsor_exec_person", "account", SPONSORED_SENDS_PER_HOUR.other.person, 3_600),
+  presale_sponsor_trade_ip: presalePolicy("presale_sponsor_trade_ip", "ip", SPONSORED_SENDS_PER_HOUR.trade.network, 3_600),
+  presale_sponsor_trade_person: presalePolicy("presale_sponsor_trade_person", "account", SPONSORED_SENDS_PER_HOUR.trade.person, 3_600),
+  // Every call to the execute route, counted before anything is read: repeats after `busy` and looks at a sent
+  // one cost no gas, so they don't count as sends.
+  presale_sponsor_exec_calls_ip: presalePolicy("presale_sponsor_exec_calls_ip", "ip", 2 * (SPONSORED_SENDS_PER_HOUR.trade.network + SPONSORED_SENDS_PER_HOUR.other.network), 3_600),
   // One account's share of the platform's daily sponsor cap, counted with it
   // after the dry run for capped intents, including abandoned reservations.
   presale_sponsor_account_daily: presalePolicy("presale_sponsor_account_daily", "account", 100, 86_400),

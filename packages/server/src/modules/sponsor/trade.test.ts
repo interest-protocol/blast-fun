@@ -721,7 +721,7 @@ test("server-built trades need no contract allowlist, including a new router mod
     assert.equal(normalizeSuiAddress(data.gasData.owner!), SPONSOR);
     assert.equal(s.reservations.reserved()[0]?.intent, "trade");
     assert.deepEqual(s.todayCalls, []);
-    assert.deepEqual(s.limits.calls, ["presale_sponsor_ip"]);
+    assert.deepEqual(s.limits.calls, ["presale_sponsor_trade_prepare_ip"]);
   }
 });
 
@@ -734,7 +734,7 @@ test("a Sell all never budgets more than the gas pool's 0.3 SUI, and is a trade 
   s.chain.state.simulation = { status: "success", gasUsed: { computationCost: 10_000_000n, storageCost: 270_000_000n } };
   assert.equal(budgetOf(await s.sponsor.sponsorBatch(request)), 300_000_000n);
   assert.equal(s.reservations.reserved()[0]?.intent, "trade");
-  assert.deepEqual([s.todayCalls, s.limits.calls], [[], ["presale_sponsor_ip"]]);
+  assert.deepEqual([s.todayCalls, s.limits.calls], [[], ["presale_sponsor_trade_prepare_ip"]]);
   s.chain.state.simulation = { status: "success", gasUsed: { computationCost: 10_000_001n, storageCost: 290_000_000n } };
   await assert.rejects(s.sponsor.sponsorBatch(request), { code: "dry_run_failed" });
   assert.equal(budgetOf(await s.sponsor.sponsor(request)), 360_000_002n, "one coin's own trade keeps the general cap");
@@ -761,7 +761,7 @@ test("server-built trades still require the caller's wallet, simulation and shar
   assert.equal(otherWallet.chain.state.simulated.length, 0);
 
   const limited = service({ swapTargets: [] });
-  limited.limits.refuse.add("presale_sponsor_ip");
+  limited.limits.refuse.add("presale_sponsor_trade_prepare_ip");
   await assert.rejects(limited.sponsor.sponsor(request), {
     code: "rate_limited",
   });
@@ -811,13 +811,13 @@ test("a trade is sponsored in-process: its kind unchanged, the sponsor's gas, no
     [row?.intent, row?.presaleId, row?.sender],
     ["trade", null, SENDER],
   );
-  assert.deepEqual(s.limits.calls, ["presale_sponsor_ip"]);
+  assert.deepEqual(s.limits.calls, ["presale_sponsor_trade_prepare_ip"]);
   assert.deepEqual(s.limits.subjects, [{ ip: "203.0.113.7" }]);
 });
 
 test("a full IP request bucket refuses a trade before it reserves gas", async () => {
   const s = service();
-  s.limits.refuse.add("presale_sponsor_ip");
+  s.limits.refuse.add("presale_sponsor_trade_prepare_ip");
   await assert.rejects(
     s.sponsor.sponsor({
       caller: { kind: "privy" as const, did: DID },

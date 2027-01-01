@@ -486,7 +486,7 @@ export type PresaleSponsorService = Readonly<{
 
 /**
  * Step 9b (review H1, M1): counts one reservation in the sponsor's shared
- * budgets: the client IP (unless the HTTP route's kit already counted it
+ * budgets: the client IP (trades apart from the rest; not when the HTTP route's kit already counted it
  * before the body), then the account and platform daily limits for intents
  * governed by them. It runs after the policy and the dry run, so a request refused for
  * its body, its target or its simulation never spends the platform's budget,
@@ -500,7 +500,7 @@ async function countSponsorBudgets(
   ipCounted: boolean,
 ): Promise<void> {
   if (!ipCounted) {
-    await countSponsorBudget(limits, "presale_sponsor_ip", { ip: request.ip });
+    await countSponsorBudget(limits, request.intent === "trade" ? "presale_sponsor_trade_prepare_ip" : "presale_sponsor_ip", { ip: request.ip });
   }
   if (!hasDailySponsorshipLimit(request.intent)) {
     return;

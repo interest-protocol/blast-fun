@@ -350,6 +350,11 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       presale_allowlist_read: { scope: "account_or_api_key", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       presale_sponsor_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
       presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 180, windowSeconds: 3_600 }] },
+      presale_sponsor_exec_person: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 3_600 }] },
+      presale_sponsor_exec_calls_ip: { scope: "ip", version: 1, windows: [{ limit: 2_760, windowSeconds: 3_600 }] },
+      presale_sponsor_trade_ip: { scope: "ip", version: 1, windows: [{ limit: 1_200, windowSeconds: 3_600 }] },
+      presale_sponsor_trade_person: { scope: "account", version: 1, windows: [{ limit: 300, windowSeconds: 3_600 }] },
+      presale_sponsor_trade_prepare_ip: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 600 }] },
       presale_sponsor_global: { scope: "global", version: 1, windows: [{ limit: 20_000, windowSeconds: 86_400 }] },
       presale_sponsor_exec_global: { scope: "global", version: 1, windows: [{ limit: 5_000, windowSeconds: 86_400 }] },
       // Review H1/H2: one account's share of the daily sponsor cap; wrong signatures per reservation.
@@ -434,7 +439,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
   assert.equal(
     RATE_POLICY_REGISTRY_VERSION,
     34,
-    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), the reverse Bridge buckets (31), the iPhone app wallet and session buckets (32), its perps market buckets (33), and the per-IP account, wallet sign-in and sign-out buckets (34) bump the registry version",
+    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), the reverse Bridge buckets (31), the iPhone app wallet and session buckets (32), its perps market buckets (33), and the per-IP account, wallet sign-in and sign-out buckets with the sponsored trades' own (34) bump the registry version",
   );
   // A wrong-signature count is keyed by the reservation alone.
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.presale_sponsor_bad_signature, { attemptId: "r-1", ip: "203.0.113.7" }), "attempt:r-1");

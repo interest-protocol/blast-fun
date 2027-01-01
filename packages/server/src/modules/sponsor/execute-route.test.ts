@@ -397,6 +397,40 @@ test("swaps and withdrawals execute after the platform daily sponsorship limit i
   }
 });
 
+test("trades are counted apart from every other send, and a person before their network", async () => {
+  const sends = { trade: ["presale_sponsor_trade_person", "presale_sponsor_trade_ip"], withdraw: ["presale_sponsor_exec_person", "presale_sponsor_exec_ip"] } as const;
+  for (const intent of ["trade", "withdraw"] as const) {
+    const limiter = new MemoryLimiter();
+    for (const other of sends[intent === "trade" ? "withdraw" : "trade"]) limiter.refuse.add(other);
+    const { h, reservation, signature } = await reserved({ limiter }, { intent, presaleId: null });
+    const send = () => h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+    for (const [at, full] of sends[intent].entries()) {
+      limiter.calls.length = 0;
+      limiter.refuse.add(full);
+      await assertError(await send(), "rate_limited");
+      assert.deepEqual(limiter.calls, ["presale_sponsor_exec_calls_ip", ...sends[intent].slice(0, at + 1)], `${intent}: nothing is counted after a full limit`);
+      assert.equal(h.pool.state.submissions.length, 0);
+      assert.equal(h.executions.rows[0]?.state, "reserved", "the same signature can still be sent");
+      limiter.refuse.delete(full);
+    }
+    await successBody(await send());
+    limiter.calls.length = 0;
+    await successBody(await send());
+    assert.deepEqual(limiter.calls, ["presale_sponsor_exec_calls_ip"], `${intent}: looking at a sent one is no send`);
+  }
+});
+
+test("a presale buy that is asked to come back counts as no send", async () => {
+  const limiter = new MemoryLimiter();
+  const { reservation, signature } = await reserved({ limiter });
+  const h = executeHarness({ presaleSends: { ...createPresalePlaces({ atOnce: 1, held: 1 }), turn: async () => { throw new PresaleRouteError("busy"); } } }, { limiter });
+  h.executions.rows.push(reservation);
+  for (let call = 0; call < 3; call += 1) {
+    await assertError(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()), "busy");
+  }
+  assert.deepEqual(limiter.calls, Array(3).fill("presale_sponsor_exec_calls_ip"));
+});
+
 test("review H2: a full platform cap refuses a valid signature as rate_limited before anything is submitted", async () => {
   const limiter = new MemoryLimiter();
   limiter.refuse.add("presale_sponsor_exec_global");

@@ -782,6 +782,11 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["presale_sponsor_ip", "modules/sponsor/service.ts"],
   ["presale_sponsor_global", "modules/sponsor/service.ts"],
   ["presale_sponsor_exec_ip", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_exec_person", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_exec_calls_ip", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_trade_ip", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_trade_person", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_trade_prepare_ip", "modules/sponsor/service.ts"],
   ["presale_sponsor_exec_global", "modules/sponsor/execute.ts"],
   // Review H1, H2: counted after the dry run and per reservation.
   ["presale_sponsor_account_daily", "modules/sponsor/service.ts"],
