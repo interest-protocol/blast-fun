@@ -116,6 +116,14 @@ export function advanceCurve(board: Board, symbol: string, quoteAmount: bigint):
   return true;
 }
 
+/** The reserves another wallet's buy would leave, which the node does not know of. */
+export function curveAfterBuy(board: Board, symbol: string, quoteAmount: bigint) {
+  const launch = launchOf(board, launchIdOf(board.bySymbol(symbol).n));
+  if (!launch || launch.lifecycle !== "Live" || quoteAmount <= 0n) return null;
+  const { memeReserveAfter, realQuoteReserveAfter, crossedThreshold } = previewBuy(launch.curve, quoteAmount);
+  return crossedThreshold ? null : { meme_reserve: String(memeReserveAfter), quote_reserve: String(realQuoteReserveAfter) };
+}
+
 const launchType = (launch: Launch) => `${LAUNCHPAD}::launch::Launch<${launch.memeType}, ${SUI_TYPE}>`;
 
 /** The launch's `Launch` BCS, laid out as packages/core's trade fixture encodes it. */

@@ -25,6 +25,9 @@ export type Curve = Readonly<{
 
 export type CurveRead = Readonly<{ status: "ok"; curve: Curve }> | Readonly<{ status: "unavailable"; message: string }>;
 
+/** The curve right after a trade, as the live socket sends it with that trade. */
+export type PushedCurve = Readonly<{ launchId: string; cursor: string; memeReserve: bigint; realQuoteReserve: bigint; pendingBurn: bigint }>;
+
 /** Whether `read` shows the same launch after a later change than `other` does. */
 export function isNewerCurve(read: CurveRead | Readonly<{ status: "reading" }>, other: CurveRead | Readonly<{ status: "reading" }>): boolean {
   if (read.status !== "ok" || other.status !== "ok" || read.curve.launch.objectId !== other.curve.launch.objectId) return false;

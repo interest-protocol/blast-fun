@@ -7,6 +7,9 @@ import { test, type TestContext } from "node:test";
 import type { Locator } from "playwright-core";
 
 import { COINS, CURVE_COIN, eventually, leastOut, openHome, readLeastOut, stub, waitForPress } from "../lib/home.ts";
+import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
+
+const coinPath = `/coin/${encodeURIComponent(COINS[CURVE_COIN]!.coinType)}`;
 
 type Home = Awaited<ReturnType<typeof openHome>>;
 
@@ -30,7 +33,7 @@ async function followsTheCurve(home: Home, form: Locator) {
 }
 
 async function coinPageTicket(t: TestContext, frame: "desktop" | "phone") {
-  const home = await openHome(t, { frame, signedIn: true, path: `/coin/${encodeURIComponent(COINS[CURVE_COIN]!.coinType)}`, reducedMotion: true });
+  const home = await openHome(t, { frame, signedIn: true, path: coinPath, reducedMotion: true });
   if (frame === "phone") await home.page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy", exact: true }).tap({ timeout: 60_000 });
   const form = frame === "phone" ? home.page.getByRole("dialog").last() : home.page.locator('section[aria-label="Trade"]');
   const amount = form.getByRole("textbox").first();
@@ -61,3 +64,23 @@ for (const frame of ["desktop", "phone"] as const) {
     await followsTheCurve(home, form);
   });
 }
+
+test("desktop: the coin page's estimate moves with the trade itself, then asks the node", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  // The stub's live line names another deployment than its coin page expects, and the page drops what a stranger sends.
+  await home.page.routeWebSocket(/\/v1\/socket/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => socket.send(typeof message === "string" ? message.replaceAll("a".repeat(64), FIXTURE_DEPLOYMENT) : message));
+  });
+  await home.page.goto(coinPath);
+  const form = home.page.locator('section[aria-label="Trade"]');
+  await form.getByRole("textbox").first().fill("2", { timeout: 60_000 });
+  await leastOut(form, CURVE_COIN).waitFor({ timeout: 30_000 });
+  // The reads that follow the amount are over: what moves the number now is the trade.
+  await home.page.waitForTimeout(4_000);
+  const before = await readLeastOut(form, CURVE_COIN);
+  await stub.emitCurveTrade(CURVE_COIN, 250_000_000_000n);
+  await eventually(async () => Number(await readLeastOut(form, CURVE_COIN)) < Number(before), "the trade's own message lowers the least you get");
+  await eventually(async () => await readLeastOut(form, CURVE_COIN) === before, "the node, which never had that trade, is asked and believed");
+  assert.equal(home.wallet.requests().length, 0, "nothing was asked of the wallet");
+});
