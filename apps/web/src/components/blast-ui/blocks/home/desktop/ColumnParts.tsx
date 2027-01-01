@@ -38,15 +38,15 @@ export type ColumnPartsProps = Readonly<{
 }>;
 
 /** What a list's rows show: press a part to leave it out, press again to bring it back. */
-export function ColumnParts({ column, own = column === "positions" ? "gain" : undefined, window = "24h", hidden, onHidden, onAll, phone = false }: ColumnPartsProps) {
-  const id = useId();
+export function ColumnParts({ column, own, window = "24h", hidden, onHidden, onAll, phone = false }: ColumnPartsProps) {
+  const id = useId(), says = own ?? (column === "positions" ? "gain" : undefined);
   return <>
     <div className={phone ? "flt-g" : "lane-fg"}>
       <span className="k-flabel" id={id}>Show</span>
       <div aria-labelledby={id} className={phone ? kitSlots.filterOptions : "lane-chips"} role="group">
         {COLUMN_PARTS.map((part) => {
           const shown = !hidden.includes(part);
-          return <Chip key={part} onClick={() => onHidden(shown ? [...hidden, part] : hidden.filter((one) => one !== part))} pressed={shown}>{wordOf(part, own, window)}</Chip>;
+          return <Chip key={part} onClick={() => onHidden(shown ? [...hidden, part] : hidden.filter((one) => one !== part))} pressed={shown}>{wordOf(part, says, window)}</Chip>;
         })}
       </div>
     </div>
