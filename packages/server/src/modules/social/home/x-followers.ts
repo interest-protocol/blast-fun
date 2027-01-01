@@ -191,7 +191,11 @@ export function createXFollowerCache(options: Readonly<{
       counts.blockedBy = "daily_cap";
       return null;
     }
-    const block = await client.displayBlock(batch.ids.length);
+    // Nothing was asked for yet, so a check that fails costs nothing of the day either.
+    const block = await client.displayBlock(batch.ids.length).catch(async (error: unknown) => {
+      await batch.giveBack();
+      throw error;
+    });
     if (block) {
       counts.blocked += 1;
       counts.blockedBy = block.reason;

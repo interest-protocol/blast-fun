@@ -416,4 +416,15 @@ test("a list says when its older venue was asked, and not when somebody looked",
   const without = await markets.list();
   assert.deepEqual([without.missing, without.readAtMs! > NOW], [["aftermath"], true]);
   assert.equal((await world({ state: { markets: away }, parchment: { markets: away, candles: away } }).markets.list()).readAtMs, null);
+
+  // A venue that answers without a market has no part in the list, so the list isn't as old as that answer.
+  let gone = false;
+  const empty = world({ state: { markets: async () => { if (gone) throw new AftermathReadError("away"); return []; } } });
+  await empty.markets.list();
+  gone = true;
+  empty.later(5_000);
+  await empty.markets.list();
+  await new Promise((resolve) => setImmediate(resolve));
+  const other = await empty.markets.list();
+  assert.deepEqual([other.missing, other.readAtMs], [["aftermath"], NOW + 5_000]);
 });

@@ -1,6 +1,6 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import {
-  APP_PERP_CANDLES, APP_PERP_LINE_POINTS, appPerpMarketSchema, type AppPerpCandle, type AppPerpCandleInterval, type AppPerpLines, type AppPerpMarket, type AppPerpRefusal, type AppPerpVenue,
+  APP_PERP_CANDLES, APP_PERP_LINE_POINTS, APP_PERP_VENUES, appPerpMarketSchema, type AppPerpCandle, type AppPerpCandleInterval, type AppPerpLines, type AppPerpMarket, type AppPerpRefusal, type AppPerpVenue,
 } from "@blast/core/modules/social/contracts/app-perps.ts";
 
 import { outlivingRequest } from "../../../../lib/request-work.ts";
@@ -242,7 +242,8 @@ export function createPerpsMarkets({ state, api, openPositions, parchment, setti
   async function list(): Promise<TimedList> {
     await Promise.all([own.read(), other.read(), stats.first(STATS_WAIT_MS)]);
     const shown = show();
-    const readAtMs = Math.min(...[own, other].filter((venue) => venue.last() !== null).map((venue) => venue.readAtMs()));
+    const venues = { aftermath: own, parchment: other };
+    const readAtMs = Math.min(...APP_PERP_VENUES.filter((venue) => !shown.missing.includes(venue)).map((venue) => venues[venue].readAtMs()));
     return { ...shown, readAtMs: Number.isFinite(readAtMs) ? readAtMs : null };
   }
   /** One market waits for its own venue only. Null while that doesn't answer. */

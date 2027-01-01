@@ -394,6 +394,15 @@ test("warming takes what the fleet has for free, and pays for nothing unless it 
   assert.deepEqual(provider.askedIds(), ["1", "2", "4"]);
 });
 
+test("a credit check that fails before anything was asked costs nothing of the day", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const shared = memorySocialDataStore(() => Date.UTC(2026, 11, 27, 12));
+  const store: SocialDataStore = { ...shared, async spend() { throw new Error("the store is away"); } };
+  const { workers } = fleet({ provider, store });
+  await readAll(workers, ["1", "2"]);
+  assert.deepEqual([provider.askedIds(), await shared.get(["lookups:2026-12-27"])], [[], ["0"]]);
+});
+
 test("a server that stops while it warms buys nothing more", async () => {
   const provider = socialDataFixture({ profiles: profilesOf(2) });
   const stop = new AbortController();
