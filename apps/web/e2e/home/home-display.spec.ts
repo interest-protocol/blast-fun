@@ -713,7 +713,8 @@ for (const [name, prefs, options] of [
     const controls = row.locator(".lr2-l1").locator("button, a");
     await alive(controls.first());
     const height = (await row.boundingBox())!.height;
-    for (const control of [row.getByRole("button", { name: /^Follow / }), row.locator("[data-links]")]) assert.equal(await drawn(control.first()), false, "at rest the row is quiet");
+    const coarse = "frame" in options;
+    for (const control of [row.getByRole("button", { name: /^Follow / }), ...coarse ? [] : [row.locator("[data-links]")]]) assert.equal(await drawn(control.first()), false, "at rest the row is quiet");
     const at = () => row.evaluate((node) => {
       const active = document.activeElement!;
       if (!node.contains(active)) return null;
@@ -738,10 +739,31 @@ for (const [name, prefs, options] of [
     };
     await row.locator("a").first().focus();
     const there = await walk("Tab");
-    const coarse = "frame" in options;
     for (const control of [...coarse ? [] : [/^Copy /], /^Follow /, /^Links for | on X$/]) assert.ok(there.some((label) => control.test(label)), `${control} among ${there.join(", ")}`);
     const back = await walk("Shift+Tab");
     assert.deepEqual(back.slice(0, -1).filter((label) => !/^(Quick buy|Sell)/.test(label)).toReversed(), there.filter((label) => !/^(Quick buy|Sell)/.test(label)), "the same way back");
+  });
+}
+
+/** Astra on #1964: a finger has no hover and no Tab, and on blast.fun it always had this button. */
+for (const [name, prefs] of [
+  ["six narrow columns", { columns: SIX, layout: "fit", top: false }],
+  ["six narrow columns in Focus", { focus: true, columns: SIX, layout: "fit", top: false }],
+  ["four columns in Focus", { focus: true, columns: SIX.slice(0, 4), layout: "fit", top: false }],
+  ["Focus", { focus: true, top: false }],
+] as const) {
+  test(`desktop: on a touch screen a tap opens a coin's links in ${name}`, async (t) => {
+    const { page, column } = await openColumns(t, prefs, { width: 1470, height: 650, frame: "phone" });
+    const row = column("Graduated").locator("[data-list-row], .k-qb").filter({ has: page.locator("[data-links]") }).first();
+    await row.waitFor();
+    const links = row.getByRole("button", { name: /^Links for / });
+    await alive(links);
+    assert.equal(await drawn(links), true, "in sight at rest");
+    const [box, room] = [(await links.boundingBox())!, (await row.boundingBox())!];
+    assert.ok(box.width >= 44 && box.height >= 44, "a finger wide and tall");
+    assert.ok(box.x >= room.x && box.x + box.width <= room.x + room.width && box.y >= room.y && box.y + box.height <= room.y + room.height, "within its row");
+    await links.tap();
+    await page.getByRole("dialog", { name: /^Links for / }).getByRole("button", { name: /^Copy / }).waitFor();
   });
 }
 
@@ -818,6 +840,14 @@ test("phone: what a list shows is picked in its Filters, for one list or all, an
   await page.getByRole("tab", { name: "Trending", exact: true }).tap();
   await page.locator("[data-trending]:visible").first().waitFor();
   await is(own, "Trending follows");
+  // Its change goes as far back as the reader picked.
+  for (const [time, name] of [["1 hour", "1h change"], ["24 hours", "24h change"]] as const) {
+    await page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: time, exact: true }).tap();
+    await page.getByRole("button", { name: "Filters", exact: true }).tap();
+    await part(name).waitFor();
+    await page.getByRole("button", { name: "Apply", exact: true }).tap();
+    await part(name).waitFor({ state: "detached" });
+  }
   // The grid's cards have none of these parts.
   await page.getByRole("tab", { name: "Launches", exact: true }).tap();
   await page.getByRole("radio", { name: "Show as grid" }).tap();

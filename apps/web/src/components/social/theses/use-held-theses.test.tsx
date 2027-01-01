@@ -39,9 +39,12 @@ function openList(t: TestContext) {
   const previous = globalThis.IntersectionObserver;
   Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, value: TestObserver, writable: true });
   const questions: string[][] = [];
+  let failing = false;
+  /** From now on every question fails at its first try. */
+  const failFirst = () => { failing = true; };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     questions.push(new URL(String(input), "http://localhost").searchParams.get("theses")!.split(","));
-    return Response.json(thesisHoldings(MANY));
+    return failing && questions.length % 2 ? new Response(null, { status: 503 }) : Response.json(thesisHoldings(MANY));
   });
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -68,7 +71,7 @@ function openList(t: TestContext) {
     await pass(100);
   };
   const again = async () => { void client.refetchQueries(); await pass(0); };
-  return { container, questions, pass, show, row, see, again };
+  return { container, questions, pass, show, row, see, again, failFirst };
 }
 
 // Fails if every thesis of a long list is asked about at every refresh, or one question asks about more than fifty.
@@ -149,6 +152,32 @@ test("no more than five questions go out early in one minute, however many rows 
   await pass(30_000);
   for (let wait = 0; wait < 50; wait += 1) await pass(100);
   assert.ok(questions.length >= 3 && questions.length <= 6, `${questions.length} questions`);
+});
+
+// Fails if a screen full of theses takes every question for itself and the ones off screen are never asked about.
+test("with 150 theses on screen the 250 behind them are asked about too, and the 150 keep their refresh", async (t) => {
+  const { container, questions, pass, show, see } = openList(t);
+  await show(400, true);
+  await see(0, true, 150);
+  for (let wait = 0; wait < 300; wait += 1) await pass(1_000);
+  const asked = new Set(questions.flat());
+  assert.equal(asked.size, 400, "every one of them was asked about");
+  assert.equal(container.querySelector("ol")!.dataset.checked, "400");
+  const late = questions.slice(-10).flat();
+  assert.ok(Array.from({ length: 150 }, (_, at) => idOf(at)).every((id) => late.includes(id)), "the ones on screen in the last two minutes");
+});
+
+// Fails if a question that failed is not counted, and its second try goes out on top of the five.
+test("failed questions and their second tries count toward the five", async (t) => {
+  const { questions, pass, show, see, failFirst } = openList(t);
+  await show(400);
+  await see(0, true, 400);
+  await pass(50_000);
+  questions.length = 0;
+  failFirst();
+  await pass(25_000);
+  for (let wait = 0; wait < 100; wait += 1) await pass(200);
+  assert.ok(questions.length >= 4 && questions.length <= 6, `${questions.length} questions`);
 });
 
 // Fails if a thesis that missed its refresh off screen keeps its old position until six minutes have passed.

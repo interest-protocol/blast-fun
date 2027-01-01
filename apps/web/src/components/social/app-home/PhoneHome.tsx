@@ -488,7 +488,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
       onRow={(_, age) => setFilter(withAge(filter, age))}
       ranges={{ list: trendingRanges(shown), values: filter.ranges, onChange: (id, end, text) => setFilter(withRange(filter, id, end, text)) }}
       // Movers and Most holders have one order each.
-      open={sheet} parts={{ column: shownList, ...partsOf(home, shownList, PART_LISTS, true) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
+      open={sheet} parts={{ column: shownList, window: shown, ...partsOf(home, shownList, PART_LISTS, true) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
     {personal ? <PersonalCoins key={JSON.stringify(own)} {...list} holdings={holdings} onAll={onAll} own={own} />

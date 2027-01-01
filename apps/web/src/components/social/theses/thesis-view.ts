@@ -65,11 +65,14 @@ export function holdOf(card: HeldThesis, hidden = false): ThesisHold | null {
 export const stillIn = ({ position, holding }: HeldThesis): boolean =>
   holding?.balance_atoms !== "0" && (position?.state === "holds" || position?.state === "added" || position?.state === "sold_part");
 
-/** Why a list shows nobody. `checked`: of how many of them that is known, where it is not all. */
-export function emptyWords(order: ThesisOrder, symbol: string, holding: boolean, checked?: number) {
+/**
+ * Why a list shows nobody. `checked`: how many theses who still holds was asked of. An author who shares nothing counts
+ * there too, so it says what was found and never that nobody holds.
+ */
+export function emptyWords(order: ThesisOrder, symbol: string, holding: boolean, checked: number) {
+  if (holding && checked > 0) return `No shared holdings found among the ${checked} ${checked === 1 ? "thesis" : "theses"} checked`;
   if (order === "following") return `No theses on $${symbol} from people you follow`;
-  if (!holding) return "No theses in the last 30 days";
-  return checked === undefined ? "No author here still holds" : `No author still holds in the ${checked} theses checked so far`;
+  return "No theses in the last 30 days";
 }
 
 /** What the author has in the coin at its live price, and what they made on it; null when private or when the coins went somewhere unknown. */

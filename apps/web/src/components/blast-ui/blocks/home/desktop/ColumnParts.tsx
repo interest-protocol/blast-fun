@@ -10,15 +10,18 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SlidersIcon } from "../../../Icons.tsx";
 import { COLUMN_PARTS, COLUMN_WORD, type ColumnPart, type LaunchColumn, type RowList } from "../launch-columns.ts";
+import type { TrendingTimeframe } from "../TrendingBar.tsx";
 import styles from "./ColumnParts.module.css";
 import laneStyles from "./DesktopLane.module.css";
 
-const WORD: Readonly<Record<ColumnPart, string>> = { graph: "Graph", cap: "Market cap", change: "24h change", details: "Age and holders", links: "Copy and links", buy: "Quick buy" };
+const WORD: Readonly<Record<Exclude<ColumnPart, "change">, string>> = { graph: "Graph", cap: "Market cap", details: "Age and holders", links: "Copy and links", buy: "Quick buy" };
 /** Positions says what the coins are worth to the reader in the same places. */
 const OWN_WORD: Partial<Readonly<Record<ColumnPart, string>>> = { cap: "Worth", change: "Gain" };
 
 export type ColumnPartsProps = Readonly<{
   column: RowList;
+  /** How far back the rows' change goes. */
+  window?: TrendingTimeframe;
   /** What the rows leave out. */
   hidden: readonly ColumnPart[];
   onHidden: (hidden: readonly ColumnPart[]) => void;
@@ -29,7 +32,7 @@ export type ColumnPartsProps = Readonly<{
 }>;
 
 /** What a list's rows show: press a part to leave it out, press again to bring it back. */
-export function ColumnParts({ column, hidden, onHidden, onAll, phone = false }: ColumnPartsProps) {
+export function ColumnParts({ column, window = "24h", hidden, onHidden, onAll, phone = false }: ColumnPartsProps) {
   const id = useId();
   return <>
     <div className={phone ? "flt-g" : "lane-fg"}>
@@ -37,7 +40,7 @@ export function ColumnParts({ column, hidden, onHidden, onAll, phone = false }: 
       <div aria-labelledby={id} className={phone ? kitSlots.filterOptions : "lane-chips"} role="group">
         {COLUMN_PARTS.map((part) => {
           const shown = !hidden.includes(part);
-          return <Chip key={part} onClick={() => onHidden(shown ? [...hidden, part] : hidden.filter((one) => one !== part))} pressed={shown}>{(column === "positions" && OWN_WORD[part]) || WORD[part]}</Chip>;
+          return <Chip key={part} onClick={() => onHidden(shown ? [...hidden, part] : hidden.filter((one) => one !== part))} pressed={shown}>{(column === "positions" && OWN_WORD[part]) || (part === "change" ? `${window} change` : WORD[part])}</Chip>;
         })}
       </div>
     </div>

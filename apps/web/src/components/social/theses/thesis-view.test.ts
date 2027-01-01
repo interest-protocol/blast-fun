@@ -7,9 +7,12 @@ import { emptyWords, holdOf, postedThesisView, resultOf, stillIn, withOwn, type 
 
 const HOUR = 3_600_000;
 
-test("Still holding says nobody does only of the theses that were looked at", () => {
-  assert.equal(emptyWords("top", "HALO", true), "No author here still holds");
-  assert.equal(emptyWords("top", "HALO", true, 150), "No author still holds in the 150 theses checked so far");
+// Fails if an author who shares nothing counts as one who sold, or a filter that leaves nobody reads as nobody posted.
+test("Still holding says what was found among the theses checked, under Following too", () => {
+  assert.equal(emptyWords("top", "HALO", true, 150), "No shared holdings found among the 150 theses checked");
+  assert.equal(emptyWords("following", "HALO", true, 1), "No shared holdings found among the 1 thesis checked");
+  assert.equal(emptyWords("following", "HALO", true, 0), "No theses on $HALO from people you follow");
+  assert.equal(emptyWords("following", "HALO", false, 3), "No theses on $HALO from people you follow");
   assert.equal(emptyWords("top", "HALO", false, 150), "No theses in the last 30 days");
 });
 
