@@ -2,6 +2,7 @@ import type { ClientAddress } from "@blast/core/lib/web-security/client-address.
 import { deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
 import { PRESALE_PAUSE_BITS } from "@interest-protocol/blast-sdk/presale";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
+import { createPresalePlaces } from "./presale-places.ts";
 import { reserveAfterResponse } from "@blast/server/lib/request-work.ts";
 import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
 
@@ -118,6 +119,7 @@ export function presaleSponsorRoute(): (request: Request, client: ClientAddress)
     createPresaleSponsorRoute({
       ...presaleSponsorDependencies(),
       kit: presaleRouteKit(),
+      presalePreparations: createPresalePlaces(runtimeConfig().presalePlaces.preparations),
     }),
   );
 }
@@ -175,6 +177,7 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
       verifySignature: createSponsorSignatureVerifier(presaleNodeClient),
       outcomes: presaleOutcomeRecorder(),
       reserveBackground: reserveAfterResponse,
+      presaleSends: processSingleton("presale.sends", () => createPresalePlaces(config.presalePlaces.sends)),
       limits: presaleRateLimiter(),
       failures: {
         countRefusal: (...args) =>

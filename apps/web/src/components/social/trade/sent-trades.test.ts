@@ -61,10 +61,10 @@ test("the page of each curve coin knows of a lost one-tap trade, and is free aga
   assert.deepEqual([open(), Object.keys(kept)], [[[], []], []]);
 });
 
-/** What live writes for these trades of a wallet, and for one alone where its coin's forms look. */
+/** The least that is written for these trades of a wallet, and for one alone where its coin's forms look. */
 const liveSent = (trades: readonly SentTrade[]) => JSON.stringify(trades.map(({ digest, sentAt, sponsored, coins, objects }) => ({ digest, sentAt, sponsored, coins, objects })));
 const liveOpen = ({ digest, sentAt }: SentTrade) => JSON.stringify([{ digest, side: "buy", tapped: true, atMs: sentAt, untilMs: sentAt + 15 * 60_000 }]);
-const formKey = (wallet: string, { coins }: SentTrade) => `blast:open-trade:v1:${wallet}:${coins[0]!.coin}`;
+const formKey = (wallet: string, { coins, digest }: SentTrade) => `blast:open-trade:v1:${wallet}:${coins[0]!.coin}#${digest}`;
 const buyOf = (letter: string, coin: string): SentTrade => ({ ...sent(letter), lastEpoch: "1345", coins: [{ side: "buy", coin: `0x${coin.repeat(32)}::moon::MOON`, symbol: "MOON", amount: "1 SUI" }], objects: [{ id: `0x${"c0".repeat(32)}`, version: "912345678" }] });
 /** A storage with room for so many characters. */
 function smallStorage(t: TestContext, left: Record<string, string> = {}) {
@@ -81,18 +81,58 @@ async function reloaded(wallet: string, { coins }: SentTrade) {
 }
 
 // Astra, 2026-12-31: with 650 characters left, a lost buy was forgotten by a reload, and Quick Buy sent a second one.
-test("a nearly full storage keeps every sent trade that live would keep", async (t) => {
+test("a nearly full storage keeps every sent trade that fits in its shortest form", async (t) => {
   const wallet = `0x${"7c".repeat(32)}`;
   const storage = smallStorage(t, { "blast:theme": "dark" });
   const [first, second] = [buyOf("H", "a1"), buyOf("J", "a2")];
   saveSentTrade(wallet, first);
-  assert.equal(storage.kept[formKey(wallet, first)], liveOpen(first), "for a coin's forms it writes what live writes");
+  assert.equal(storage.kept[formKey(wallet, first)], liveOpen(first), "for a coin's forms it writes no more than they need");
   assert.equal((JSON.parse(storage.kept[`blast:sent-trades:${wallet}`]!) as SentTrade[])[0]!.lastEpoch, "1345", "with room the wallet's record says how long it can run");
   const live = { "blast:theme": "dark", [`blast:sent-trades:${wallet}`]: liveSent([first, second]), [formKey(wallet, first)]: liveOpen(first), [formKey(wallet, second)]: liveOpen(second) };
   storage.room = Object.entries(live).reduce((sum, [key, value]) => sum + key.length + value.length, 0);
   saveSentTrade(wallet, second);
   assert.deepEqual([await reloaded(wallet, first), await reloaded(wallet, second)], [[first.digest], [second.digest]]);
   assert.deepEqual({ ...storage.kept }, live);
+});
+
+// Astra, 2026-12-31: tabs that wrote one list in the same moment took away each other's trades, and a reload forgot them.
+test("three tabs that don't see yet what the others wrote lose none of each other's trades", async (t) => {
+  type OpenTrades = typeof import("#web/components/launchpad/trade/open-trade.ts");
+  const wallet = `0x${"7a".repeat(32)}`;
+  const place = { coin: "0x1a", address: wallet };
+  const older = { digest: digest("Z"), side: "buy", atMs: Date.now() - 1_000, untilMs: Date.now() + DAY };
+  const shared: Record<string, string> = { [`blast:open-trade:v1:${wallet}:0x1a`]: JSON.stringify([older]) };
+  const window = globalThis.window;
+  t.after(() => { globalThis.window = window; });
+  const news: [key: string, value: string | null][] = [];
+  const tab = async () => {
+    const seen = { ...shared };
+    const { keepOpenTrade, dropOpenTrade, couldRepeat } = await import(`../../launchpad/trade/open-trade.ts?reload=${loads += 1}`) as OpenTrades;
+    const localStorage = Object.create({
+      getItem: (key: string) => localStorage[key] ?? null,
+      setItem: (key: string, value: string) => { localStorage[key] = value; news.push([key, value]); },
+      removeItem: (key: string) => { delete localStorage[key]; news.push([key, null]); },
+    }) as Record<string, string>;
+    Object.assign(localStorage, seen);
+    const here = <Answer>(act: () => Answer): Answer => { globalThis.window = { localStorage } as never; return act(); };
+    return {
+      sends: (letter: string) => here(() => keepOpenTrade(place, { digest: digest(letter), side: "buy", sponsored: true })),
+      ends: (letter: string) => here(() => dropOpenTrade(place, digest(letter), "confirmed")),
+      open: () => here(() => couldRepeat(place, "buy").map((trade) => trade.digest)),
+    };
+  };
+  const arrive = () => { for (const [key, value] of news.splice(0)) if (value === null) delete shared[key]; else shared[key] = value; };
+  const [one, two, three] = [await tab(), await tab(), await tab()];
+  one.sends("P");
+  two.sends("Q");
+  three.sends("R");
+  one.ends("P");
+  arrive();
+  assert.deepEqual((await tab()).open().toSorted(), [older.digest, digest("Q"), digest("R")].toSorted(), "the one an earlier version of the page kept is still there too");
+  const after = await tab();
+  for (const letter of ["Z", "Q", "R"]) after.ends(letter);
+  arrive();
+  assert.deepEqual(shared, {});
 });
 
 // Astra, 2026-12-31: a key that was there already was counted twice, so a sale that fitted was refused.

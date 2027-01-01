@@ -42,6 +42,8 @@ export const PRESALE_ERRORS = {
   origin_invalid: { status: 403, retryAfter: false },
   invalid_request: { status: 400, retryAfter: false },
   body_too_large: { status: 413, retryAfter: false },
+  /** This request did nothing: asking again is always safe. */
+  busy: { status: 503, retryAfter: true },
   service_unavailable: { status: 503, retryAfter: true },
 } as const satisfies Record<string, { status: number; retryAfter: boolean }>;
 
@@ -95,6 +97,7 @@ export type RateLimitedError = ErrorBody<"rate_limited">;
 export type OriginInvalidError = ErrorBody<"origin_invalid">;
 export type InvalidRequestError = ErrorBody<"invalid_request">;
 export type BodyTooLargeError = ErrorBody<"body_too_large">;
+export type BusyError = ErrorBody<"busy">;
 export type ServiceUnavailableError = ErrorBody<"service_unavailable">;
 
 /** Every code has a body of its own code. */
@@ -129,6 +132,7 @@ export type PresaleErrorBodies = EveryCode<{
   origin_invalid: OriginInvalidError;
   invalid_request: InvalidRequestError;
   body_too_large: BodyTooLargeError;
+  busy: BusyError;
   service_unavailable: ServiceUnavailableError;
 }>;
 
@@ -172,5 +176,6 @@ export const PRESALE_ERROR_MESSAGES: Readonly<Record<PresaleErrorCode, string>> 
   origin_invalid: "The request origin could not be verified.",
   invalid_request: "The request is invalid.",
   body_too_large: "The request is too large.",
+  busy: "Blast is busy right now. Nothing was sent. Try again.",
   service_unavailable: "The service is temporarily unavailable.",
 };

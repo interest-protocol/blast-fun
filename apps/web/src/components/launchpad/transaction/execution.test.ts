@@ -330,6 +330,39 @@ test("a sponsored trade is sent in a browser without AbortSignal.any", async (t)
   assert.deepEqual(result, { status: "submitted", digest });
 });
 
+// Each answer takes 4.1 seconds or more, so the third request goes out 11.2 to 13.6 seconds after the first.
+for (const [what, lineMs, last, status] of [
+  ["sent at its third try, 13 seconds on, is submitted", 4_100, "sent", "submitted"],
+  ["still busy when the form's time is over may have been sent", 4_300, "busy", "unknown"],
+  ["busy three times within the form's time is a refusal", 3_000, "busy", "signature-failed"],
+] as const) {
+  test(`a sponsored trade that is ${what}`, async (t) => {
+    const { fixture, review } = await prepared();
+    const digest = TransactionDataBuilder.getDigestFromBytes(review.transactionBytes);
+    const requests: ("out" | "answered" | "cut off")[] = [];
+    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+    t.mock.method(globalThis, "fetch", (_url: string, init: RequestInit) => new Promise((resolve, reject) => {
+      const call = requests.push("out") - 1;
+      const end = (how: "answered" | "cut off") => { if (requests[call] === "out") requests[call] = how; };
+      init.signal!.addEventListener("abort", () => { end("cut off"); reject(init.signal!.reason); });
+      const isSent = call === 2 && last === "sent";
+      const answer = isSent ? Response.json({ digest, effects: { status: "success" } }) : Response.json({ error: { code: "busy" } }, { status: 503 });
+      setTimeout(() => { end("answered"); resolve(answer); }, isSent ? 500 : lineMs);
+    }));
+    let result: Awaited<ReturnType<typeof signAndSubmitOnce>> | undefined;
+    void signAndSubmitOnce({
+      client: fixture.client, signer: fixtureWalletSigner(), review: { ...review, sponsorReservationId: "reservation-1" },
+      limits: { prepareMs: 30_000, signMs: 60_000, sendMs: 15_000, knownMs: 30_000 },
+    }).then((answer) => { result = answer; });
+    for (let ms = 0; ms < 15_500 && !result; ms += 100) {
+      for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(100);
+    }
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([result?.status, requests], [status, ["answered", "answered", status === "unknown" ? "cut off" : "answered"]]);
+  });
+}
+
 test("a sponsor that executed another digest leaves the action unconfirmed, never submitted", async (t) => {
   const { result, digest } = await sponsoredSubmission(t, () => Response.json({ digest: "another-digest", effects: { status: "success" } }));
   assert.deepEqual(result, {

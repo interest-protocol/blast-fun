@@ -3,6 +3,7 @@ import { groupedExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { capLabel, minimumLabel, type CommitInput, type CommitRefusal } from "@blast/core/modules/social/commit/quote.ts";
 
 import type { WalletCoinBalance } from "../coins/use-wallet-coin-balance";
+import { repeatQuestion } from "../trade/trade-settlement.ts";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
 import type { PaymentStatus } from "./payment-status";
 
@@ -16,6 +17,8 @@ export type CommitButtonState = Readonly<{
   active: boolean;
   /** The step under way: "Confirm in your wallet". */
   working: string | null;
+  /** An earlier buy may still go through: the next press buys next to it. */
+  asksRepeat?: boolean;
   input: CommitInput;
   refusal: CommitRefusal;
   /** The sale and what the viewer brings to it are read again, after `readAgain`. */
@@ -54,7 +57,8 @@ export function commitButton(state: CommitButtonState, paths: CommitButtonPaths)
 }
 
 /** "Buy allocation · 50 SUI": what the press pays, in the coin it pays with, to its last digit. */
-function commitVerb({ pays, paySymbol }: CommitButtonState): string {
+function commitVerb({ asksRepeat, pays, paySymbol }: CommitButtonState): string {
+  if (asksRepeat) return repeatQuestion("buy");
   if (pays === null || pays.n === 0n) return BUY_VERB;
   const figure = groupedExact(pays, pays.scale);
   if (paySymbol !== "USDC") return `${BUY_VERB} · ${figure} ${paySymbol}`;

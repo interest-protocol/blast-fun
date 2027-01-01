@@ -373,6 +373,7 @@ test("three failed sponsored transactions within this hour and the last alert, r
         if (!delivers) return new Response(null, { status: 500 });
         const body = JSON.parse(String(init?.body)) as { alert: string; details: Record<string, unknown> };
         if (body.alert.startsWith("sponsor_")) posted.push(`${body.alert} ${body.details.count} ${body.details.topReason}`);
+        if (body.alert === "presale_buys_unrecorded") posted.push(body.alert);
         return new Response(null, { status: 200 });
       },
     });
@@ -422,5 +423,18 @@ test("three failed sponsored transactions within this hour and the last alert, r
     await pass();
     await pass();
     assert.deepEqual(posted.slice(3), ["sponsor_executions_failing 3 execute:pool_not_reached:trade"]);
+
+    // One landed buy that counts for nobody is enough, and it is no failed transaction.
+    clock = Date.parse("2026-12-31T09:10:00.000Z");
+    await fail("2026-12-31T09:00:00Z", sponsorFailureReason("unrecorded", "commit"), 1);
+    await pass();
+    await pass();
+    assert.deepEqual(posted.slice(4), ["presale_buys_unrecorded"]);
+    clock = Date.parse("2026-12-31T10:20:00.000Z");
+    await pass();
+    assert.deepEqual(posted.slice(5), ["presale_buys_unrecorded"], "said again each hour while it holds");
+    clock = Date.parse("2026-12-31T11:30:00.000Z");
+    await pass();
+    assert.equal(posted.length, 6, "and no more once every one is recorded");
     await worker.release();
   }));

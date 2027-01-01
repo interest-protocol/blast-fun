@@ -187,6 +187,7 @@ const errors: PresaleErrorBodies = {
   origin_invalid: { error: { code: "origin_invalid", message: "Cross-origin requests are refused." } },
   invalid_request: { error: { code: "invalid_request", message: "Unknown key: extra." } },
   body_too_large: { error: { code: "body_too_large", message: "The body is over 64 KiB." } },
+  busy: { error: { code: "busy", message: "Blast is busy right now. Nothing was sent. Try again." } },
   service_unavailable: { error: { code: "service_unavailable", message: "Try again shortly." } },
 };
 
@@ -352,5 +353,6 @@ export const PRESALE_EXAMPLES: PresaleSchemaTypes = {
   "errors/origin_invalid": errors.origin_invalid,
   "errors/invalid_request": errors.invalid_request,
   "errors/body_too_large": errors.body_too_large,
+  "errors/busy": errors.busy,
   "errors/service_unavailable": errors.service_unavailable,
 };

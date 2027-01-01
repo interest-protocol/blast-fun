@@ -52,6 +52,7 @@ import { COMMIT_COIN_DECIMALS, commitFactsAt, allowlistLeafOf, publicBuyActive, 
 import { useSaleAround } from "./use-sale-around.ts";
 import type { CommitPhase, CommitResult, CommitSigner } from "./commit-flow";
 import { blastWalletSigner } from "./commit-signers";
+import { repeatRefused } from "#web/components/launchpad/trade/open-trade.ts";
 
 import { requestTradeQuote } from "../trades/trades-client";
 
@@ -320,7 +321,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   };
 
   /** The dialog's own blast: the sale it is showing, and the item it was opened from. */
-  const blast: CommitPanelProps["onBlast"] = (input, onPhase) => {
+  const blast: CommitPanelProps["onBlast"] = (input, onPhase, beside) => {
     if (!viewer.signedIn || viewer.sessionPending || !detail || !commitSale) {
       return Promise.resolve({ ok: false, message: diagnosticMessage("This sale could not be read. Close this and try again.", { code: "service_unavailable" }) });
     }
@@ -328,6 +329,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
       wallet,
       blockers,
       onPhase,
+      beside,
       // The toast says it went in. A dialog opened since then is another one, and stays.
       onConfirmed() {
         if (currentDialog.current === dialog) close(true);
@@ -390,8 +392,9 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
           blockers: facts.blockers,
           onPhase: options?.onPhase,
           onConfirmed: options?.onConfirmed,
+          beside: options?.beside,
         });
-        if (!sent.ok) return sent.cancelled ? { status: "refused", message: sent.message ?? null, cancelled: true } : { status: "refused", message: sent.message ?? null };
+        if (!sent.ok) return { status: "refused", message: sent.message ?? null, ...(sent.cancelled && { cancelled: true }), ...(sent.open && { open: sent.open }) };
         return sent.pending ? { status: "pending", digest: sent.digest, message: sent.pending } : { status: "sent", digest: sent.digest };
       },
     }),
@@ -528,8 +531,8 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
      * reads, a held post's, or a Blast-mode quote's (R3-54). Passed, never
      * taken from whichever sale the dialog last read.
      */
-    from: Readonly<{ wallet: SocialWallet | null; blockers: readonly CommitBlocker[]; onPhase?: (phase: CommitPhase) => void; onConfirmed?: () => void }>,
-  ): Promise<Readonly<{ ok: true; digest: string; pending?: string } | { ok: false; message?: string; cancelled?: true }>> => {
+    from: Readonly<{ wallet: SocialWallet | null; blockers: readonly CommitBlocker[]; onPhase?: (phase: CommitPhase) => void; onConfirmed?: () => void; beside?: readonly string[] }>,
+  ): Promise<Readonly<{ ok: true; digest: string; pending?: string } | UnsentCommit>> => {
     const wallet = from.wallet;
     const address = wallet?.address ?? null;
     // The embedded wallet's signer is the withdraw sheet's, which signs bytes
@@ -552,6 +555,7 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
       sourceEntryId,
       allowlist: proof,
       onPhase: from.onPhase,
+      beside: from.beside,
     }));
     if (result.status === "pending") {
       try { toast("Contribution pending", { id: `commit:${result.digest}`, sub: result.message, transaction: { digest: result.digest, status: "pending" } }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
@@ -648,10 +652,14 @@ function isCommitOpen(dialog: Dialog, detail: CommitSaleRead | null): boolean {
   return dialog.kind === "commit" || (dialog.kind === "sale" && detail?.presale.phase === "open");
 }
 
+type UnsentCommit = Readonly<{ ok: false; message?: string; cancelled?: true; open?: readonly string[] }>;
+
 /** A commit that did not go out. A no in the wallet is a cancel, not a failure: no error sound (as the trade path does). */
-function unsentCommit(result: Exclude<CommitResult, { status: "sent" | "pending" }>, refreshBalance: () => void, playError: () => void) {
+function unsentCommit(result: Exclude<CommitResult, { status: "sent" | "pending" }>, refreshBalance: () => void, playError: () => void): UnsentCommit {
+  // The form asks about these on its button; what has no button to ask with says why it stopped.
+  if (result.status === "repeat") return { ok: false, message: repeatRefused("buy"), open: result.open };
   if (result.status === "failed" && result.code === "insufficient_balance") refreshBalance();
-  if (result.status === "refused" && result.cancelled) return { ok: false, message: result.message, cancelled: true } as const;
+  if (result.status === "refused" && result.cancelled) return { ok: false, message: result.message, cancelled: true };
   playError();
-  return { ok: false, message: result.status === "blocked" ? undefined : result.message } as const;
+  return { ok: false, message: result.status === "blocked" ? undefined : result.message };
 }

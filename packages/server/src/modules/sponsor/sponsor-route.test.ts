@@ -16,6 +16,7 @@ import {
 } from "../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { createPresaleDeploymentGate } from "@blast/core/modules/presale/deployment/service.ts";
 import type { SponsorSimulation } from "./chain.ts";
+import { createPresalePlaces } from "./presale-places.ts";
 import {
   CETUS_SWAP_TARGETS,
   OTHER_PRESALE_ID,
@@ -741,6 +742,19 @@ test("missing sponsor settings are 503 service_unavailable, and nothing is reser
     "service_unavailable",
   );
   assertNothingReserved(h, "unconfigured");
+});
+
+test("a presale rush prepares its buys in turns, and a claim or a withdrawal never stands in that line", async () => {
+  const presalePreparations = createPresalePlaces({ atOnce: 1, held: 1 });
+  const h = harness({ presalePreparations });
+  const done = await presalePreparations.turn(new AbortController().signal);
+  await assertError(await h.route(post(await sponsorBody()), testClient()), "busy");
+  assertNothingReserved(h);
+  const claim = await h.route(post(await sponsorBody({ intent: "claim", transaction_kind_bytes: await intentKind("claim") })), testClient());
+  assert.equal(claim.status, 200);
+  done();
+  assert.equal((await h.route(post(await sponsorBody()), testClient())).status, 200);
+  assert.equal(presalePreparations.held, 0);
 });
 
 test("Q-001: eight concurrent requests of one account reserve at most two transactions; the rest are 429", async () => {

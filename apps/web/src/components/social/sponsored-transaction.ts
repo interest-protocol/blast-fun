@@ -13,6 +13,8 @@ import {
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { callSocialApi, isUnsent, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { whileBusy } from "#web/components/social/while-busy.ts";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
 
@@ -111,9 +113,8 @@ type SponsorRefusal = Extract<ApiRefusal, { status: "refused" }>;
 /**
  * Submitted, or possibly submitted: `unknown` means it may be on Sui. Only a
  * sponsor answer that executed (`success` or `failure`) carries `digest`.
- * `turnedAway`: every answer to an `unknown` proved that nothing was submitted, so nobody may record it as sent.
  */
-type Executed = Readonly<{ status: "executed"; executed: "success" | "failure" | "unknown"; requestId?: string; digest?: string; turnedAway?: true }>;
+type Executed = Readonly<{ status: "executed"; executed: "success" | "failure" | "unknown"; requestId?: string; digest?: string }>;
 
 export type Sent = Executed | Readonly<{ status: "refused"; refusal: SponsorRefusal }>;
 
@@ -176,67 +177,69 @@ export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, 
   return signed.bytes === toBase64(bytes) ? { status: "signed", signature: signed.signature } : unsigned("mismatch");
 }
 
-/** Waits before sending a signed reservation again after a busy 503: the server or its gas pool had no room. */
-export const BUSY_RESEND_DELAYS_MS = [1_000, 2_000] as const;
+/** How often a signed reservation is sent again after a 503 that doesn't say whether anything was sent. */
+const UNAVAILABLE_REPEATS = 2;
 
-/**
- * Executes through the sponsor. A refusal before submission (an expired
- * reservation, a refused signature) is final; anything else — a 5xx, a lost
- * reply, `execution_unconfirmed` — may have reached Sui, so it is `unknown`.
- * It stays so when a repeat is refused, `reservation_expired` too: while the
- * server is replaced, it can answer that for a reservation whose first request
- * is still on its way.
- * An executed answer carries the digest the sponsor ran.
- *
- * A busy 503 (the backend or its gas pool had no room, or its answer was lost)
- * is sent again, twice at most, with the same signature: the server submits
- * one reservation at most once, so a repeat either submits it now or answers
- * what the first call did. Any other answer is final here.
- *
- * `api.leave` ends it while nothing has gone out: `refused`. After the first call it ends nothing: a send that stopped
- * between its repeats could not be told from one that is on its way.
- */
-function isBusy(answer: ApiResult<unknown>): boolean {
-  return answer.status !== "ok" && answer.httpStatus === 503 && (answer.code === "busy" || answer.code === "service_unavailable");
+const isUnavailable = (answer: ApiResult<unknown>) =>
+  answer.status !== "ok" && answer.httpStatus === 503 && answer.code === "service_unavailable";
+
+/** Whether a refusal proves that this call sent nothing: any before submission, a server without room, or a sign-in it could not check. */
+const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
+  httpStatus < 500 ? code !== "execution_unconfirmed" : httpStatus === 503 && (code === "busy" || code === "identity_unavailable");
+
+/** The refusal, if the call sent nothing: it never left the page, or the server says so. */
+function unsentRefusal(answer: ApiResult<unknown>): SponsorRefusal | null {
+  if (isUnsent(answer)) return { status: "refused", code: answer.code, retryAfterSeconds: null };
+  return answer.status === "refused" && provesUnsent(answer) ? answer : null;
 }
 
 /**
- * The backend had no room and never took the call in. `service_unavailable` proves nothing: the website's own relay
- * says it too when the backend's answer was lost or late, and by then the transaction may be on its way.
+ * Executes through the sponsor. A refusal before submission (no free place on
+ * the server, an expired reservation, a refused signature) is final: nothing
+ * was sent. Anything else — another 5xx, a lost reply,
+ * `execution_unconfirmed` — may have reached Sui, so it is `unknown`.
+ * An executed answer carries the digest the sponsor ran.
+ *
+ * A server without room is asked again (`busyWaitsMs`). So is one that
+ * answered `service_unavailable`, twice at most and from the same waits, with
+ * the same signature: the server submits one reservation at most once, so a
+ * repeat either submits it now or answers what the first call did. After one
+ * of those a refusal proves nothing: `busy` speaks for its own call only, and
+ * `reservation_expired` can be the answer, while the server is replaced, for a
+ * reservation whose first request is still on its way. So `onBusy`, whose
+ * callers say that nothing was sent, isn't called any more either.
+ *
+ * `api.withinMs` ends the request that is out by then. It may have arrived, so that is `unknown`.
+ *
+ * `api.leave` ends it while nothing has gone out, also between two `busy` answers: `refused`. Once an answer was
+ * unclear it ends nothing.
  */
-const hadNoRoom = (answer: ApiResult<unknown>): boolean => isBusy(answer) && answer.status !== "ok" && answer.code === "busy";
-
-/** The answer, when it says that nothing was submitted and nothing will be. */
-const refusedUnsent = (answer: ApiResult<unknown>): SponsorRefusal | null =>
-  answer.status === "refused" && answer.code !== "execution_unconfirmed" && (answer.httpStatus ?? 500) < 500 ? answer : null;
-
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
-  let answer = await executeSponsored(api, reservationId, signature);
-  if (answer.status === "refused" && isUnsent(answer)) return { status: "refused", refusal: answer };
-  const onItsWay = { ...api, leave: undefined };
-  const repeated = isBusy(answer);
-  let onlyNoRoom = true;
-  for (const delayMs of BUSY_RESEND_DELAYS_MS) {
-    if (!isBusy(answer) || api.signal?.aborted) break;
-    await sleepFor(delayMs + Math.floor(Math.random() * 500));
-    if (api.signal?.aborted) break;
-    onlyNoRoom &&= hadNoRoom(answer);
-    answer = await executeSponsored(onItsWay, reservationId, signature);
-  }
+  let unsure = false;
+  let repeats = 0;
+  const limit = api.withinMs === undefined ? null : anyAbort(api.signal ? [api.signal] : [], api.withinMs);
+  const signal = limit ? limit.signal : api.signal;
+  const untilMs = api.withinMs === undefined ? undefined : Date.now() + api.withinMs;
+  const answer = await whileBusy(async () => {
+    const answered = await executeSponsored({ ...api, signal, untilMs, busyWaitsMs: [], leave: unsure ? undefined : api.leave }, reservationId, signature);
+    unsure ||= isUnavailable(answered);
+    return answered;
+  }, {
+    signal,
+    busyWaitsMs: api.busyWaitsMs,
+    withinMs: api.withinMs,
+    onBusy: (waitMs) => { if (!unsure) api.onBusy?.(waitMs); },
+    onRepeat: api.onRepeat,
+    alsoAgain: (answered) => isUnavailable(answered) && ++repeats <= UNAVAILABLE_REPEATS,
+  }).finally(() => limit?.release());
   if (answer.status === "ok") {
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }
 
-  const refusal = refusedUnsent(answer);
-  if (refusal && !repeated) return { status: "refused", refusal };
+  const refusal = unsure ? null : unsentRefusal(answer);
+  if (refusal) return { status: "refused", refusal };
 
-  // One answer that proves nothing is enough: the call it belongs to may have been submitted. A refusal after `busy` alone
-  // proves it: the server gives none once the reservation was submitted, and its 410 means that the row is `expired`, which
-  // no process can submit any more (step 3 in packages/server/src/modules/sponsor/execute.ts). Even so the withdrawal
-  // stays unconfirmed. `turnedAway` only keeps back the signed bytes, with which its record would say "submitted" for good,
-  // so that a later check can still ask Sui whether it ever ran.
-  const turnedAway = onlyNoRoom && (refusal !== null || hadNoRoom(answer));
-  return { status: "executed", executed: "unknown", ...(turnedAway && { turnedAway }), ...(answer.requestId ? { requestId: answer.requestId } : {}) };
+  return { status: "executed", executed: "unknown", ...(answer.requestId ? { requestId: answer.requestId } : {}) };
 }
 
 /** Executes signed bytes on the fullnode; a throw may follow a send, so it is `unknown`. */

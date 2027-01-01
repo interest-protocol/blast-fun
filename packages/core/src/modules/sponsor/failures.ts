@@ -10,7 +10,9 @@ export type SponsorFailure =
   | "signature_check_unavailable"
   | "pool_not_reached"
   | "unconfirmed"
-  | "failed_execution";
+  | "failed_execution"
+  /** It went through, and an hour later it still counted for nobody. Counted once per look, not per buy. */
+  | "unrecorded";
 
 /** Every counted failure's reason starts with this; no target refusal's does. */
 export const SPONSOR_FAILURE_PREFIX = "execute:";

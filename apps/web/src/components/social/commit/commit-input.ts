@@ -13,6 +13,8 @@ import { checkingLast } from "../trade/trade-settlement";
 
 /** What a buy says, wherever it was pressed, while a lost answer is looked for on Sui. */
 export const CHECKING_LAST_BUY = checkingLast("buy");
+/** More people are buying than Blast can take at this moment. */
+export const WAITING_IN_LINE = "Nothing was sent. Trying again";
 
 export const HOLD_VALUE_UNKNOWN = "This sale’s coin has no dollar price, so the hold can’t check what it commits. Use the commit window to see the route.";
 export const HOLD_COIN_PRICE_OFF = "This coin’s price looks off, so the hold wouldn’t commit what you asked. Use the commit window to see the route.";

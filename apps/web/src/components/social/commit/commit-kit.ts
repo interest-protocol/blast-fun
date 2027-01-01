@@ -47,8 +47,11 @@ export type CommitFacts = Readonly<{
 export type CommitSendResult =
   | Readonly<{ status: "sent"; digest: string }>
   | Readonly<{ status: "pending"; digest: string; message: string }>
-  /** `cancelled`: the trader said no in the wallet (a calm line, no error sound). */
-  | Readonly<{ status: "refused"; message: string | null; cancelled?: true }>;
+  /**
+   * `cancelled`: the trader said no in the wallet (a calm line, no error sound). `open`: these earlier buys of the
+   * sale may still go through, and only a form asks whether to buy next to them.
+   */
+  | Readonly<{ status: "refused"; message: string | null; cancelled?: true; open?: readonly string[] }>;
 
 export type CommitKit = Readonly<{
   signedIn: boolean;
@@ -94,6 +97,8 @@ export type CommitKit = Readonly<{
        * toast names its author. None for Blast mode's own commits.
        */
       source?: Readonly<{ entryId: string | null; through: string | null }>;
+      /** The earlier buys the trader agreed to buy next to (`open`). */
+      beside?: readonly string[];
     }>,
   ) => Promise<CommitSendResult>;
 }>;

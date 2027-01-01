@@ -281,11 +281,11 @@ function cetusRouteResponse(provider: string, amountIn: bigint, target: string, 
 /** `AggregatorClient.findRouters` answered from the fixture response; any other request fails. */
 async function cetusRoute(aggregator: AggregatorClient, provider: string, amountIn: bigint, target = QUOTE, pool = CETUS_POOL) {
   const fetch = globalThis.fetch;
-  globalThis.fetch = async (input: string | URL | Request) => {
+  globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input);
     if (!url.includes("/find_routes?")) throw new Error(`fixture blocks network request ${url}`);
     return new Response(JSON.stringify(cetusRouteResponse(provider, amountIn, target, pool)));
-  };
+  }) as typeof fetch;
   try {
     const route = await aggregator.findRouters({ from: SUI, target, amount: amountIn, byAmountIn: true, providers: [provider] });
     if (!route || route.error) throw new Error(`fixture route failed: ${route?.error?.msg}`);

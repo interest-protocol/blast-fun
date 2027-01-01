@@ -453,7 +453,7 @@ test("a round Sui had no room for says so to every coin, and blames none", async
 function pageOf(t: TestContext) {
   const { window: windowBefore, document: documentBefore } = globalThis;
   const page = Object.assign(new EventTarget(), { location: { href: "https://blast.test/" } });
-  Object.assign(globalThis, { window: page, document: Object.assign(new EventTarget(), { hidden: false }) });
+  Object.assign(globalThis, { window: page, document: Object.assign(new EventTarget(), { hidden: false, cookie: "" }) });
   t.after(() => { Object.assign(globalThis, { window: windowBefore, document: documentBefore }); });
   return page;
 }

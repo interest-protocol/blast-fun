@@ -12,7 +12,10 @@ import {
 } from "@blast/core/web/contracts/commit.ts";
 import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts";
 
+import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
+import { couldRepeat, dropOpenTrade, keepOpenTrade, lookAtTrade, type Place } from "#web/components/launchpad/trade/open-trade.ts";
+import { boundsOf, readOpenTrade } from "#web/components/social/trade/sent-trade-check.ts";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 import { followTrade, lastMayLand, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import {
@@ -20,6 +23,7 @@ import {
   requestSponsorship,
   sendSponsored,
   signExactly,
+  type Sent,
   type SponsoredSigner,
   type TransactionSigner,
   type Unsigned,
@@ -69,8 +73,11 @@ import { registerIntentWithin, requestCommitBuild, type IntentRequest } from "./
  */
 export type CommitSigner = TransactionSigner;
 
-/** `checking`: it was sent and the answer got lost, so Sui is asked how it ended. */
-export type CommitPhase = "preparing" | "signing" | "executing" | "checking";
+/** `waiting`: many people are buying, nothing was sent, and it is tried again. `checking`: it was sent and the answer got lost, so Sui is asked how it ended. */
+export type CommitPhase = "preparing" | "signing" | "waiting" | "executing" | "checking";
+
+/** A presale opens for everyone at once, so its buy stands in line for about half a minute at each step. The gas it holds waits 110 seconds. */
+const RUSH_WAITS_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 5_000] as const;
 
 export type CommitRequest = Readonly<{
   presaleId: string;
@@ -90,6 +97,8 @@ export type CommitRequest = Readonly<{
    * atoms are the built commit's own.
    */
   usdValue?: string | null;
+  /** The open buys of this sale the trader was asked about (`repeat`): their yes was for this buy alone. */
+  beside?: readonly string[];
 }>;
 
 export type CommitDependencies = Readonly<{
@@ -102,7 +111,7 @@ export type CommitDependencies = Readonly<{
   onPhase?: (phase: CommitPhase) => void;
   /** Called with the digest the moment it exists, before the intent and the execute. */
   onDigest?: (digest: string) => void;
-  /** Mainnet, asked only about a buy whose answer got lost. */
+  /** Mainnet, asked only about a buy whose end nobody told. */
   client?: () => ClientWithCoreApi;
 }>;
 
@@ -110,6 +119,8 @@ export type CommitResult =
   | Readonly<{ status: "sent"; digest: string; amount: string; why: SocialIntentWhyResult | null; registered: boolean }>
   | Readonly<{ status: "pending"; digest: string; message: string }>
   | Readonly<{ status: "blocked"; reasons: readonly CommitBlocker[] }>
+  /** Nothing was sent: these earlier buys may still go through, so this one could be the second. */
+  | Readonly<{ status: "repeat"; open: readonly string[] }>
   /** `cancelled`: the trader said no in the wallet; nothing was sent, and it is no failure. */
   | Readonly<{ status: "refused"; message: string; cancelled?: true }>
   | Readonly<{ status: "failed"; message: string; digest: string | null; code?: "insufficient_balance" }>;
@@ -133,6 +144,8 @@ function retryMoment(afterSeconds: number | null): string {
 export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
   if (result.status === "error") return diagnosticMessage("Your buy could not reach Blast. Nothing was sent. Try again.", result);
   switch (result.code) {
+    case "busy":
+      return diagnosticMessage("Too many people are buying right now. Nothing was sent. Try again in a moment.", result);
     case "rate_limited":
     case "budget_exceeded":
       return diagnosticMessage("Too many buys for now. Nothing was sent. Try again later.", result);
@@ -211,7 +224,83 @@ async function settledBuy({ api, onPhase, client = createMainnetClient }: Commit
   return followTrade(() => readTradeSettlement(sui, digest), () => !api.signal?.aborted, LOST_ANSWER_MS);
 }
 
+/** An earlier buy landed after its form had given up on it. The trader hears of it before they buy more. */
+export const COMMIT_LAST_LANDED = "Your last buy went through. Nothing new was sent. Press again to buy more.";
+
+/**
+ * The last buy of the sale that a tab of this browser sent. It stays after that buy ended, so a press sees that one came
+ * and went meanwhile. Nobody puts an earlier one back, not even after a buy that was turned away: that could erase one
+ * that another tab sends in the same moment. A press then asks once too often, never once too little.
+ */
+const lastBuyKey = ({ coin, address }: Place) => `blast:last-buy:v1:${normalizeSuiAddress(address)}:${coin}`;
+const lastBuy = (place: Place) => readBrowserStorage("local", lastBuyKey(place));
+
+/**
+ * What a press has to ask about. `seen`: the sale's buys that may still go through, from any tab, and that the trader
+ * wasn't asked about (`beside`). One that was seen stays: another tab forgets it once it knows the end, and only that
+ * tab tells the trader. `last`: the sale's last buy when the press began.
+ */
+type OtherBuys = Readonly<{ place: Place; beside: readonly string[] | undefined; seen: Set<string>; last: string | null }>;
+
+function otherBuys(place: Place, beside: readonly string[] | undefined): OtherBuys {
+  // Before the list: a buy that another tab sends in between is then in one of them.
+  const last = lastBuy(place);
+  return { place, beside, seen: new Set(couldRepeat(place, "buy", beside).map(({ digest }) => digest)), last };
+}
+
+/** Stops a buy that could be the second one. */
+function stopForOtherBuys({ place, beside, seen, last }: OtherBuys): CommitResult | null {
+  for (const { digest } of couldRepeat(place, "buy", beside)) seen.add(digest);
+  const latest = lastBuy(place);
+  if (latest !== null && latest !== last) seen.add(latest);
+  if (seen.size === 0) return null;
+  return { status: "repeat", open: [...new Set([...seen, ...couldRepeat(place, "buy").map(({ digest }) => digest)])] };
+}
+
+/**
+ * The last check and the record of the buy that is sent next, as one step for every tab: of two that get here together
+ * the second one finds the first. A browser without locks takes both without one.
+ */
+async function claimBuy(others: OtherBuys, digest: string, bytes: Uint8Array): Promise<CommitResult | null> {
+  const { place } = others;
+  let claim: Readonly<{ stopped: CommitResult | null }> | undefined;
+  const step = () => {
+    const stopped = stopForOtherBuys(others);
+    if (!stopped) {
+      keepOpenTrade(place, { digest, side: "buy", sponsored: true, ...boundsOf(bytes) });
+      writeBrowserStorage("local", lastBuyKey(place), digest);
+    }
+    claim = { stopped };
+    return claim.stopped;
+  };
+  try {
+    return await navigator.locks.request(lastBuyKey(place), step);
+  } catch {
+    return claim ? claim.stopped : step();
+  }
+}
+
+/** Stops for the other buys once Sui was asked how they ended, also ones from before a reload. */
+async function lookAtOtherBuys({ client = createMainnetClient, onPhase }: CommitDependencies, others: OtherBuys): Promise<CommitResult | null> {
+  const { place, beside, seen } = others;
+  const open = couldRepeat(place, "buy", beside);
+  if (open.length === 0) return stopForOtherBuys(others);
+  // They stay so while Sui is asked: another tab can end and forget one meanwhile.
+  for (const { digest } of open) seen.add(digest);
+  onPhase?.("checking");
+  const sui = client();
+  const ends = await Promise.all(open.map(async (trade) => {
+    const end = await lookAtTrade(() => readOpenTrade(sui, trade), trade).catch(() => "pending" as const);
+    if (end === "pending") return end;
+    dropOpenTrade(place, trade.digest, end);
+    seen.delete(trade.digest);
+    return end;
+  }));
+  return ends.includes("confirmed") ? { status: "failed", message: COMMIT_LAST_LANDED, digest: null } : stopForOtherBuys(others);
+}
+
 export async function runCommit(deps: CommitDependencies, request: CommitRequest): Promise<CommitResult> {
+  const others = otherBuys({ coin: request.presaleId, address: deps.signer.address }, request.beside);
   const blockers = deps.blockers ?? [];
   // Checked again here, not only when the dialog opened: a manifest can stop
   // being readable, and a sale can close, while the dialog is open.
@@ -219,10 +308,16 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
 
   if (!await beforeTransaction("Commit", deps.api.signal)) return notSigned({ status: "unsigned", reason: "rejected" });
   const { signer } = deps;
+  const stopped = await lookAtOtherBuys(deps, others);
+  if (stopped) return stopped;
+  /** `phase` shows again as soon as a repeat is on its way: it may send the buy. */
+  const inLine = (phase: CommitPhase): SocialApiOptions => ({
+    ...deps.api, busyWaitsMs: RUSH_WAITS_MS, onBusy: () => deps.onPhase?.("waiting"), onRepeat: () => deps.onPhase?.(phase),
+  });
   deps.onPhase?.("preparing");
   // The server builds the commit for the account's Blast wallet: it holds the
   // deployment, the browser does not.
-  const built = await requestCommitBuild(deps.api, {
+  const built = await requestCommitBuild(inLine("preparing"), {
     presale_id: request.presaleId,
     pay_with: request.order.payWith,
     amount: request.order.amount,
@@ -262,7 +357,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   // because the public sponsor route admits only configured swap packages, not the aggregator's route.
   let reservation = order.sponsored;
   if (!reservation) {
-    const sponsored = await requestSponsorship(deps.api, {
+    const sponsored = await requestSponsorship(inLine("preparing"), {
       sender: signer.address,
       presale_id: request.presaleId,
       transaction_kind_bytes: order.transaction_kind_bytes,
@@ -282,10 +377,28 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   const signed = await signExactly(signer, bytes, deps.api.signal);
   if (signed.status === "unsigned") return notSigned(signed);
 
+  // Another tab may have sent one meanwhile.
+  return await claimBuy(others, digest, bytes) ?? sendBuy(deps, others.place, {
+    digest,
+    amount: order.amount,
+    recorded,
+    send: () => sendSponsored(inLine("executing"), reservation.reservation_id, signed.signature),
+  });
+}
+
+type SignedBuy = Readonly<{ digest: string; amount: string; recorded: Awaited<ReturnType<typeof registerIntentWithin>>; send: () => Promise<Sent> }>;
+
+/** Sends a signed buy and finds out how it ended. It is remembered until then (`claimBuy`). */
+async function sendBuy(deps: CommitDependencies, place: Place, { digest, amount, recorded, send }: SignedBuy): Promise<CommitResult> {
   deps.onPhase?.("executing");
-  const sent = await sendSponsored(deps.api, reservation.reservation_id, signed.signature);
-  if (sent.status === "refused") return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
-  switch (await settledBuy(deps, digest, sent.executed)) {
+  const sent = await send();
+  if (sent.status === "refused") {
+    dropOpenTrade(place, digest, "failed");
+    return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
+  }
+  const end = await settledBuy(deps, digest, sent.executed);
+  if (end !== "pending") dropOpenTrade(place, digest, end);
+  switch (end) {
     case "pending":
       return {
         status: "pending",
@@ -295,7 +408,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
     case "failed":
       return { status: "failed", message: diagnosticMessage("The buy failed on Sui. Your coins did not move.", { code: "execution_failed" }), digest };
     case "confirmed":
-      return { status: "sent", digest, amount: order.amount, why: recorded?.why ?? null, registered: recorded !== null };
+      return { status: "sent", digest, amount, why: recorded?.why ?? null, registered: recorded !== null };
   }
 }
 

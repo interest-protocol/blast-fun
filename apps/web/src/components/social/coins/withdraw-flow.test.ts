@@ -689,6 +689,11 @@ test("a withdrawal is said not sent only when Sui does not have it and its reser
 for (const [why, answers, vouched] of [
   ["Blast has no room three times", ["busy", "busy", "busy"], false],
   ["Blast has no room, and then the reservation is over", ["busy", "reservation_expired"], false],
+  ["the sign-in can't be read", ["no token"], false],
+  ["Blast has no room, and then the sign-in can't be read", ["busy", "no token"], false],
+  ["Blast can't check the sign-in", ["identity_unavailable"], false],
+  ["Blast's answer is lost behind the website, and then the sign-in can't be read", ["service_unavailable", "no token"], true],
+  ["Blast's answer is lost behind the website, and then Blast can't check the sign-in", ["service_unavailable", "identity_unavailable"], true],
   ["Blast has no room, and then the answer is lost", ["busy", "lost"], true],
   ["Blast has no room, and then its answer is lost behind the website", ["busy", "service_unavailable", "busy"], true],
   ["Blast's answer is lost behind the website three times", ["service_unavailable", "service_unavailable", "service_unavailable"], true],
@@ -699,7 +704,13 @@ for (const [why, answers, vouched] of [
     const key = `viewer|wallet|sui|${why}`;
     t.after(() => clearWithdrawReceipt(key));
     const signed: Uint8Array[] = [];
-    const left = [...answers];
+    const left: string[] = [...answers];
+    // Privy answers again for the call after it.
+    const getAccessToken = async () => {
+      if (signed.length === 0 || left[0] !== "no token") return "t";
+      left.shift();
+      throw new Error("Privy is down");
+    };
     let status = "pending";
     let digest: string | null = null;
     const api: typeof globalThis.fetch = async (path, init) => {
@@ -719,15 +730,22 @@ for (const [why, answers, vouched] of [
     const press = () => {
       const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
       return runWithdraw({
-        api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed), knownDigest: attempt.digest, reservation: attempt.reservation,
+        api: { getAccessToken, fetch: api }, signer: sponsoredSigner(signed), knownDigest: attempt.digest, reservation: attempt.reservation,
         client: { core: { ...client.core, getTransaction: nodeWithoutAt(SETTLED_MS + 1) } } as unknown as ClientWithCoreApi,
         onDigest: (sent, reservation) => rememberWithdrawDigest(attempt, sent, reservation),
       }, request);
     };
-    assert.equal((await press()).status, "pending");
+    const sent = await press();
     assert.equal(digest !== null, vouched);
+    if (!vouched) {
+      // Blast refused it, so nothing is left to check, and the next press starts anew.
+      assert.deepEqual([sent.status, sent.digest, withdrawAttempt(key, null).digest], ["failed", null, null]);
+      assert.match(sent.status === "failed" ? sent.message : "", /Nothing was sent\./);
+      return;
+    }
+    assert.equal(sent.status, "pending");
     const checked = await press();
-    assert.deepEqual([checked.status, checked.status === "failed" && checked.neverSent === true], vouched ? ["pending", false] : ["failed", true]);
+    assert.equal(checked.status, "pending");
     assert.equal(signed.length, 1);
   });
 }

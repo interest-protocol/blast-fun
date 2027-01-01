@@ -48,6 +48,7 @@ import {
   type SponsorReservationStore,
 } from "@blast/server/modules/sponsor/reservations.ts";
 import { PAYMENT_SETTLES_WITHIN_MS, type UnansweredBuy } from "@blast/server/modules/sponsor/unanswered-buys.ts";
+import { createPresalePlaces } from "@blast/server/modules/sponsor/presale-places.ts";
 import { createPresaleSponsorRoute, type SponsorConfig, type PresaleSponsorDependencies } from "@blast/server/modules/sponsor/service.ts";
 
 export const ORIGIN = "https://blast.fun";
@@ -215,11 +216,12 @@ export function fixtureKit(
   limiter: RateLimitPort,
   deployment = createPresaleDeploymentGate({ environment: identity(), node: async () => fixtureChainNode(SUI_MAINNET_CHAIN_IDENTIFIER) }),
   walletSessions?: Parameters<typeof createPresaleRouteKit>[0]["walletSessions"],
+  verifyAccessToken: Parameters<typeof createPresaleRouteKit>[0]["verifyAccessToken"] = createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
 ) {
   let requestId = 0;
   return createPresaleRouteKit({
     expectedOrigin: ORIGIN,
-    verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
+    verifyAccessToken,
     limiter,
     deployment,
     createRequestId: () => `req-${++requestId}`,
@@ -258,6 +260,7 @@ export function harness(
     clock: () => new Date(CLOCK),
     // The same limiter as the kit's: one list of counts, in order.
     limits: limiter,
+    presalePreparations: createPresalePlaces({ atOnce: 8, held: 12 }),
     ...overrides,
   });
   // `limiter` is the in-memory one unless the test passed its own.

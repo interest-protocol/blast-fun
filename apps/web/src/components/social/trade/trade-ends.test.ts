@@ -52,6 +52,7 @@ type Answer = Readonly<{ status: number; body: unknown }>;
 const never = () => new Promise<never>(() => {});
 const refusal = (status: number, code: string): Answer => ({ status, body: { error: { code, message: "x" } } });
 const BUSY = refusal(503, "busy");
+const UNAVAILABLE = refusal(503, "service_unavailable");
 const lost = () => { throw new TypeError("Failed to fetch"); };
 
 /** What the servers, the wallet and Sui do, each in turn; the last answer is given again. */
@@ -70,6 +71,7 @@ type World = Readonly<{
   before?: () => void;
 }>;
 
+const after = (ms: number, answer: Answer) => new Promise<Answer>((resolve) => setTimeout(resolve, ms, answer));
 const executed = (digest: string): Answer => ({ status: 200, body: { digest, effects: { status: "success" } } });
 const CONFIRMED = { status: "confirmed", amount_out_filled: quote.amount_out, transaction_bytes: null } as const;
 const FAILED = { status: "failed", failure_code: "execution_failed", transaction_bytes: null } as const;
@@ -148,10 +150,24 @@ const ROWS: readonly Row[] = [
   ["Blast refuses the first request", "goes", "refused", { execute: [refusal(400, "invalid_signature")] }],
   ["its hold on the gas ended unused", "goes", "refused", { execute: [refusal(410, "reservation_expired")] }],
   ["busy, then sent", "goes", "traded", { execute: [BUSY, executed(trade("blast").digest)] }],
-  ["busy, then its hold on the gas ended", "stays", "pending", { execute: [BUSY, refusal(410, "reservation_expired")], settle: {} }],
-  ["busy, then too many requests", "stays", "pending", { execute: [BUSY, refusal(429, "rate_limited")], settle: {} }],
-  ["busy, then any other refusal", "stays", "pending", { execute: [BUSY, refusal(400, "invalid_signature")], settle: {} }],
-  ["busy each time", "stays", "pending", { execute: [BUSY], settle: {} }],
+  // "busy" says that the request did nothing, so a refusal after it is as good as the first one.
+  ["busy, then its hold on the gas ended", "goes", "refused", { execute: [BUSY, refusal(410, "reservation_expired")] }],
+  ["busy, then too many requests", "goes", "refused", { execute: [BUSY, refusal(429, "rate_limited")] }],
+  ["busy, then any other refusal", "goes", "refused", { execute: [BUSY, refusal(400, "invalid_signature")] }],
+  ["busy each time", "goes", "refused", { execute: [BUSY] }],
+  ["busy each time, after 3 seconds in line", "goes", "refused", { execute: [() => after(3_000, BUSY)] }],
+  // Astra, 2027-01-01: the repeats stopped after 9.7 seconds, where the third one gets through.
+  ["busy twice, after 4.1 seconds each, then sent", "goes", "traded", { execute: [() => after(4_100, BUSY), () => after(4_100, BUSY), executed(trade("blast").digest)] }],
+  // The third request is out when the form's time is over, so nobody knows whether it arrived.
+  ["busy twice, and the third request is cut off at the form's limit", "stays", "pending", { execute: [() => after(4_300, BUSY)], settle: {} }],
+  // "service_unavailable" does not: the first request may still be on its way.
+  ["unavailable, then sent", "goes", "traded", { execute: [UNAVAILABLE, executed(trade("blast").digest)] }],
+  ["unavailable, then its hold on the gas ended", "stays", "pending", { execute: [UNAVAILABLE, refusal(410, "reservation_expired")], settle: {} }],
+  ["unavailable, then too many requests", "stays", "pending", { execute: [UNAVAILABLE, refusal(429, "rate_limited")], settle: {} }],
+  ["unavailable, then any other refusal", "stays", "pending", { execute: [UNAVAILABLE, refusal(400, "invalid_signature")], settle: {} }],
+  ["unavailable, then busy each time", "stays", "pending", { execute: [UNAVAILABLE, BUSY], settle: {} }],
+  ["busy, then unavailable, then a refusal", "stays", "pending", { execute: [BUSY, UNAVAILABLE, refusal(410, "reservation_expired")], settle: {} }],
+  ["unavailable each time", "stays", "pending", { execute: [UNAVAILABLE], settle: {} }],
   ["Blast can't say whether it was sent", "stays", "pending", { execute: [refusal(409, "execution_unconfirmed")], settle: {} }],
   ["the server breaks", "stays", "pending", { execute: [refusal(500, "internal")], settle: {} }],
   ["the connection is lost", "stays", "pending", { execute: [lost], settle: {} }],

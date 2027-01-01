@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
-import test, { afterEach, beforeEach, mock } from "node:test";
+import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { INTENT_REGISTER_TIMEOUT_MS } from "@blast/core/web/contracts/intents.ts";
+/** What another tab does right after this one has read something. */
+let afterRead: ((key: string) => void) | null = null;
+/** What the tabs of one browser share. No tab is ever told what another one wrote. */
+const stored: Record<string, string> = Object.create({
+  getItem: (key: string) => {
+    const value = stored[key] ?? null;
+    afterRead?.(key);
+    return value;
+  },
+  setItem: (key: string, value: string) => { stored[key] = value; },
+  removeItem: (key: string) => { delete stored[key]; },
+});
+Object.assign(globalThis, { window: { localStorage: stored } });
 beforeEach(() => fastTimeouts());
-afterEach(() => mock.restoreAll());
+afterEach(() => {
+  mock.restoreAll();
+  // Each test starts with no buy the browser still remembers.
+  for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+  for (const key of Object.keys(stored)) delete stored[key];
+});
 
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -15,6 +33,7 @@ import type { CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 import {
   COMMIT_BALANCE_CHANGED,
   COMMIT_BYTES_CHANGED,
+  COMMIT_LAST_LANDED,
   COMMIT_SALE_NOT_ON_SUI,
   COMMIT_SIGNATURE_REFUSED,
   COMMIT_SUI_UNREACHABLE,
@@ -26,6 +45,7 @@ import {
   type CommitPhase,
   type CommitRequest,
 } from "./commit-flow";
+import { couldRepeat, dropOpenTrade, keepOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
 import { fetchViewerEntry, isSocialCommitBuild, registerIntentWithin } from "./commit-client";
@@ -53,6 +73,7 @@ import { runCommitFor } from "./commit-run";
 
 const SENDER = `0x${"a1".repeat(32)}`;
 const PRESALE = `0x${"ab".repeat(32)}`;
+const PLACE = { coin: PRESALE, address: SENDER };
 const USDC_TYPE = `0x${"db".repeat(32)}::usdc::USDC`;
 
 /** A transaction that resolves entirely offline: it moves the gas coin to the sender. */
@@ -648,6 +669,290 @@ async function lostBuy(look: (count: number, digest: string) => unknown, signal?
   assert.equal(paths().filter((path) => path.endsWith("/execute")).length, 1, "looking never sends");
   return { result, digest, waits, looks, elapsed };
 }
+
+/** A buy in a rush: at `step` the server answers `answers`, one after another, and then takes it. Time runs by itself. */
+async function rushedBuy(t: TestContext, step: "build" | "sponsor" | "execute", ...answers: readonly (readonly [number, string])[]) {
+  const { kind, full } = await offlineCommit();
+  const digest = TransactionDataBuilder.getDigestFromBytes(full);
+  const left = [...answers];
+  const at = (here: typeof step, body: unknown) => {
+    const next = here === step ? left.shift() : undefined;
+    return next ? json({ error: { code: next[1] } }, next[0]) : json(body);
+  };
+  const { fetcher, calls } = transport({
+    [COMMITS]: () => at("build", built(kind)),
+    [`${SPONSOR}/`]: () => at("execute", { digest, effects: { status: "success", gas_used: "1000" } }),
+    [SPONSOR]: () => at("sponsor", { reservation_id: "rush", transaction_bytes: toBase64(full), expires_at_ms: Date.now() + 110_000 }),
+    [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
+  });
+  const phases: CommitPhase[] = [];
+  let signatures = 0;
+  const client = { core: { getTransaction: async () => { throw new Error("not found"); } } } as unknown as ClientWithCoreApi;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_800_000_000_000 });
+  const running = runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher }, onPhase: (phase) => phases.push(phase), client: () => client,
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => `signature ${++signatures}` },
+  }, { presaleId: PRESALE, order: ORDER });
+  let over = false;
+  void running.finally(() => { over = true; });
+  const from = Date.now();
+  while (!over) {
+    t.mock.timers.tick(250);
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+  return { result: await running, digest, phases, took: Date.now() - from, executes: calls.filter((call) => call.path.endsWith("/execute")).map((call) => call.body) };
+}
+
+const NO_ROOM = [503, "busy"] as const;
+const UNCLEAR = [503, "service_unavailable"] as const;
+
+for (const [step, phases] of [
+  ["build", ["preparing", "waiting", "preparing", "waiting", "preparing", "signing", "executing"]],
+  ["sponsor", ["preparing", "waiting", "preparing", "waiting", "preparing", "signing", "executing"]],
+  ["execute", ["preparing", "signing", "executing", "waiting", "executing", "waiting", "executing"]],
+] as const) test(`no room at ${step}: the page says that nothing was sent, tries again by itself, and the buy goes through`, async (t) => {
+  const buy = await rushedBuy(t, step, NO_ROOM, NO_ROOM);
+  assert.deepEqual(buy.result, { status: "sent", digest: buy.digest, amount: "50000000", why: "accepted", registered: true });
+  assert.deepEqual(buy.phases, phases);
+  assert.deepEqual(new Set(buy.executes.map((body) => JSON.stringify(body))).size, 1, "signed once, and sent with that signature");
+});
+
+for (const step of ["build", "sponsor", "execute"] as const) test(`no room at ${step} for half a minute: the buy ends, and nothing was sent`, async (t) => {
+  const { result, took } = await rushedBuy(t, step, ...Array.from({ length: 20 }, () => NO_ROOM));
+  assert.equal(result.status, "failed");
+  assert.equal(result.status === "failed" && result.message, "Too many people are buying right now. Nothing was sent. Try again in a moment. Code: busy.");
+  assert.ok(took >= 25_000 && took <= 35_000, `${took} ms`);
+});
+
+test("only an answer that proves it says that nothing was sent", async (t) => {
+  for (const [what, answers, words] of [
+    ["the gas it held ended while it stood in line", [NO_ROOM, [410, "reservation_expired"]], /^That didn’t go through\. Nothing was sent\./],
+    ["the sign-in could not be checked", [[503, "identity_unavailable"]], /^Buying is paused for a moment\. Nothing was sent\./],
+    ["the server can't say, and then has no room", [[503, "service_unavailable"], ...Array.from({ length: 20 }, () => NO_ROOM)], /^Your last buy may still go through\./],
+    ["no room, then the server can't say, then the gas ended", [NO_ROOM, [503, "service_unavailable"], [410, "reservation_expired"]], /^Your last buy may still go through\./],
+    ["it was sent and nobody knows the end", [NO_ROOM, [504, "execution_unconfirmed"]], /^Your last buy may still go through\./],
+  ] as const) await t.test(what, async (inner) => {
+    const { result } = await rushedBuy(inner, "execute", ...answers);
+    assert.ok("message" in result);
+    assert.match(result.message, words);
+    for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+  });
+});
+
+test("once an answer was unclear, a later busy never says that nothing was sent", async (t) => {
+  for (const [what, answers, phases, calls] of [
+    ["unclear, then no room", [UNCLEAR, NO_ROOM, NO_ROOM], ["executing"], 4],
+    ["no room, unclear, no room", [NO_ROOM, UNCLEAR, NO_ROOM], ["executing", "waiting", "executing"], 4],
+    ["no room ever, after an unclear one", [UNCLEAR, ...Array.from({ length: 20 }, () => NO_ROOM)], ["executing", "checking"], 8],
+    ["unclear each time", Array.from({ length: 20 }, () => UNCLEAR), ["executing", "checking"], 3],
+    ["no room ever", Array.from({ length: 20 }, () => NO_ROOM), ["executing", ...Array.from({ length: 7 }, () => ["waiting", "executing"]).flat()], 8],
+  ] as const) await t.test(what, async (inner) => {
+    const buy = await rushedBuy(inner, "execute", ...answers);
+    const steps = buy.phases.slice(buy.phases.indexOf("executing")).filter((phase, at, all) => phase !== all[at - 1]);
+    assert.deepEqual(steps, phases);
+    assert.equal(buy.executes.length, calls, "one budget of repeats, whatever the answers");
+    for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+  });
+});
+
+test("a buy whose end nobody told is remembered, and the next one stops for it, also after a reload", async (t) => {
+  const first = await rushedBuy(t, "execute", [504, "execution_unconfirmed"]);
+  assert.equal(first.result.status, "pending");
+  assert.deepEqual(couldRepeat(PLACE, "buy").map(({ digest, lastEpoch }) => [digest, lastEpoch]), [[first.digest, null]]);
+
+  const press = (client: object, beside?: readonly string[]) => {
+    const { fetcher, paths } = transport({ [COMMITS]: () => json({ error: { code: "busy" } }, 400) });
+    const run = runCommit({
+      api: { getAccessToken: async () => null, fetch: fetcher }, client: () => ({ core: client }) as ClientWithCoreApi,
+      signer: { fee: "sponsored", address: SENDER, signTransaction: async () => assert.fail("nothing is signed") },
+    }, { presaleId: PRESALE, order: ORDER, beside });
+    return run.then((result) => ({ result, asked: paths() }));
+  };
+  const unknown = { getTransaction: async () => { throw new Error("not found"); }, getObject: async () => { throw new Error("no answer"); } };
+  assert.deepEqual(await press(unknown), { result: { status: "repeat", open: [first.digest] }, asked: [] }, "nothing is even built");
+  assert.deepEqual((await press(unknown, [first.digest])).asked, [COMMITS], "the trader agreed to buy next to it");
+
+  const landed = await press({ getTransaction: async () => onSui(first.digest, true) });
+  assert.deepEqual(landed, { result: { status: "failed", message: COMMIT_LAST_LANDED, digest: null }, asked: [] });
+  assert.deepEqual(couldRepeat(PLACE, "buy"), []);
+  assert.deepEqual((await press(unknown)).asked, [COMMITS], "the next press buys");
+});
+
+test("a buy that another tab sends while this one is signed stops this one", async () => {
+  const { kind, full } = await offlineCommit();
+  const { fetcher, paths } = transport({
+    [COMMITS]: () => json(built(kind)),
+    [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), expires_at_ms: 1 }),
+    [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
+  });
+  const result = await runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher },
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { keepOpenTrade(PLACE, { digest: "other", side: "buy", sponsored: true }); return "sig"; } },
+  }, { presaleId: PRESALE, order: ORDER });
+  assert.deepEqual(result, { status: "repeat", open: ["other"] });
+  assert.ok(!paths().some((path) => path.endsWith("/execute")));
+});
+
+/** Another tab of the browser, or this one before a reload: the same code with a memory of its own. */
+async function otherTab() {
+  const url = new URL("../../launchpad/trade/open-trade.ts?another-tab", import.meta.url).href;
+  const tab = await import(url) as typeof import("#web/components/launchpad/trade/open-trade.ts");
+  assert.notEqual(tab.keepOpenTrade, keepOpenTrade);
+  return {
+    sends: (digest: string) => tab.keepOpenTrade(PLACE, { digest, side: "buy", sponsored: true }),
+    hearsTheEnd: (digest: string) => tab.dropOpenTrade(PLACE, digest, "confirmed"),
+    open: () => tab.couldRepeat(PLACE, "buy").map(({ digest }) => digest),
+  };
+}
+
+/** One whole press in a tab, its digest its own. `during` runs while it asks Sui, while the wallet signs and while its buy is on its way. */
+async function press(during: Partial<Record<"asking" | "signing" | "sending", () => unknown>> = {}, beside?: readonly string[], end: "success" | "failure" | "refused" = "success") {
+  const { kind, full } = await offlineCommit(10_000_000 + (presses += 1));
+  const digest = TransactionDataBuilder.getDigestFromBytes(full);
+  const { fetcher, paths } = transport({
+    [COMMITS]: () => json(built(kind)),
+    [`${SPONSOR}/`]: async () => {
+      await during.sending?.();
+      return end === "refused" ? json({ error: { code: "reservation_expired" } }, 410) : json({ digest, effects: { status: end, gas_used: "1000" } });
+    },
+    [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), expires_at_ms: 1 }),
+    [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
+  });
+  const client = { core: {
+    getTransaction: async () => { await during.asking?.(); throw new Error("not found"); },
+    getObject: async () => { throw new Error("no answer"); },
+  } } as unknown as ClientWithCoreApi;
+  const result = await runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher }, client: () => client,
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { await during.signing?.(); return "sig"; } },
+  }, { presaleId: PRESALE, order: ORDER, beside });
+  return { digest, result, sent: paths().some((path) => path.endsWith("/execute")) };
+}
+let presses = 0;
+
+test("a buy of another tab stops this one, also when it ends and is forgotten before anyone tells this tab", async () => {
+  const tab = await otherTab();
+  tab.sends("theirs");
+  const whileAsking = await press({ asking: () => tab.hearsTheEnd("theirs") });
+  assert.deepEqual([whileAsking.result, whileAsking.sent], [{ status: "repeat", open: ["theirs"] }, false], "it went through while this tab asked about it");
+  assert.deepEqual(tab.open(), []);
+
+  const theirs: string[] = [];
+  const buys = async () => { const { digest, sent } = await press(); assert.ok(sent); theirs.push(digest); };
+  const whileSigning = await press({ signing: buys });
+  assert.deepEqual([whileSigning.result, whileSigning.sent], [{ status: "repeat", open: theirs }, false], "it began and ended while this tab signed");
+  assert.deepEqual(tab.open(), []);
+
+  const agreed = await press({}, theirs);
+  assert.deepEqual([agreed.result.status, agreed.sent], ["sent", true], "the trader was asked, and buys again");
+  assert.deepEqual(tab.open(), []);
+});
+
+test("of three tabs that finish signing together, one sends and the others ask about its buy", async () => {
+  let signed = 0;
+  const all = Promise.withResolvers<void>();
+  const over = Promise.withResolvers<void>();
+  const together = { signing: () => { if ((signed += 1) === 3) all.resolve(); return all.promise; }, sending: () => over.promise };
+  const running = [press(together), press(together), press(together)];
+  let asked = 0;
+  for (const each of running) void each.then(({ sent }) => { if (!sent && (asked += 1) === 2) over.resolve(); });
+  const ends = await Promise.all(running);
+  const [first, ...more] = ends.filter(({ sent }) => sent);
+  assert.deepEqual([first?.result.status, more], ["sent", []]);
+  for (const { result } of ends.filter(({ sent }) => !sent)) assert.deepEqual(result, { status: "repeat", open: [first!.digest] });
+});
+
+test("another tab's buy is asked about wherever it falls between this tab's reads, and it can be over at any later moment", async (t) => {
+  const tab = await otherTab();
+  const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+  t.after(() => { afterRead = null; });
+  let crossed = 0;
+  for (let read = 1; ; read += 1) {
+    let reads = 0;
+    const theirs = `their buy after read ${read}`;
+    const isOn = () => reads >= read;
+    afterRead = () => {
+      if ((reads += 1) !== read) return;
+      // As the page does it: first the record, then the sale's last buy.
+      tab.sends(theirs);
+      stored[LAST] = theirs;
+    };
+    const ends = () => { if (isOn()) tab.hearsTheEnd(theirs); };
+    let sending = false;
+    const { result, sent } = await press({ asking: ends, signing: ends, sending: () => { sending = true; } });
+    afterRead = null;
+    for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+    // It came only after this tab's own check, which a lock keeps apart in a browser.
+    if (sending) break;
+    crossed = read;
+    assert.deepEqual([result, sent], [{ status: "repeat", open: [theirs] }, false]);
+  }
+  assert.ok(crossed >= 6, `${crossed} moments`);
+});
+
+for (const end of ["refused", "failure"] as const) {
+  test(`a buy that ends as ${end} stays the last one, so a press that had begun asks once too often, and only once`, async () => {
+    let theirs = "";
+    const beside = await press({ signing: async () => { theirs = (await press({}, undefined, end)).digest; } });
+    assert.deepEqual([beside.result, beside.sent], [{ status: "repeat", open: [theirs] }, false]);
+    assert.equal((await press()).result.status, "sent");
+  });
+
+  test(`a buy that ends as ${end} erases no newer one of a tab that got no lock`, async (t) => {
+    const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+    t.after(() => { afterRead = null; });
+    await press();
+    const { result, sent } = await press({ signing: async () => {
+      let ended = false;
+      const newer = () => { stored[LAST] = "newer"; };
+      // Only this one gets the lock. The other tab sends right after this one looks which buy is the last, or once it is through.
+      afterRead = (key) => { if (ended && key === LAST) newer(); };
+      const { digest } = await press({ sending: () => { ended = true; } }, undefined, end);
+      afterRead = null;
+      if (stored[LAST] === digest) newer();
+    } });
+    assert.equal(stored[LAST], "newer");
+    assert.deepEqual([result, sent], [{ status: "repeat", open: ["newer"] }, false]);
+  });
+}
+
+test("a buy that went through is asked about, also when later ones that overlapped were turned away", async () => {
+  const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+  let landed = "";
+  const { result, sent } = await press({ signing: async () => {
+    landed = (await press()).digest;
+    const [first, second] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const nextAfter = async (digest: string) => {
+      while (stored[LAST] === digest) await new Promise((each) => setImmediate(each));
+      return stored[LAST]!;
+    };
+    const slow = press({ sending: () => first.promise }, undefined, "refused");
+    const theirs = await nextAfter(landed);
+    const slower = press({ sending: () => second.promise }, [theirs], "refused");
+    await nextAfter(theirs);
+    first.resolve();
+    await slow;
+    second.resolve();
+    await slower;
+  } });
+  assert.deepEqual([result.status, sent], ["repeat", false]);
+});
+
+test("without locks a press still checks, and is remembered", async (t) => {
+  t.mock.method(navigator.locks, "request", async () => { throw new Error("no locks here"); });
+  const tab = await otherTab();
+  const onItsWay: string[][] = [];
+  const bought = await press({ sending: () => onItsWay.push(tab.open()) });
+  assert.deepEqual([bought.result.status, onItsWay], ["sent", [[bought.digest]]]);
+  assert.equal((await press({ signing: () => tab.sends("theirs") })).result.status, "repeat");
+});
+
+test("a buy that was open before a reload is asked about after it", async () => {
+  const before = await otherTab();
+  before.sends("before the reload");
+  const { result, sent } = await press();
+  assert.deepEqual([result, sent], [{ status: "repeat", open: ["before the reload"] }, false]);
+});
 
 const onSui = (digest: string, success: boolean) => {
   const kind = success ? "Transaction" : "FailedTransaction";
