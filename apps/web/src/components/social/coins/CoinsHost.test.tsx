@@ -24,7 +24,9 @@ const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { fixtureDetail } = await import("../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
-const { saveSignInDraft } = await import("../sign-in-draft.ts");
+const { saveSignInDraft, SIGN_IN_DRAFT_EVENT } = await import("../sign-in-draft.ts");
+const { PrivySessionContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
+const { SignInSheet } = await import("#web/components/sign-in/SignIn.tsx");
 const { CoinsHost, DEPOSIT_POLL_MS } = await import("./CoinsHost.tsx");
 const { CoinsOverlay } = await import("./CoinsOverlay.tsx");
 const { BridgeProvider } = await import("../bridge/bridge-context.tsx");
@@ -36,6 +38,7 @@ const { fixtureQuote } = await import("../../../../test/fixtures/social/coins/sw
 const { SWAP_SUCCESS_MS } = await import("./SwapForm.tsx");
 const { encodeTradeAction } = await import("./swap-model.ts");
 
+const PRIVY = privySessionValue(null, true, () => new Promise(() => undefined), () => () => undefined);
 const detail = fixtureDetail("kstl");
 const sale = detail.presale;
 
@@ -44,18 +47,23 @@ const WAL = { coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff20
 /** Pays with USDC, as every Buy opened from the shell does. */
 const BUY_SUI = encodeTradeAction({ side: "buy", coin: { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: null, presale_id: null } });
 
-const graduated = { side: "buy" as const, coin: { coin_type: "0x123::graduated::GRAD", name: "Graduated", symbol: "GRAD", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
+const graduated = { side: "buy" as const, coin: { coin_type: `0x${"12".repeat(32)}::graduated::GRAD`, name: "Graduated", symbol: "GRAD", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
 
 function EntryPoints({ inline = false, resume }: Readonly<{ resume?: () => void; inline?: boolean | "graduated" }>) {
   const run = useShellActions();
   return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade", BUY_SUI)}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><ButtonBase onClick={() => run("openCoin", sale.presale_id)}>{sale.symbol}</ButtonBase><CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
 }
 
-function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined) {
+type Holder = Readonly<{ address: string; grad: bigint }>;
+
+function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined, getHolder: () => Holder | null) {
   const wallet = { address: FIXTURE_WALLET_ADDRESS, signer: "wallet", fee: "wallet", as_of_ms: Date.now(), coins: (walletCardCoins ?? FIXTURE_COINS.slice(0, 2)).map((coin) => ({ coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, decimals: coin.decimals, atoms: coin.atoms.toString(), usd_price: String(coin.price), value_usd: "0.00", icon_url: coin.iconUrl, presale: null })) };
   return (path: string) => {
     const inputAtoms = getInputAtoms();
     const params = new URL(path, "https://blast.test").searchParams;
+    const holder = getHolder();
+    if (holder !== null && params.has("identity")) return Response.json({ ...wallet, address: holder.address, coins: null });
+    if (holder !== null && params.get("balance_coin") === graduated.coin.coin_type) return Response.json({ address: holder.address, coin_type: graduated.coin.coin_type, atoms: holder.grad.toString(), as_of_ms: Date.now() });
     if (params.has("identity")) return Response.json({ ...wallet, coins: null });
     const coinType = params.get("balance_coin");
     if (coinType !== null) {
@@ -69,9 +77,14 @@ function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getIn
   };
 }
 
+type Viewer = Readonly<{ signedIn: boolean; sessionPending?: boolean; sessionIdentity?: string; callsign?: string | null }>;
+
 async function mount(t: TestContext, {
-  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token", onToast = () => undefined,
+  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token", onToast = () => undefined, viewer = { signedIn: true }, signInSheet = false,
 }: Readonly<{
+  viewer?: Viewer;
+  /** Draws the page's own sign-in sheet, with a Privy session to open it. */
+  signInSheet?: boolean;
   onToast?: ShowToast;
   getAccessToken?: () => Promise<string | null>;
   resume?: () => void;
@@ -84,7 +97,12 @@ async function mount(t: TestContext, {
   const motion = recordAnimations();
   const originalFetch = globalThis.fetch;
   let walletReads = 0;
-  const answerWallet = walletResponse(walletCardCoins, () => inputAtoms);
+  let quotes = 0;
+  let sends = 0;
+  const sentTrades: unknown[] = [];
+  let holder: Holder | null = null;
+  let payout: string | null = null;
+  const answerWallet = walletResponse(walletCardCoins, () => inputAtoms, () => holder);
   globalThis.fetch = async (input, init) => {
     const path = String(input);
     if (path.startsWith("/api/social/me/wallet")) {
@@ -93,22 +111,26 @@ async function mount(t: TestContext, {
     }
     if (path === `/api/social/presales/${sale.presale_id}`) return failCoin ? Response.json({}, { status: 503 }) : Response.json(detail);
     if (path.startsWith("/api/social/trades/coins?")) return Response.json({ coins: new URL(path, "https://blast.test").searchParams.get("q") === WAL.coin_type ? [WAL] : [], next_cursor: null });
-    if (path === "/api/social/trades/quote") return Response.json(fixtureQuote(JSON.parse(String(init?.body)), FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()));
+    if (path === "/api/social/trades/quote") quotes += 1;
+    if (path === "/api/social/trades/quote") {
+      const quote = fixtureQuote(JSON.parse(String(init?.body)), [...FIXTURE_COINS, { ...FIXTURE_COINS[1]!, key: "graduated", coinType: graduated.coin.coin_type }], DEFAULT_SWAP_MODE, Date.now());
+      return Response.json(payout === null ? quote : { ...quote, amount_out: payout, min_out: payout });
+    }
     return Response.json({}, { status: 404 });
   };
   const client = createTestQueryClient();
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
-  const root = createRoot(container);
+  let root = createRoot(container);
   t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
     container.remove();
     globalThis.fetch = originalFetch;
   });
-  const tradeKit = { signedIn: true, signIn: () => undefined, look() {}, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }), batch: async () => ({ refused: "fixture" }) };
-  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  const tradeKit = { signedIn: true, signIn: () => undefined, look() {}, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async (trade: Readonly<{ walletAddress?: string; quote: Readonly<{ amount_in: string | null }> }>) => { sends += 1; sentTrades.push([trade.walletAddress, trade.quote.amount_in]); return { status: tradeStatus, title: "Trade result", digest: null }; }, batch: async () => ({ refused: "fixture" }) };
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider {...viewer} getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} />{signInSheet ? <PrivySessionContext value={PRIVY}><SignInSheet /></PrivySessionContext> : null}</ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
@@ -116,7 +138,20 @@ async function mount(t: TestContext, {
     await act(async () => button.click());
     await act(async () => settleQueries(client));
   };
-  return { motion, click, render, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
+  const signAs = async (next: Viewer) => {
+    viewer = next;
+    await render(null);
+    await act(async () => settleQueries(client));
+  };
+  /** Google's or X's page and back: the document is gone, and the session is unknown again. */
+  const leaveAndReturn = async () => {
+    await act(async () => document.dispatchEvent(testEvent(SIGN_IN_DRAFT_EVENT)));
+    await act(async () => root.unmount());
+    client.clear();
+    root = createRoot(container);
+    await signAs(UNKNOWN);
+  };
+  return { motion, click, render, signAs, leaveAndReturn, pays: (atoms: string) => { payout = atoms; }, quotes: () => quotes, sends: () => sends, sentTrades, holds: (next: Holder) => { holder = next; }, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
 }
 
 test("an unheld coin opens its trade without a balance", async (t) => {
@@ -393,7 +428,149 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
   assert.equal(document.querySelector('[data-inline-trade] [role="alert"]'), null);
 });
 
+const UNKNOWN: Viewer = { signedIn: false, sessionPending: true };
+const VISITOR: Viewer = { signedIn: false };
+const ANA: Viewer = { signedIn: true, sessionIdentity: "did:ana", callsign: "ana" };
+const BEA: Viewer = { signedIn: true, sessionIdentity: "did:bea", callsign: "bea" };
+/** The session is there, and the server has not said whose it is. */
+const ANA_LOADING: Viewer = { ...ANA, callsign: null, sessionPending: true };
+/** The same session once that read failed. */
+const ANA_FAILED: Viewer = { ...ANA, callsign: null };
+const BEA_FAILED: Viewer = { ...BEA, callsign: null };
+/** Two Sui wallets sign in under one session name. */
+const WALLET_FAILED: Viewer = { signedIn: true, sessionIdentity: "wallet", callsign: null };
+
+/** A coin page opened as `viewer`, with Sell picked and 5 typed. */
+async function typedSell(t: TestContext, viewer: Viewer) {
+  const host = await mount(t, { inline: "graduated", viewer, signInSheet: true });
+  const find = <Found extends HTMLElement>(selector: string) => document.querySelector<Found>(`[data-inline-trade] ${selector}`)!;
+  const input = () => find<HTMLInputElement>("[data-coin-focus]");
+  const button = () => find<HTMLButtonElement>("[data-trade]");
+  const typed = () => [/GRAD/.test(find('[data-coin-pick="in"]').textContent) ? "sell" : "buy", input().value];
+  await host.click("Sell", '[data-inline-trade] [role="tab"]');
+  await act(async () => { input().focus(); setInputValue(input(), "5"); input().dispatchEvent(testEvent("input")); });
+  assert.deepEqual(typed(), ["sell", "5"]);
+  return { ...host, input, button, typed, gets: () => find("[data-out]").textContent };
+}
 const dialogButton = '[role="dialog"] button';
+const savedDrafts = () => Object.keys(window.sessionStorage).filter((key) => key.startsWith("blast:sign-in-draft:"));
+const KEPT = ["sell", "5"];
+const EMPTY = ["buy", ""];
+
+test("what is typed before the page knows who is signed in stays for the first account, at that account's own price", async (t) => {
+  const form = await typedSell(t, UNKNOWN);
+  const field = form.input();
+  form.pays("7000000");
+  await waitFor(() => /\b7\b/.test(form.gets()), "the price asked before the account is known");
+  assert.equal(isOff(form.button()), true, "nothing can be pressed before the session is known");
+  await act(async () => form.button().click());
+  await form.signAs(ANA_LOADING);
+  form.pays("9000000");
+  await form.signAs(ANA);
+  assert.ok(form.input() === field, "the same field, so a phone keeps its keyboard");
+  assert.ok(document.activeElement === field);
+  assert.deepEqual(form.typed(), KEPT);
+  await waitFor(() => /\b9\b/.test(form.gets()), "the account's own price");
+  assert.equal(form.sends(), 0, "the early press is not kept");
+});
+
+for (const [name, from, steps] of [
+  ["until it knows that nobody is", UNKNOWN, [VISITOR]],
+  ["through a failed read and its recovery", UNKNOWN, [ANA_LOADING, ANA_FAILED, ANA_LOADING, ANA]],
+  ["when the failed read recovers after the typing", ANA_FAILED, [ANA]],
+  ["when the same account is checked again", ANA, [UNKNOWN, ANA_LOADING, ANA]],
+  ["when that check fails", ANA, [ANA_FAILED, ANA]],
+] as const) test(`what is typed stays while the page finds out who is signed in: ${name}`, async (t) => {
+  const form = await typedSell(t, from);
+  for (const viewer of steps) await form.signAs(viewer);
+  assert.deepEqual(form.typed(), KEPT);
+  assert.equal(form.sends(), 0);
+});
+
+for (const [name, from, steps] of [
+  ["another account", ANA, [BEA]],
+  ["another account, with a wait between", ANA, [UNKNOWN, BEA]],
+  ["another account, after the first could not be read", ANA_FAILED, [BEA]],
+  ["another account that cannot be read", ANA, [BEA_FAILED]],
+  ["another wallet, with a failed read between", { ...WALLET_FAILED, callsign: "ana" }, [WALLET_FAILED, { ...WALLET_FAILED, callsign: "bea" }]],
+  ["the account after the one that kept the early amount", UNKNOWN, [ANA, BEA]],
+  ["signing out", ANA, [VISITOR]],
+  ["a failed read that ends signed out", ANA_FAILED, [VISITOR]],
+  ["a visitor who signs in from elsewhere on the page", VISITOR, [ANA_LOADING, ANA]],
+] as const) test(`a change of account starts the form over: ${name}`, async (t) => {
+  const form = await typedSell(t, from);
+  for (const viewer of steps) await form.signAs(viewer);
+  assert.deepEqual(form.typed(), EMPTY);
+});
+
+for (const leaves of [false, true]) test(`a visitor who signs in from the form keeps what they typed${leaves ? ", also when it leaves the page" : ""}`, async (t) => {
+  const form = await typedSell(t, VISITOR);
+  await act(async () => form.button().click());
+  if (leaves) await form.leaveAndReturn();
+  await form.signAs(ANA_LOADING);
+  await form.signAs(ANA);
+  assert.deepEqual(form.typed(), KEPT);
+  assert.equal(form.sends(), 0, "signing in sends nothing");
+  await form.signAs(VISITOR);
+  await form.signAs(BEA);
+  assert.deepEqual(form.typed(), EMPTY, "that press counts for one sign-in");
+});
+
+test("a visitor who leaves the page to sign in from elsewhere on it comes back to an empty form", async (t) => {
+  const form = await typedSell(t, VISITOR);
+  await form.leaveAndReturn();
+  assert.deepEqual(form.typed(), EMPTY);
+  await form.signAs(ANA);
+  assert.deepEqual(form.typed(), EMPTY);
+});
+
+for (const [name, leaves] of [["", false], ["also the copy for the way back", true]] as const) test(`a visitor who closes the form's sign-in gives up what they typed for the next one${name && `, ${name}`}`, async (t) => {
+  const form = await typedSell(t, VISITOR);
+  await act(async () => form.button().click());
+  assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /Google/, "the form opens the real sheet");
+  if (leaves) {
+    // The form is saved on the way to Google, which never opens.
+    await act(async () => document.dispatchEvent(testEvent(SIGN_IN_DRAFT_EVENT)));
+    assert.notDeepEqual(savedDrafts(), []);
+  }
+  await form.click("Close", dialogButton);
+  await act(async () => form.motion.finishAll());
+  assert.deepEqual(savedDrafts(), [], "nothing waits for the next person in this tab");
+  assert.deepEqual(form.typed(), KEPT, "the visitor still has it");
+  await form.signAs(ANA);
+  assert.deepEqual(form.typed(), EMPTY);
+});
+
+for (const share of ["25%", "Max"]) test(`${share} of one wallet never becomes another wallet's trade`, async (t) => {
+  const ana = { address: `0x${"a1".repeat(32)}`, grad: 80_000_000_000n };
+  const bea = { address: `0x${"b2".repeat(32)}`, grad: 20_000_000_000n };
+  const of = (atoms: bigint) => share === "Max" ? atoms : atoms / 4n;
+  const form = await typedSell(t, UNKNOWN);
+  const pick = async () => {
+    await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>("[data-inline-trade] button")].some((button) => button.textContent === share && !button.disabled && button.getAttribute("aria-disabled") !== "true"), `${share} to press`);
+    await form.click(share, "[data-inline-trade] button");
+  };
+  form.holds(ana);
+  await form.signAs(ANA);
+  await pick();
+  assert.deepEqual(form.typed(), ["sell", String(of(ana.grad) / 1_000_000_000n)]);
+  await waitFor(() => !isOff(form.button()), "a price for the first wallet");
+
+  form.holds(bea);
+  await form.signAs(BEA);
+  assert.deepEqual(form.typed(), EMPTY);
+  assert.equal(isOff(form.button()), true);
+  await act(async () => form.button().click());
+  assert.deepEqual(form.sentTrades, []);
+
+  await form.click("Sell", '[data-inline-trade] [role="tab"]');
+  await pick();
+  assert.deepEqual(form.typed(), ["sell", String(of(bea.grad) / 1_000_000_000n)]);
+  await waitFor(() => !isOff(form.button()), "a price for the second wallet");
+  await act(async () => form.button().click());
+  await act(async () => settleQueries(form.client));
+  assert.deepEqual(form.sentTrades, [[bea.address, of(bea.grad).toString()]]);
+});
 
 /** The wallet sheet's own Withdraw: "1 SUI to a friend" typed. */
 async function sheetWithdrawal(t: TestContext, show?: ShowToast) {

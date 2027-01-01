@@ -3,7 +3,7 @@
 import { rotateSession, sessionChanged } from "#web/lib/browser-session.ts";
 import Link from "next/link";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
+import { dropSignInDrafts, giveUpSignIn, SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
 import { redirect } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -379,6 +379,8 @@ function useSignInFlow(
   const failPrivyAttempt = useCallback((generation: number, state: SignInState) => {
     if (generation === attemptGeneration.current) {
       writeAttempt(null);
+      // The page was not left, so its forms still hold what they saved.
+      dropSignInDrafts();
       setState(state);
     }
   }, []);
@@ -489,6 +491,7 @@ function PrivySignInSheet() {
   function close() {
     reset();
     setRequested(false);
+    giveUpSignIn();
   }
 
   return (

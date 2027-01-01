@@ -23,6 +23,7 @@ import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 
 import { useTradeKit } from "../feed-ui/shell-bridge";
+import { useFormOwner } from "./use-form-owner.ts";
 import { presaleDetailQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
@@ -129,7 +130,9 @@ function useCoinNavigationDraft(
   screen: CoinScreen,
   show: (screen: CoinScreen) => void,
 ): void {
-  useSignInDraft(coinDraftKey("open", owner), open && !signedIn ? { screen: JSON.stringify(screen) } : null, (saved) => {
+  // A page opens on its own trade, and that form keeps its own draft: showing the trade again here would empty it.
+  const asOpened = owner !== undefined && screen.kind === "trade";
+  useSignInDraft(coinDraftKey("open", owner), open && !signedIn && !asOpened ? { screen: JSON.stringify(screen) } : null, (saved) => {
     const next = parseSavedCoinScreen(saved.screen);
     if (next) show(next);
   });
@@ -183,6 +186,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const pinnedKeys = JSON.stringify(useCoinPins());
   const viewer = useSocialViewer();
   const accountId = viewer.signedIn ? walletIdentityScope(viewer) : null;
+  const { owner: formOwner, signInAsked, askSignIn } = useFormOwner(viewer);
   const walletSession = useRef<AbortController | null>(null);
   const tradeKit = useTradeKit();
   const run = useShellActions();
@@ -432,6 +436,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     sessionPending: walletSessionPending(viewer, read.status, accountId),
     ...tradeWallet(read, viewer.signedIn),
     onSignIn: () => {
+      askSignIn();
       run("openSignIn");
     },
     requestQuote,
@@ -476,7 +481,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
           load().catch(() => undefined);
         }}
         onScreen={setScreen}
-        holdingsOwner={accountId}
+        holdingsOwner={formOwner}
+        signInAsked={signInAsked}
         listHoldings={viewer.signedIn ? listHoldings : undefined}
         onWithdraw={withdraw}
         open={open}
