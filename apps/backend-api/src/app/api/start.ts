@@ -27,6 +27,7 @@ import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/med
 import { settleUnansweredBuys } from "@blast/server/modules/social/commit/settle-unanswered-buys.ts";
 import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
 import { keepAppTrendingReady } from "@blast/server/modules/social/app-trending/runtime.ts";
+import { outsideData } from "@blast/server/modules/social/outside-data/runtime.ts";
 import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
 import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
@@ -34,6 +35,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import { keepPadHomeReady, startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
+import { keepOutsideDataReady } from "./outside-data.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
@@ -131,6 +133,13 @@ export function startBackend() {
         yield* Effect.promise(keepAppTrendingReady).pipe(
           Effect.andThen(Effect.sleep("5 seconds")),
           Effect.forever,
+          Effect.forkScoped,
+        );
+      }
+      if (config.outsideDataEnabled) {
+        // Its large coins come from the coin list.
+        yield* Effect.promise(() => coins.ready).pipe(
+          Effect.andThen(Effect.suspend(() => keepOutsideDataReady(outsideData()))),
           Effect.forkScoped,
         );
       }

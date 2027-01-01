@@ -51,6 +51,8 @@ export function backendConfig(environment: Environment = process.env) {
   const homeLanesEnabled = environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
   // The iPhone app's first screen is kept ready (`pad-home.ts`). While off, its lists are read when somebody asks.
   const padHomeEnabled = environment.BLAST_APP_HOME_READY === "true";
+  // What Home and Trending show from other services is read on a clock (`outside-data/`). While off, it is read when somebody asks.
+  const outsideDataEnabled = environment.BLAST_HOME_OUTSIDE_READY === "true";
   // The PnL leaderboard's refresher (`trader-pnl.ts`) is on unless turned off; while it has stored
   // nothing the leaderboard serves its live read.
   const homeTraderPnlEnabled = environment.BLAST_HOME_TRADER_PNL_REFRESH !== "false";
@@ -65,6 +67,7 @@ export function backendConfig(environment: Environment = process.env) {
     homeRankEnabled,
     homeLanesEnabled,
     padHomeEnabled,
+    outsideDataEnabled,
     homeTraderPnlEnabled,
     analyticsOverviewToken,
   };

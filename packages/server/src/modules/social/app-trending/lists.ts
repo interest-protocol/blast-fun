@@ -65,7 +65,7 @@ const ROWS_STALE_MS = 10 * SECOND;
 const HOME_LINE_MS = 30 * SECOND;
 const HOME_WAIT_MS = 100;
 /** When new figures of the coins are late or can't be read, the last ones that this process saw serve this long. */
-const LAST_ROWS_MS = 60 * SECOND;
+export const LAST_ROWS_MS = 60 * SECOND;
 /** The prices of Blast's own list. */
 const LISTED_MS = 10 * SECOND;
 /** Coins whose last figures this process keeps, at about 4 KB each. */
@@ -278,7 +278,7 @@ export function createTrendingLists({ readCoins, readHome, readListed, firstType
     }));
   }
   /** The last ones serve for a minute while new ones are read, so nobody waits for them on a page that people look at. */
-  const listedRows = () => listed.read("all", sharedVenueRead({ rest, shared, key: "app_trending.listed", ttlMs: LISTED_MS, now, load: () => outlivingRequest(readListed) }));
+  const listedRows = (age?: (ms: number, readAtMs: number) => void) => listed.read("all", sharedVenueRead({ rest, shared, key: "app_trending.listed", ttlMs: LISTED_MS, now, load: () => outlivingRequest(readListed) }), age);
   /** Null when nobody could read them for a while. */
   const listedCoins = (waitMs: number): Promise<readonly ListedRow[] | null> => within(waitMs, listedRows()).catch((error: unknown) => {
     if (!isResting(error)) observeMetric("app_trending.coins", { step: "listed", cause: errorLabel(error) });
@@ -456,6 +456,12 @@ export function createTrendingLists({ readCoins, readHome, readListed, firstType
       await rankedCoins("all", true).catch((error: unknown) => {
         if (!isResting(error)) observeMetric("app_trending.coins", { step: "preload", cause: errorLabel(error) });
       });
+    },
+    /** The large coins as a page would show them, and when they were read. Asked on a clock, they are there before somebody looks. */
+    async largeCoins(): Promise<Readonly<{ value: readonly ListedRow[]; readAtMs: number }>> {
+      let readAtMs = now();
+      const value = await listedRows((_ms, at) => { readAtMs = at; });
+      return { value, readAtMs };
     },
     /** The first page of the newest order. */
     async first(pads: Pads | null) {

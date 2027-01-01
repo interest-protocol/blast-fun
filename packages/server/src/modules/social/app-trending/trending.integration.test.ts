@@ -33,7 +33,7 @@ test("two servers make one order over a real Redis, read on in each other's list
       return JSON.stringify({ coins: types ? coins.filter(({ coin_type: type }) => types.includes(type)) : coins });
     },
     readListed: async () => { reads.listed += 1; return listed; },
-    perps: () => ({ list: async () => ({ markets: [], missing: [] }), heldList: async () => null, lines: async () => { throw new Error("off"); } }),
+    perps: () => ({ list: async () => ({ markets: [], missing: [], readAtMs: null }), heldList: async () => null, lines: async () => { throw new Error("off"); } }),
     store: { redis, namespace }, signingKey: "k", shared: createPublicReadCache(redis, namespace, "s".repeat(32)),
   }));
   const [one, two] = await Promise.all(lists.map((list) => list.first(null)));

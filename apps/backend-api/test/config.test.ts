@@ -86,6 +86,12 @@ test("backend boot stops on a new required value or a set but invalid one, and c
       .gasPool,
     { url: "https://gas.blast.test", token: null },
   );
+  // Reading other services on a clock waits for somebody to turn it on.
+  assert.equal(backendConfig(environment).outsideDataEnabled, false);
+  assert.equal(
+    backendConfig({ ...environment, BLAST_HOME_OUTSIDE_READY: "true" }).outsideDataEnabled,
+    true,
+  );
 });
 
 test("every name a hints instance refuses is one the API reads", () => {
