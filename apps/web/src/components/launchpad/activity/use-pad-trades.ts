@@ -67,8 +67,9 @@ export function useTradePages(launchId: string | null | undefined, { sources, as
       // What the last reader asked for does not come back once the server refused them, or they changed.
       return readerTurn() === turn ? page : null;
     },
-    onSuccess: (page, { before }) => client.setQueryData<Held>(queryKey, held =>
-      page && held?.next === before ? { ...held, rows: joinTrades(held.rows, page.rows), next: page.next, pages: held.pages + 1 } : held),
+    // Another search can have the same newest trades, and so the same place to go on from.
+    onSuccess: (page, { before, scope: of }) => client.setQueryData<Held>(queryKey, held =>
+      page && of === scope && held?.next === before ? { ...held, rows: joinTrades(held.rows, page.rows), next: page.next, pages: held.pages + 1 } : held),
   }, client);
   const mine = older.variables?.scope === scope;
   return {

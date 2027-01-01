@@ -10,6 +10,7 @@ import { MARKET_ROUTE_PREFIX } from "#web/components/launchpad/blast-infra-brows
 import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { callSocialApi, type SocialResponseBody, type TokenSource } from "#web/components/social/social-api.ts";
 import { followedFailure } from "#web/components/launchpad/activity/following-lists.ts";
+import { readerAnswered, readerTurn } from "#web/components/social/page-reader.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { httpError } from "#web/lib/query/client.ts";
 import { noSuchRead } from "#web/lib/unknown-route.ts";
@@ -79,8 +80,10 @@ async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema
 
 /** The same lists with only the people the viewer follows, by the viewer's own read. Everybody's list never stands in for it. */
 async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page> {
-  const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
+  const turn = readerTurn(), answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
   if (answer.status !== "ok") throw followedFailure(answer);
+  // A session that works again can be refused again, and that ends what it was told once more.
+  if (readerTurn() === turn) readerAnswered(true);
   return answer.body;
 }
 export const readFollowedHolders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padHoldersSchema, signal, getAccessToken);

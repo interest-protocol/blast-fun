@@ -377,6 +377,27 @@ test("a refused session and a sign-out take positions and profit away at once, a
   assert.doesNotMatch(text(rowsOf(container)[0]), POSITION);
 });
 
+// Fails if a refusal met by a longer list forgets only that list's own answer: what the shorter one was told came back with the next.
+test("a session refused while a longer list is asked about ends what the shorter one was told", async (t) => {
+  const more = (at: number) => THESES.map((card, place) => ({ ...thesisCard(at + place, `later${at + place}`), position: card.position }));
+  const pages = (url: URL): Reply => {
+    const before = url.searchParams.get("before");
+    if (!before) return { body: { ...thesisFeed([], "second"), theses: THESES } };
+    return { body: { ...thesisFeed([], before === "second" ? "third" : null), theses: more(before === "second" ? 50 : 70) } };
+  };
+  const { container, routes, count } = await tab(t, { holdings: { body: thesisHoldings(THESES) }, theses: pages }, { signedIn: true });
+  await waitFor(() => /Still holds/.test(allRows(container)), "what this viewer was told");
+  routes.holdings = refused("unauthorized", 401);
+  const asked = count("holdings");
+  await act(async () => (await waitFor(() => button(container, "Show more"), "the button")).click());
+  await waitFor(() => rowsOf(container).length === 2 * THESES.length && count("holdings") > asked && !POSITION.test(allRows(container)), "the refusal");
+  routes.holdings = () => new Promise<Reply>(() => undefined);
+  const again = count("holdings");
+  await act(async () => (await waitFor(() => button(container, "Show more"), "the button")).click());
+  await waitFor(() => rowsOf(container).length === 3 * THESES.length && count("holdings") > again, "the next question, on its way");
+  assert.doesNotMatch(allRows(container), POSITION);
+});
+
 test("a server that gets the request while the page is open takes over from its list", async (t) => {
   const { container, routes, client } = await tab(t, { holdings: NO_ROUTE, theses: LISTED });
   await waitFor(() => /Still holds/.test(allRows(container)), "the list's word");

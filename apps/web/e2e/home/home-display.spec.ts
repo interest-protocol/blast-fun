@@ -785,6 +785,24 @@ for (const [name, prefs] of [
   });
 }
 
+/** Astra on the release: a coin without any links has no such button, so its Copy itself stays. */
+for (const [name, prefs] of [
+  ["six narrow columns", { columns: SIX, layout: "fit", top: false }],
+  ["four columns in Focus", { focus: true, columns: SIX.slice(0, 4), layout: "fit", top: false }],
+  ["Focus", { focus: true, top: false }],
+] as const) {
+  test(`desktop: on a touch screen a coin without links keeps its Copy in sight in ${name}`, async (t) => {
+    const { page } = await openColumns(t, prefs, { width: 1470, height: 650, frame: "phone" });
+    const row = page.locator(".lane-col .k-qb").filter({ hasNot: page.locator("[data-links]") }).first();
+    await row.waitFor();
+    const copy = row.getByRole("button", { name: /^Copy /, includeHidden: true });
+    await alive(copy);
+    assert.equal(await drawn(copy), true, "in sight at rest");
+    const [box, room] = [(await copy.boundingBox())!, (await row.boundingBox())!];
+    assert.ok(box.x >= room.x && box.x + box.width <= room.x + room.width && box.y >= room.y && box.y + box.height <= room.y + room.height, "within its row");
+  });
+}
+
 /** What the page's rows are before any of its code runs is what they stay. */
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: the first paint leaves out what this screen's reader left out, and nothing the other's did`, async (t) => {

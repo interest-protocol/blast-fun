@@ -231,9 +231,9 @@
   [data-desktop-home] .row .line :global(.lr2-hot) { display: none; }
   /* Out of sight and out of a pointer's reach, and still there for a screen reader and the keyboard: on one of them they
      take the second line's place. The links keep to their one button, or the link in focus would go as the row makes room.
-     A finger has neither, so on a touch screen that button stays in sight. */
-  [data-desktop-home] .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
+     A finger has neither, so on a touch screen that button stays in sight, and Copy where a coin has no links. */
   @media not (pointer: coarse) {
+    [data-desktop-home] .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
     [data-desktop-home] .row .line > [data-links] { position: absolute; clip-path: inset(50%); flex-grow: 0; inline-size: 1.375rem; }
   }
   [data-desktop-home] .row .line.line:has(> :global(.lr2-cp:focus-visible), > [data-links] :focus-visible) {
@@ -302,8 +302,8 @@
 }
 @container (width < 24.75rem) {
   /* A narrow column has room for the graph or the links beside a whole name. */
-  [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
   @media not (pointer: coarse) {
+    [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
     [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > [data-links] { position: absolute; clip-path: inset(50%); flex-grow: 0; inline-size: 1.375rem; }
   }
   [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line.line:has(> :global(.lr2-cp:focus-visible), > [data-links] :focus-visible) {
@@ -322,8 +322,8 @@
 [data-density="focus"] [data-desktop-home] :global([data-hide~="details"]) .row > .main > :global(.k-row-sub) { display: none; }
 /* In a wide column they wait out of sight too, and come back while a coin is pointed at or has the keyboard, over the graph's place, which that row empties for them. */
 @container (width >= 24.75rem) {
-  [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:not(:has(:focus-visible))) .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
   @media not (pointer: coarse) {
+    [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:not(:has(:focus-visible))) .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
     [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:not(:has(:focus-visible))) .row .line > [data-links] { position: absolute; clip-path: inset(50%); }
   }
   [data-density="focus"] [data-desktop-home] :global([data-hide~="links"]:not([data-hide~="graph"]) .k-qb:has(:focus-visible)) .row .line { margin-inline-end: -6rem; }

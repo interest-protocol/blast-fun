@@ -314,7 +314,8 @@ function ListLane({ lane, list, empty, notice, pick, selection, holdings = selec
   const { heldOf } = holdings;
   // Movers keeps the move it ranks by.
   const moves = lane === "movers";
-  const parts = { column: lane, ...partsOf(ctx.home, lane, ctx.home.columns) };
+  const own = heldOf && (moves ? "move" as const : "gain" as const);
+  const parts = { column: lane, own, ...partsOf(ctx.home, lane, ctx.home.columns) };
   const noBuy = parts.hidden.includes("buy");
   return <PaidPlaces keys={NONE_PAID}><NewestRows value={{ rows: kept, figuresOf }}>
     <DesktopLane empty={list.failed ? <EmptyState compact role="alert" title={`${name} did not load`} action={list.retry && <HomeRetry failed fetching={list.fetching} name={name} onRetry={list.retry} />} />
@@ -546,7 +547,7 @@ export function LaunchesPanel({ streaming, latest, portfolio, signIn, personal: 
           lane={column} latest={latest} pick={pick} portfolio={portfolio} selection={selection} signIn={signIn} />;
         const rows = visible(column);
         const status = filtered.status(column);
-        const parts = { column, ...partsOf(home, column, home.columns) };
+        const parts = { column, own: personal.heldOf && "gain" as const, ...partsOf(home, column, home.columns) };
         return (
           <div className={styles.lane} data-current={column === open} data-scrolls={column} key={column}>
             <DesktopLane

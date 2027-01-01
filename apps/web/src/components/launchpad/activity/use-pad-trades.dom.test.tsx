@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -61,4 +61,34 @@ for (const [withheld, again] of [[true, false], [false, true]] as const) test(`t
   await act(async () => settleQueries(client));
   const [query] = client.getQueryCache().getAll(), every = query!.observers[0]!.options.refetchInterval as (asking: typeof query) => number | false;
   assert.equal(every(query) !== false, again);
+});
+
+// Fails if an older page joins whichever search is on screen when it lands: both go on from the same trade, and the first
+// one's end would be the second one's.
+test("an older page of one search never joins another with the same newest trades", async t => {
+  askTradesAgain();
+  const sent = Promise.withResolvers<void>(), late = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (!new URL(String(input), "https://blast.test").searchParams.has("before")) return Response.json({ trades: [fill(2)], next_before: "9-1-2" });
+    sent.resolve();
+    return late.promise;
+  });
+  const client = createTestQueryClient(), root = createRoot(dom.document.createElement("div") as unknown as Element);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); askTradesAgain(); });
+  let shown: ReturnType<typeof useTradePages>;
+  function Probe({ side }: Readonly<{ side?: "buy" }>) {
+    shown = useTradePages("0x" + "1".repeat(64), side ? { ...EVERY_TRADE, asked: { side } } : EVERY_TRADE, { enabled: true, head: "9:1:2:0", limit: 1 });
+    return null;
+  }
+  const show = async (side?: "buy") => {
+    await act(async () => { root.render(withQueryClient(client, side ? <Probe side={side} /> : <Probe />)); });
+    await waitFor(() => !shown.standIn && shown.older.load, "the search's own first page");
+  };
+  await show("buy");
+  await act(async () => { shown.older.load!(); await sent.promise; });
+  await show();
+  await act(async () => { late.resolve(Response.json({ trades: [], next_before: null })); await late.promise; });
+  await act(async () => settleQueries(client));
+  assert.equal(shown!.rows?.length, 1);
+  assert.ok(shown!.older.load, "the second search still goes on");
 });

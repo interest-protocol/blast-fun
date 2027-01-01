@@ -15,11 +15,17 @@ import styles from "./ColumnParts.module.css";
 import laneStyles from "./DesktopLane.module.css";
 
 const WORD: Readonly<Record<Exclude<ColumnPart, "change">, string>> = { graph: "Graph", cap: "Market cap", details: "Age and holders", links: "Copy and links", buy: "Quick buy" };
-/** Positions says what the coins are worth to the reader in the same places. */
-const OWN_WORD: Partial<Readonly<Record<ColumnPart, string>>> = { cap: "Worth", change: "Gain" };
+/** What a part is called. Where the rows say what the coins are worth to the reader, the same places hold that. */
+function wordOf(part: ColumnPart, own: ColumnPartsProps["own"], window: TrendingTimeframe): string {
+  if (own && part === "cap") return "Worth";
+  if (part !== "change") return WORD[part];
+  return own === "gain" ? "Gain" : `${window} change`;
+}
 
 export type ColumnPartsProps = Readonly<{
   column: RowList;
+  /** The rows say what the reader's coins are worth, with what they gained, or beside the coin's own move. Positions always does. */
+  own?: "gain" | "move" | undefined;
   /** How far back the rows' change goes. */
   window?: TrendingTimeframe;
   /** What the rows leave out. */
@@ -32,7 +38,7 @@ export type ColumnPartsProps = Readonly<{
 }>;
 
 /** What a list's rows show: press a part to leave it out, press again to bring it back. */
-export function ColumnParts({ column, window = "24h", hidden, onHidden, onAll, phone = false }: ColumnPartsProps) {
+export function ColumnParts({ column, own = column === "positions" ? "gain" : undefined, window = "24h", hidden, onHidden, onAll, phone = false }: ColumnPartsProps) {
   const id = useId();
   return <>
     <div className={phone ? "flt-g" : "lane-fg"}>
@@ -40,7 +46,7 @@ export function ColumnParts({ column, window = "24h", hidden, onHidden, onAll, p
       <div aria-labelledby={id} className={phone ? kitSlots.filterOptions : "lane-chips"} role="group">
         {COLUMN_PARTS.map((part) => {
           const shown = !hidden.includes(part);
-          return <Chip key={part} onClick={() => onHidden(shown ? [...hidden, part] : hidden.filter((one) => one !== part))} pressed={shown}>{(column === "positions" && OWN_WORD[part]) || (part === "change" ? `${window} change` : WORD[part])}</Chip>;
+          return <Chip key={part} onClick={() => onHidden(shown ? [...hidden, part] : hidden.filter((one) => one !== part))} pressed={shown}>{wordOf(part, own, window)}</Chip>;
         })}
       </div>
     </div>

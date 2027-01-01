@@ -205,7 +205,8 @@ function useTold(listed: Listed, bags: boolean) {
       } catch (error) {
         // Whatever its body said, or could not say.
         if (error instanceof PublicError && error.httpStatus === 401) {
-          client.setQueryData<Told>(queryKey, (told) => told && NOTHING_TOLD);
+          // A longer list has nothing of its own yet: what it stands on goes too.
+          client.setQueryData<Told>(queryKey, (told) => (told ?? now.current.told) && NOTHING_TOLD);
           dropPostedPosition(client, scope);
         }
         throw error;

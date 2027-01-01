@@ -428,7 +428,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
       notApplied={status.notApplied}
-      parts={list ? { column: lane, ...partsOf(home, lane, PART_LISTS, true) } : null}
+      parts={list ? { column: lane, own: personal.heldOf && "gain", ...partsOf(home, lane, PART_LISTS, true) } : null}
       verified={{ on: choice.known, onChange: (known) => choose({ ...choice, known }) }}
     />}
     ticker={ticker}
@@ -488,7 +488,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
       onRow={(_, age) => setFilter(withAge(filter, age))}
       ranges={{ list: trendingRanges(shown), values: filter.ranges, onChange: (id, end, text) => setFilter(withRange(filter, id, end, text)) }}
       // Movers and Most holders have one order each.
-      open={sheet} parts={{ column: shownList, window: shown, ...partsOf(home, shownList, PART_LISTS, true) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
+      open={sheet} parts={{ column: shownList, own: ownIn(shownList, ranked), window: shown, ...partsOf(home, shownList, PART_LISTS, true) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
     {personal ? <PersonalCoins key={JSON.stringify(own)} {...list} holdings={holdings} onAll={onAll} own={own} />
@@ -503,6 +503,9 @@ function trendingList(own: OwnFilters | null, ranked: RankedListKey | null): Row
   if (!ranked) return "trending";
   return ranked === "mostHeld" ? "holders" : "movers";
 }
+
+/** Movers keeps the move it ranks by, among the reader's own coins too. */
+const ownIn = (list: RowList, ranked: RankedListKey | null) => list === "positions" && ranked === "gainers" ? "move" : undefined;
 
 type TrendingListProps = Readonly<{
   /** What the rows leave out. */

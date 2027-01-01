@@ -3,7 +3,9 @@ import test from "node:test";
 import { padHolderSchema, padTraderSchema } from "@blast/core/modules/launchpad-contract/pad-people.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { padHoldersPath, padTradersPath } from "@blast/core/modules/launchpad-contract/pads.ts";
-import { askAgain, countedHolderRow, HOLDER_SORTABLE, holdersPath, mappedHolderRow, padHolderRow, padTraderRow, rankedTraderRow, readHolders, TRADER_SORTABLE, tradersPath } from "./coin-people.ts";
+import { setPageReader, whenReaderChanges } from "#web/components/social/page-reader.ts";
+import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { askAgain, countedHolderRow, HOLDER_SORTABLE, holdersPath, mappedHolderRow, padHolderRow, padTraderRow, rankedTraderRow, readFollowedHolders, readHolders, TRADER_SORTABLE, tradersPath } from "./coin-people.ts";
 
 const LAUNCH = "0x" + "1".repeat(64), WALLET = "0x" + "a".repeat(64);
 const units = { symbol: "NOGAS", decimals: 6 };
@@ -99,4 +101,23 @@ test("a wallet known only from the map has a worth, a share and an amount, and n
   const row = mappedHolderRow(known, 1_000_000_000n, 48_000, units);
   assert.deepEqual([Number(row.valueUsd), row.shareBps, row.amount, row.rank, row.profitUsd, row.received], [1_200, 250, "25 NOGAS", null, null, false]);
   assert.equal(mappedHolderRow(known, 1_000_000_000n, undefined, units).valueUsd, null, "no market cap, no worth");
+});
+
+// Fails if only the first refusal of a session takes its lists away: it works again in between, and is refused once more.
+test("every refusal of the followed people's list ends what the reader was told", async t => {
+  let refused = true, ended = 0;
+  t.mock.method(globalThis, "fetch", async () => refused ? Response.json({ error: { code: "unauthorized", message: "" } }, { status: 401 }) : Response.json({ holders: [], next_offset: null, total: 0 }));
+  const stop = whenReaderChanges(() => { ended += 1; }), client = createTestQueryClient();
+  setPageReader(client, "one session");
+  t.after(() => { stop(); setPageReader(client, null); });
+  ended = 0;
+  const read = () => readFollowedHolders(holdersPath(LAUNCH, { by: "value", order: "desc" }, ANY, 0, 50, { following: true }), AbortSignal.timeout(5_000), async () => "token");
+  for (const time of [1, 2]) {
+    refused = true;
+    await assert.rejects(read);
+    await assert.rejects(read);
+    assert.equal(ended, time);
+    refused = false;
+    await read();
+  }
 });
