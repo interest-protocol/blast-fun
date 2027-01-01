@@ -287,6 +287,15 @@ function stubRank({ symbols, splits, volumes }: ControlBody): Response {
   return json({ ok: true });
 }
 
+/** Another wallet's buy on a coin's curve, as the coin's own page hears it. */
+function curveTrade(body: Record<string, unknown>) {
+  const symbol = String(body.symbol), reserves = curveAfterBuy(board, symbol, BigInt(String(body.quoteAmount)));
+  if (!reserves) return json({ moved: false }, 400);
+  const now = Date.now(), { trade, summary } = nextCurveTrade(board.bySymbol(symbol), now, reserves), { cursor, checkpoint: at, pool_key } = trade;
+  receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade, summary });
+  return json({ moved: true });
+}
+
 /** Spec control: loopback HTTP, JSON in and out. */
 async function control(request: Request, path: string): Promise<Response> {
   const body = request.method === "POST" ? (await request.json().catch(() => ({}))) as ControlBody : {} as ControlBody;
@@ -326,13 +335,7 @@ async function control(request: Request, path: string): Promise<Response> {
       if (counted) receive({ ...sentTradesFrame(coin, { checkpoint: at, timestamp_ms: now, pool_key }), provenance: provenance(at, now) });
       return json({ ok: true });
     }
-    case "curve-trade": {
-      const reserves = curveAfterBuy(board, String(body.symbol), BigInt(String(body.quoteAmount)));
-      if (!reserves) return json({ moved: false }, 400);
-      const now = Date.now(), { trade, summary } = nextCurveTrade(board.bySymbol(String(body.symbol)), now, reserves), { cursor, checkpoint: at, pool_key } = trade;
-      receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade, summary });
-      return json({ moved: true });
-    }
+    case "curve-trade": return curveTrade(body);
     case "tick": return json(live.tick(body as never));
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
