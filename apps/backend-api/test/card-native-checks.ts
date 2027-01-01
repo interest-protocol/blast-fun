@@ -123,10 +123,11 @@ export async function verifyNativeCards(
   const id = path.split("/").at(-1)!;
   const image = await call(path + "/image", "GET", undefined, false);
   assert.equal(image.status, 200);
-  assert.equal(image.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  assert.equal(image.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
   const imageHead = await call(path + "/image", "HEAD", undefined, false);
   assert.equal(imageHead.status, 200);
+  assert.equal(imageHead.headers.get("cache-control"), "private, no-store");
   assert.equal(await imageHead.text(), "");
   const pnlPage = await call(
     `/api/social/pnl-card-page/${id}`,
@@ -136,6 +137,7 @@ export async function verifyNativeCards(
     "ssr-read",
   );
   assert.equal(pnlPage.status, 200);
+  assert.equal(pnlPage.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(await pnlPage.json(), { id, exists: true });
   assert.deepEqual(
     (await pool.query("SELECT * FROM social_accounts WHERE account_id=$1", [profileId])).rows,

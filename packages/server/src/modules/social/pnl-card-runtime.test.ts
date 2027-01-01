@@ -28,7 +28,8 @@ test("PnL public image preserves bytes, headers and rate-before-read admission",
   assert.equal(response.headers.get("content-length"), String(bytes.length));
   assert.equal(
     response.headers.get("cache-control"),
-    "public, max-age=31536000, immutable",
+    "private, no-store",
+    "a name and a profit stay in no shared cache",
   );
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
@@ -52,6 +53,7 @@ test("PnL page transfers existence only, preserving absent and unavailable disti
     Buffer.from("private pixels"),
   );
   const response = await route(id);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(parsePnlCardPage(await response.text(), id), {
     id,
     exists: true,

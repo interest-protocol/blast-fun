@@ -19,7 +19,8 @@ import {
 
 type ShareStore = () => CardImageStore | null;
 
-const configuredStore: ShareStore = () => cardImageStore(runtimeConfig().cardImages.store);
+/** Uncached: a card carries a person's name and profit. */
+const configuredStore: ShareStore = () => cardImageStore(runtimeConfig().cardImages.store, { cached: false });
 
 /** Publish the exact preview, including custom artwork; no wallet history is uploaded. */
 export function createPnlCardShareRoute(
