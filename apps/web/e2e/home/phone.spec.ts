@@ -150,9 +150,14 @@ test("phone: the full address target stays clear of First buy, publication and S
   await checkRowTargets(page, "Held Moon", { adjacent: "sell" });
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
-    const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address`, includeHidden: true }) })
-      .locator(".ticker, button[aria-label^=Copy], .coinPostQuantumLink")
-      .evaluateAll(items => items.map(item => [item.getBoundingClientRect().x, item.getBoundingClientRect().width]));
+    const title = async (name: string) => {
+      const copy = page.getByRole("button", { name: `Copy ${name} address` });
+      // After a press it reads "Address copied" for a moment, and the row is found by the coin's name.
+      await copy.waitFor();
+      return page.locator(".m-qbw").filter({ has: copy })
+        .locator(".ticker, button[aria-label^=Copy], .coinPostQuantumLink")
+        .evaluateAll(items => items.map(item => [item.getBoundingClientRect().x, item.getBoundingClientRect().width]));
+    };
     assert.deepEqual(await title("Pending Moon"), await title("Held Moon"), `Sell keeps the title in place at ${width}px`);
   }
 });
