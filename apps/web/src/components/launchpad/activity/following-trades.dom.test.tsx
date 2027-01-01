@@ -136,13 +136,14 @@ test("one account's followed people's trades are never another's, and go with a 
   await waitFor(() => page.textContent === "failed", "the list to go");
 });
 
-// Fails if an older page that the last session asked for joins the list once the server refused that session and then took it again.
-test("an older page that was on its way when the session was refused does not come back", async t => {
-  const search = { ...EVERY_TRADE, sources: [{ following: true as const }] }, sent = Promise.withResolvers<void>(), late = Promise.withResolvers<Response>();
-  let refused = false;
+// Fails if an older page that was asked for before the server refused the session joins the list once it takes it again: the
+// first time, or the second.
+for (const [what, source] of [["the followed people's trades", { following: true as const }], ["the viewer's own", { own: [friend] }]] as const) test(`an older page of ${what} that was on its way when the session was refused does not come back`, async t => {
+  const search = { ...EVERY_TRADE, sources: [source] };
+  let refused = false, sent = Promise.withResolvers<void>(), late = Promise.withResolvers<Response>();
   function List() {
-    const { rows, error, older } = useTradePages(launch, search, { enabled: true, head: "3:1:0:0", limit: 100 });
-    return <>{rows ? rows.map(row => row.position).join() || "none" : error ? "failed" : "reading"}{older.load && <button type="button" aria-label="Show more" onClick={older.load} />}</>;
+    const { rows, older } = useTradePages(launch, search, { enabled: true, head: "3:1:0:0", limit: 100 });
+    return <>{rows?.map(row => row.position).join()}{older.load && <button type="button" aria-label="Show more" onClick={older.load} />}</>;
   }
   const { page, client, render, settle } = await draw(t, <p />, url => {
     if (url.searchParams.has("before")) { sent.resolve(); return late.promise; }
@@ -150,19 +151,20 @@ test("an older page that was on its way when the session was refused does not co
   });
   setPageReader(client, "one session");
   t.after(() => setPageReader(client, null));
-  const older = () => page.querySelector("button");
+  const older = () => page.querySelector("button"), again = () => act(async () => { await client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("pad-trades") }); });
   await render(<List />);
-  await waitFor(() => page.textContent === "3:1:0:0" && older(), "the list, with more behind it");
-  await act(async () => { older()!.click(); await sent.promise; });
-  const again = () => act(async () => { await client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("pad-trades") }); });
-  refused = true;
-  await again();
-  await waitFor(() => page.textContent === "failed", "the list to go");
-  refused = false;
-  await again();
-  await waitFor(() => page.textContent === "3:1:0:0", "the list to come back");
-  await act(async () => { late.resolve(Response.json({ trades: [{ ...trade, cursor: "2-1-0", timestamp_ms: 2 }], next_before: null })); });
-  await settle();
-  assert.equal(page.textContent, "3:1:0:0");
-  assert.ok(older(), "it can be asked for again");
+  for (const time of ["first", "second"]) {
+    await waitFor(() => page.textContent === "3:1:0:0" && older(), "the list, with more behind it");
+    sent = Promise.withResolvers();
+    const slow = late = Promise.withResolvers();
+    await act(async () => { older()!.click(); await sent.promise; });
+    refused = true;
+    await again();
+    refused = false;
+    await again();
+    await waitFor(() => page.textContent === "3:1:0:0", "the list to come back");
+    await act(async () => { slow.resolve(Response.json({ trades: [{ ...trade, cursor: "2-1-0", timestamp_ms: 2 }], next_before: null })); });
+    await settle();
+    assert.equal(page.textContent, "3:1:0:0", `the ${time} time`);
+  }
 });

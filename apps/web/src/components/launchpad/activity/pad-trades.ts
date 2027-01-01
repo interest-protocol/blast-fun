@@ -3,6 +3,7 @@ import { padTradePosition, padTradesPageSchema, type PadTradeFacts, type PadTrad
 import { FOLLOWING_PAD_PATHS, MY_PAD_TRADES_PATH } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { readerAnswered, readerTurn } from "#web/components/social/page-reader.ts";
 import { callSocialApi, type TokenSource } from "#web/components/social/social-api.ts";
 import { noSuchRead } from "#web/lib/unknown-route.ts";
 import { MARKET_ROUTE_PREFIX } from "../blast-infra-browser.ts";
@@ -98,7 +99,9 @@ async function readSource({ launchId, signal, getAccessToken, request = gatedFet
   const params = new URLSearchParams(trader ? { ...query, trader } : query);
   if (following) {
     if (!getAccessToken) throw new Error("Sign in to see the people you follow");
-    const answer = await callSocialApi({ getAccessToken, signal: limits, fetch: request }, `${FOLLOWING_PAD_PATHS.trades.replace(":launch_id", launchId)}?${params}`, { method: "GET" }, padTradesPageSchema);
+    const turn = readerTurn(), answer = await callSocialApi({ getAccessToken, signal: limits, fetch: request }, `${FOLLOWING_PAD_PATHS.trades.replace(":launch_id", launchId)}?${params}`, { method: "GET" }, padTradesPageSchema);
+    // A session that works again can be refused again, and that ends what it was told once more.
+    if (answer.status === "ok" && readerTurn() === turn) readerAnswered(true);
     if (answer.status === "ok") return answer.body;
     throw noSuchList(answer) ? new TradesNotKept(NOT_KEPT) : followedFailure(answer);
   }
@@ -115,8 +118,10 @@ async function readSource({ launchId, signal, getAccessToken, request = gatedFet
 async function readOwn(asking: TradesRequest, own: readonly string[], query: Readonly<Record<string, string>>): Promise<readonly PadTradesPage[]> {
   const { launchId, signal, getAccessToken, request = gatedFetch } = asking;
   if (getAccessToken && Date.now() >= ownRestsUntil) {
-    const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), fetch: request },
+    const turn = readerTurn(), answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), fetch: request },
       `${MY_PAD_TRADES_PATH.replace(":launch_id", launchId)}?${new URLSearchParams(query)}`, { method: "GET" }, padTradesPageSchema);
+    if (answer.status === "ok" && readerTurn() === turn) readerAnswered(true);
+    if (answer.httpStatus === 401) readerAnswered(false);
     if (answer.status === "ok") return [answer.body];
     // A 400 is a server that has the list and not every filter of it.
     if (!noSuchList(answer) && answer.httpStatus !== 400) throw new Error("Could not load");
