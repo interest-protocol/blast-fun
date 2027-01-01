@@ -1,60 +1,12 @@
-import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, type Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, candleIntervalMs, type Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import type { ChartPoolRead, ChartSnapshot, StreamChartPage } from "./chart-client.ts";
-import { sumUsd, tradedRange } from "./chart-live-model.ts";
-import { OVERVIEW_INTERVALS, chartKey, chartRequest, tradedAtPrice, type ChartCandle, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { OVERVIEW_INTERVALS, chartKey, chartRequest, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { cropPage, joinedPage } from "./join-candles.ts";
 
 type ChartSection = Section<StreamChartPage>;
 type Held = Readonly<{ interval: ChartInterval; section: Extract<ChartSection, { state: "available" | "empty" }>; whole: boolean; settled: boolean }>;
-
-type StoredCandle = Candle & Pick<ChartCandle, "traded">;
-
-const higher = (a: string, b: string) => comparePrices(a, b) < 0 ? b : a;
-const lower = (a: string, b: string) => comparePrices(a, b) > 0 ? b : a;
-
-/** What the parts' trades reached, where they say it is less than the two are drawn over, or that one paid the open's price. */
-function joinTraded(earlier: StoredCandle, later: StoredCandle): StoredCandle["traded"] {
-  const parts = [earlier, later].filter(({ trades }) => trades > 0);
-  const [first = later, second = first] = parts.map(tradedRange);
-  const traded = { high: higher(first.high, second.high), low: lower(first.low, second.low) };
-  const drawn = { high: higher(earlier.high, later.high), low: lower(earlier.low, later.low) };
-  const { open } = earlier;
-  const paidOpen = drawn.high !== drawn.low && (drawn.high === open || drawn.low === open) && parts.some((part) => tradedAtPrice(part, open));
-  return !paidOpen && traded.high === drawn.high && traded.low === drawn.low ? undefined : traded;
-}
-
-function joinCandles(earlier: StoredCandle, later: StoredCandle): StoredCandle {
-  return {
-    ...later,
-    traded: joinTraded(earlier, later),
-    bucketStart: earlier.bucketStart,
-    open: earlier.open,
-    high: higher(earlier.high, later.high),
-    low: lower(earlier.low, later.low),
-    volumeQuote: earlier.volumeQuote + later.volumeQuote,
-    volumeMeme: earlier.volumeMeme + later.volumeMeme,
-    volumeUsd: sumUsd(earlier, later),
-    buys: earlier.buys + later.buys,
-    sells: earlier.sells + later.sells,
-    trades: earlier.trades + later.trades,
-  };
-}
-
-/**
- * Longer candles from shorter ones, as blast-infra derives its own (`candles::derive`), except that a candle has dollars
- * only when all its parts do: a part of the sum over the whole volume would draw its price too low.
- */
-export function joinInterval(candles: readonly StoredCandle[], interval: ChartInterval): StoredCandle[] {
-  const joined: StoredCandle[] = [];
-  for (const candle of candles) {
-    const bucketStart = candleBucketStart(interval, candle.bucketStart);
-    const last = joined.at(-1);
-    if (last?.bucketStart === bucketStart) joined[joined.length - 1] = joinCandles(last, candle);
-    else joined.push({ ...candle, bucketStart });
-  }
-  return joined;
-}
 
 /** A bounded range's page size moves by a bucket with the clock: a page this close to full may have left older candles unread. */
 const PAGE_SLACK = 2;
@@ -120,8 +72,8 @@ export class ChartHistory {
     if (best?.section.state !== "available") return null;
     const { data, provenance } = best.section;
     const { limit } = chartRequest(controls, now);
-    const candles = best.interval === controls.interval ? data.candles : joinInterval(data.candles, controls.interval);
-    const page = { ...data, interval: controls.interval, candles: limit === undefined ? candles : candles.slice(-limit) };
+    const drawn = best.interval === controls.interval ? data : joinedPage(data, controls.interval);
+    const page = limit === undefined ? drawn : cropPage(drawn, drawn.candles.slice(-limit));
     return { page, section: { state: "available", data: page, provenance }, ...(!best.settled && { unsettled: true }) };
   }
 

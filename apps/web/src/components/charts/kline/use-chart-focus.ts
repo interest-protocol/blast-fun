@@ -19,15 +19,21 @@ export function traderFills({ address, fills }: ChartTraderMarks): PersonTrade[]
 
 type OpenTrader = Readonly<{ trader: ChartTraderMarks; fills: readonly PersonTrade[] }>;
 
-/** The marks with every trade of the open trader, whatever layers and sizes are on. Their list replaces what the chart knew of them. */
-export function withTrader(shown: readonly PersonTrade[], open: OpenTrader | null): readonly PersonTrade[] {
+/**
+ * The marks with every trade of the open trader, whatever layers and sizes are on. Their list replaces what the chart
+ * knew of them (`known`: also of trades no layer shows, so a filter never changes what a trade says).
+ */
+export function withTrader(shown: readonly PersonTrade[], open: OpenTrader | null, known: readonly PersonTrade[] = shown): readonly PersonTrade[] {
   if (!open) return shown;
   const { trader, fills } = open;
   const ids = new Set(fills.map(({ id }) => id));
-  const known = new Map(shown.map(trade => [trade.id, trade]));
+  const read = new Map(known.filter(({ id }) => ids.has(id)).map(trade => [trade.id, trade]));
   return [...shown.filter(({ id, address }) => address !== trader.address && !ids.has(id)),
-    // The chart's own reading of a trade has what was paid and the wallet's labels.
-    ...fills.map(fill => known.get(fill.id) ?? fill)];
+    // The chart's own reading of a trade has what was paid and the wallet's labels. The dollars are the list's, when it has them.
+    ...fills.map(fill => {
+      const trade = read.get(fill.id);
+      return trade ? { ...trade, usd: fill.usd ?? trade.usd } : fill;
+    })];
 }
 
 export function useOpenTrader() {

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { replaceUrl } from "#web/lib/replace-url.ts";
-import { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, withFollowingLink, type AppHomePrefs } from "./app-home-model";
+import { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, returnedPrefs, withFollowingLink, LAUNCH_FILTER_KEYS, withLaunchLink, type AppHomePrefs } from "./app-home-model";
 
 /**
  * Whether Home has mounted in this tab. The first mount hydrates the server's HTML, so it starts from
@@ -31,16 +31,23 @@ function cookiePrefs(fallback: AppHomePrefs): AppHomePrefs {
 
 /**
  * Prefs for a later mount: the cookie, then an old Following link still in the URL (Back to
- * `/?tab=following` before any press) opens Trending with the chip on, as the server did.
+ * `/?tab=following` before any press) opens Trending with the chip on, as the server did. So do
+ * Launches' switches in the URL.
  */
 function remountPrefs(fallback: AppHomePrefs): AppHomePrefs {
   const prefs = cookiePrefs(fallback);
   try {
     const query = new URLSearchParams(window.location.search);
-    return window.location.href !== spentLink && isFollowingLink((key) => query.get(key)) ? withFollowingLink(prefs) : prefs;
+    const linked = withLaunchLink(prefs, (key) => query.get(key));
+    return window.location.href !== spentLink && isFollowingLink((key) => query.get(key)) ? withFollowingLink(linked) : linked;
   } catch {
     return prefs;
   }
+}
+
+function openedByLink(): boolean {
+  const query = new URLSearchParams(window.location.search);
+  return isFollowingLink((key) => query.get(key)) || Object.values(LAUNCH_FILTER_KEYS).some((key) => query.get(key) === "1");
 }
 
 /**
@@ -85,7 +92,12 @@ function writePrefs(prefs: AppHomePrefs): void {
  * The ⚡ preset is not among them: it is the shell's, in its own cookie, so the header carries it on
  * every page (`usePresetPrefs`). That is also where another tab's newer preset is taken whole.
  */
-export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs, (change: (now: AppHomePrefs) => AppHomePrefs) => void] {
+export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [
+  AppHomePrefs,
+  (change: (now: AppHomePrefs) => AppHomePrefs) => void,
+  /** The screen Back returns to. One that a link opened is not a choice, so it is shown and not saved. */
+  (saved: AppHomePrefs) => void,
+] {
   const [prefs, setPrefs] = useState(() => mounted ? remountPrefs(initialPrefs) : initialPrefs);
   const latest = useRef(prefs);
   useEffect(() => {
@@ -100,5 +112,15 @@ export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs
     writePrefs(next);
     dropFollowingLink();
   };
-  return [prefs, update];
+  const restore = (left: AppHomePrefs) => {
+    const saved = returnedPrefs(left, latest.current);
+    if (!openedByLink()) {
+      update(() => saved);
+      return;
+    }
+    if (JSON.stringify(saved) === JSON.stringify(latest.current)) return;
+    latest.current = saved;
+    setPrefs(saved);
+  };
+  return [prefs, update, restore];
 }

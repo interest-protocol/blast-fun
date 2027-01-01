@@ -64,7 +64,7 @@ function useBackingWallet() {
 function Backed({ nowMs }: Readonly<{ nowMs: number }>) {
   const { claims, picker, ...backing } = useBackingWallet();
   const me = useMePresales(backing.ready, true, backing.wallet);
-  const { field, matches, searching, clear } = useListSearch("profile:presales:backed", "Backed presales");
+  const { field, matches, searching, clear } = useListSearch("profile:presales:backed:" + (backing.wallet ?? "all"), "Backed presales");
   const hidden = useAmountsHidden();
   const pending = backing.waiting || (backing.ready && (me.status === "loading" || me.status === "none"));
   const positions = me.status === "ready" ? me.value.positions : [];

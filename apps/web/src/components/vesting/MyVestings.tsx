@@ -114,7 +114,7 @@ function History({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean 
   const events = history.data?.pages.flatMap(page => page.events) ?? [];
   const { name, observe } = useHistoryNames(events, wallet);
   const now = useChartClock(30_000, true);
-  const { field, matches, searching, clear } = useListSearch("vesting:history", VESTING_LABELS.history);
+  const { field, matches, searching, clear } = useListSearch("vesting:history:" + wallet, VESTING_LABELS.history);
   const pending = history.isPending || now === null;
   let empty = <EmptyState role="status" title="No vesting history yet" />;
   if (searching && events.length) empty = <NoMatches what="events" onClear={clear} />;
@@ -147,7 +147,7 @@ function Schedules({ wallet, hidden, tab }: Readonly<{ wallet: string; hidden: b
   const all = read.data ? scheduleRows(read.data, tab) : [];
   const now = useReleaseClock(all, read.dataUpdatedAt, "list");
   const { name, observe } = useVestingNames(receiving ? [] : all);
-  const { field, matches, searching, clear } = useListSearch("vesting:" + tab, VESTING_LABELS[tab]);
+  const { field, matches, searching, clear } = useListSearch("vesting:" + tab + ":" + wallet, VESTING_LABELS[tab]);
   const pending = !read.data && !read.isError;
   let empty = <EmptyState role="status" title={NONE[tab]} />;
   if (read.isError) empty = <ActivityError title="Vestings could not load" retry={() => readAgain(read)} />;

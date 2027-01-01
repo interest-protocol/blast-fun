@@ -125,7 +125,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   }, [board, nowMs]);
   const onSwap = () => swap.open();
   useShellAction("openSwapBuy", (action) => swap.open(swapToBuy(action)));
-  const switches = useLaunchSwitches(home.tab === "launches");
+  const switches = useLaunchSwitches(home);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, balances, trading,
     // Trending and Theses can plan a sale from their own row with the same screen clock.

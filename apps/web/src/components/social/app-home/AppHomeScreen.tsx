@@ -14,7 +14,7 @@ import { RowFollows, type RowFollowProps } from "#web/components/blast-ui/blocks
 import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
 
 import { FollowRowCoin } from "../watchlist/FollowCoin.tsx";
-import { returnedPrefs, type AppHomePrefs } from "./app-home-model";
+import type { AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/lazy-desktop-home";
 import { PhoneHome } from "./PhoneHome";
 import { useUnreadPosts } from "./posts/use-unread-posts.ts";
@@ -57,12 +57,10 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
   const [displayOpen, setDisplayOpen] = useState(false);
-  const [prefs, update] = useHomePrefs(initialPrefs);
-  // Snapshot only list choices. Positions and Following are URL-backed, and
-  // wallet data, balances and financial presets never enter browser history.
-  const list = useListRestoration("home", prefs, (saved) => {
-    update((now) => returnedPrefs(saved, now));
-  }, { restoreOnMount: "history-traversal" });
+  const [prefs, update, restore] = useHomePrefs(initialPrefs);
+  // Snapshot only list choices. Wallet data, balances and financial presets
+  // never enter browser history.
+  const list = useListRestoration("home", prefs, restore, { restoreOnMount: "history-traversal" });
   // After the prefs: on a return to Home they come from the cookie, the tab the trader left Home on.
   const onPhone = useOnPhone();
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);

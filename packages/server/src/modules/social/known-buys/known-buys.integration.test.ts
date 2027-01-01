@@ -92,10 +92,12 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     assert.deepEqual(await readOwnWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"), 5), [walletOf("viewer")], "their own wallets, and nobody else's");
     // What someone holds is said under their name only once they share their portfolio.
     const share = (shown: boolean) => admin.query("UPDATE social_accounts SET portfolio_public = $2 WHERE account_id = $1", [idOf("friend"), shown]);
+    const sharing = async () => [...(await readFollowedWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"))).values()].map(({ shares }) => shares);
     await share(false);
+    assert.deepEqual(await sharing(), [false], "somebody whose trades are listed may not share what they hold");
     assert.deepEqual([await followed(), await followed("holdings")], [[walletOf("friend")], []]);
     await share(true);
-    assert.deepEqual(await followed("holdings"), [walletOf("friend")]);
+    assert.deepEqual([await followed("holdings"), await sharing()], [[walletOf("friend")], [true]]);
     // The one who was blocked still follows them, and is told nothing of theirs any more.
     for (const [blocker, blocked] of [["friend", "viewer"], ["viewer", "friend"]] as const) {
       await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [idOf(blocker), idOf(blocked)]);
@@ -176,6 +178,14 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     const shown = summary(await read([ORBIT], "other", true, held));
     assert.deepEqual(shown[0]!.slice(0, 2), ["friend", "trader"]);
     assert.deepEqual(shown[1], ["trader", "trader", ...traderBuy]);
+    // So is one the reader has a block with, whoever blocked whom, and only for that reader.
+    for (const [blocker, blocked] of [["trader", "other"], ["other", "trader"]] as const) {
+      await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [idOf(blocker), idOf(blocked)]);
+      assert.deepEqual(summary(await read([ORBIT], "other", true, held)), [shown[0], shown[2]], `${blocker} blocked ${blocked}`);
+      assert.deepEqual(summary(await read([ORBIT], "viewer", true, held))[1], ["trader", "trader", ...traderBuy]);
+      await admin.query("DELETE FROM social_account_blocks");
+    }
+    assert.deepEqual(summary(await read([ORBIT], "other", true, held)), shown);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [idOf("trader")]);
     assert.deepEqual(summary(await read([ORBIT], "other", true, held)), [shown[0], shown[2]]);
     assert.deepEqual(summary(await read([ORBIT])), friends);

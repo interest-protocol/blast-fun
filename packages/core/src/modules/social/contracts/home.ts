@@ -55,7 +55,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   unpriced trade stays. A cursor pages only the floor it came from. Schema `schemas/home-thread-page.schema.json`.
  * - `GET /api/social/home/activity-stream?window=&cursor=&limit=`: public
  *   indexed buys, sells and commitments across shown canonical assets, with
- *   frozen keyset bounds. Schema `schemas/home-activity-stream-page.schema.json`.
+ *   frozen keyset bounds. `market_caps=1` adds the market cap recorded with each trade.
+ *   Schema `schemas/home-activity-stream-page.schema.json`.
  * - `GET /api/social/home/discussion?presale=&cursor=&limit=`: the sale's
  *   posts that carry an authored why, newest first, as feed items. Schema
  *   `schemas/home-discussion-page.schema.json`.

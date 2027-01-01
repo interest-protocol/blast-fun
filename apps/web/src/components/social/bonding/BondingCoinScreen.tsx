@@ -467,7 +467,7 @@ function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false
   // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
   // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
   // on a graduated coin whose liquidity was missing.
-  const cells = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
+  const cells = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd), inHeader);
   if (cells.every((fact) => fact.inHeader) && !venue) return null;
   return <dl className={styles.stats} data-layout-inset="">
     {cells.map(({ value, ...fact }) => (
@@ -1342,9 +1342,10 @@ function marketFacts(
   /** Undefined while Home's read is on its way, so the cell waits; null when nobody counts them. */
   holders: number | null | undefined,
   pool: Readonly<{ exists: boolean; onCurve?: boolean; dayVolume: DayVolume | null; untracked?: boolean }>,
-  fdvUsd: string | null,
+  /** Undefined while Home may still say it, so the cell waits; null when the row has none. */
+  fdvUsd: string | null | undefined,
 ): readonly MarketFact[] {
-  const fdv = fdvUsd === null ? null : readableUsd(fdvUsd);
+  const fdv = fdvUsd == null ? fdvUsd === undefined && market.fdvPending || null : readableUsd(fdvUsd);
   // Liquidity, Buyers and Top have no answer in the page's own read, so on first paint they are a
   // skeleton rather than nothing: the row is five cells wide before the figures arrive and five
   // after, and the cards under it do not move when they land. A coin still on its curve has no pool:
@@ -1388,7 +1389,7 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   const market = useHomeCoinMarket(view.pool ? view.identity.coinType : null, streamed);
   // Until the chart answers, prefer live statistics, then trades and the pool read.
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
-  const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
+  const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd;
   const holders = useHoldersCell(view, streamed);
   return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv)} inHeader={inHeader}
     timing={market} tradeId={tradeId} />;

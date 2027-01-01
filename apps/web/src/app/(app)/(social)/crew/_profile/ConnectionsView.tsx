@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ConnectionAccount, ConnectionTab } from "@blast/core/web/contracts/connections.ts";
+import { connectionsPagePath, type ConnectionAccount, type ConnectionTab } from "@blast/core/web/contracts/connections.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { personName } from "@blast/core/web/format.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
@@ -9,7 +9,7 @@ import { DataList, DataRow, MissingRows, NoMatches } from "#web/components/blast
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { carryLists, savedListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
@@ -45,7 +45,8 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
     setSearch(text);
     setQuery(text.trim());
   };
-  useListContent("connections:" + callsign + ":" + tab, search, look, { restoreOnMount: true });
+  const searchOf = (list: ConnectionTab) => "connections:" + callsign + ":" + list;
+  useListContent(searchOf(activeTab), search, look, { restoreOnMount: true });
   useEffect(() => scheduleDelay(() => setQuery(search.trim()), 200), [search]);
   const query = useConnections(callsign, activeTab, q);
   const counts = useConnectionCounts(callsign);
@@ -58,7 +59,9 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
     <ConnectionTabs callsign={callsign} tab={activeTab} counts={gone ? undefined : counts.data} countsLoading={!gone && counts.isLoading} prefetch={prefetch} select={selected => {
       setSelection({ route: tab, selected });
       setVisit(count => count + 1);
-      look("");
+      // Each list keeps its own search, though each opens as a page of its own.
+      carryLists(connectionsPagePath(callsign, selected));
+      look(savedListContent<string>(searchOf(selected)) ?? "");
     }} />
     {gone ? <DataList {...list} itemKey={() => ""} items={[]} row={() => null}
       empty={<EmptyState icon={<PeopleIcon />} title="This account is gone">Its connections are no longer on Blast.</EmptyState>} />

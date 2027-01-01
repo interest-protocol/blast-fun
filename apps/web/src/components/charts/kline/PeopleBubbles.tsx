@@ -31,6 +31,7 @@ import { TradeCount } from "./TradeCount.tsx";
 import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
+import { whenReaderChanges } from "#web/components/social/page-reader.ts";
 import { askTraderNames, FRESH_TRADE_MS, TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { useSure } from "#web/components/launchpad/activity/name-age.ts";
 import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.ts";
@@ -178,7 +179,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept, sure);
     const layers = merged.filter(trade => layerShown(trade, isOwnTrade(trade, own, callsign), isFollowed(trade), { own: showOwn, dev: showDev, all: enabled }));
     const marks = filterPersonTrades(layers, min, own, callsign);
-    return { ...marks, shown: withTrader(marks.shown, open) };
+    return { ...marks, shown: withTrader(marks.shown, open, merged) };
   }, [any, open, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, sure, kept, min, own, callsign]);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
   const { hidden, unsized } = sized ?? NOT_SIZED;
@@ -252,11 +253,14 @@ function useTraderAnswers<Known>(enabled: boolean, nothing: Known, remember: (kn
     const cache = client.getQueryCache();
     const read = (queries: readonly Query[]) => setKnown((held) => remember(held, queries.map(({ state }) => state).sort((a, b) => a.dataUpdatedAt - b.dataUpdatedAt)));
     read(cache.findAll({ queryKey: [TRADER_PROFILES_QUERY] }));
-    return cache.subscribe((event) => {
+    // Who somebody is was said to the reader who asked: another one starts with no names.
+    const stopReader = whenReaderChanges(() => setKnown(nothing));
+    const stop = cache.subscribe((event) => {
       // Only an answer says anything new: a read that starts or fails still carries the one before, which a later answer may have taken back.
       if (event.type === "updated" && event.action.type === "success" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read([event.query]);
     });
-  }, [client, enabled, remember]);
+    return () => { stop(); stopReader(); };
+  }, [client, enabled, nothing, remember]);
   return known;
 }
 
@@ -287,6 +291,8 @@ const STILL_MS = 300;
 function useFaceNames(bubbles: readonly Bubble[], seen: ReadonlyMap<string, SeenProfile>, enabled: boolean) {
   const client = useAppQueryClient();
   const latest = useRef({ bubbles, seen });
+  const [reader, setReader] = useState(0);
+  useEffect(() => whenReaderChanges(() => setReader(count => count + 1)), []);
   useEffect(() => { latest.current = { bubbles, seen }; });
   // A trade that joins a mark in place leaves the view as it was: a busy coin still gets its names.
   const view = enabled ? bubbles.map(({ key, x }) => `${key}@${Math.round(x)}`).join() : "";
@@ -298,7 +304,7 @@ function useFaceNames(bubbles: readonly Bubble[], seen: ReadonlyMap<string, Seen
       askTraderNames(client, unnamedFaces(bubbles.map(({ people }) => people[0]!), seen).filter(({ timestampMs }) => timestampMs <= old).slice(0, TRADER_PROFILES_LIMIT));
     }, STILL_MS);
     return () => clearTimeout(timer);
-  }, [client, view]);
+  }, [client, view, reader]);
   const card = useRef<readonly Person[]>(NO_PEOPLE);
   const askNames = useCallback((people: readonly Person[]) => {
     card.current = people;

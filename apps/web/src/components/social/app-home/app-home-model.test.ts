@@ -15,7 +15,7 @@ import {
   appHomePrefsCookieLine,
   FOLLOWING_UNAVAILABLE,
   followingWindow,
-  withFollowingLink,
+  withFollowingLink, withLaunchLink,
   TRENDING_WINDOWS,
   liveFigures,
   parseAppHomePrefs,
@@ -101,7 +101,7 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
   const mine = back({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", positions: true });
   assert.deepEqual([mine.positions, mine.following], [true, false], "Positions is kept apart from Following");
   assert.equal(back({ ...mine, following: true }).positions, true, "and both can be on");
-  assert.equal(withFollowingLink(mine).positions, false);
+  assert.equal(withFollowingLink(mine).positions, undefined);
   // A cookie from before 2027 with My coins on, which showed followed coins, opens Following.
   assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: true })).following, true);
   assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: ["private"] })).following, false);
@@ -117,6 +117,26 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
   assert.equal(parseAppHomePrefs(undefined).lane, "new", "no cookie: Launches, New, as a list");
   assert.equal(parseAppHomePrefs(undefined).tab, "launches");
   assert.equal(parseAppHomePrefs(undefined).view, "list");
+});
+
+test("Launches' switches come back on the next visit, and a link opens its own over them", () => {
+  const back = (prefs: AppHomePrefs) => {
+    const line = appHomePrefsCookieLine(prefs, false);
+    return parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
+  };
+  const switches = ({ held = false, followed = false }: AppHomePrefs) => [held, followed];
+  for (const [held, followed] of [[true, false], [false, true], [true, true]] as const) {
+    assert.deepEqual(switches(back({ ...APP_HOME_DEFAULT_PREFS, held, followed })), [held, followed]);
+  }
+  assert.equal(appHomePrefsCookieLine({ ...APP_HOME_DEFAULT_PREFS, held: false, followed: false }, false), appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, false), "both off stores nothing");
+  assert.deepEqual(switches(parseAppHomePrefs(JSON.stringify({ held: ["0x2::coin::COIN"], followed: "1" }))), [false, false], "only the switch is read, never what it lists");
+  const saved = { ...APP_HOME_DEFAULT_PREFS, held: true };
+  const link = (query: string) => withLaunchLink(saved, (key) => new URLSearchParams(query).get(key));
+  assert.equal(link(""), saved);
+  assert.equal(link("positions=0"), saved);
+  assert.deepEqual(switches(link("followBuys=1")), [false, true], "the link's board, not a mix of both");
+  const linked = withLaunchLink({ ...saved, theses: "new" }, (key) => key === "followBuys" ? "1" : null);
+  assert.equal(JSON.stringify(parseAppHomePrefs(JSON.stringify(linked))), JSON.stringify(linked), "Back puts a linked board back without a change to save");
 });
 
 test("the Following tab saved before 2026-12-09 opens as Trending with its Following chip on", () => {

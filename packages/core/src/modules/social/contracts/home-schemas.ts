@@ -846,7 +846,7 @@ export const homeActivityStreamEventSchema = homeEventSchema.extend({
     icon_url: z.xor([z.null(), z.string()]),
   }),
   market_cap_usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/).optional()
-    .describe("The coin's market cap in USD right after this trade, as recorded with it, to the cent. Absent for a commit, for a trade recorded without one and from older servers."),
+    .describe("The coin's market cap in USD right after this trade, as recorded with it, to the cent. Only with `market_caps=1`, and absent then for a commit and for a trade recorded without one."),
 });
 
 export const homeActivityStreamPageSchema = z

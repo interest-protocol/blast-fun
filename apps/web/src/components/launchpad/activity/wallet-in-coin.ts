@@ -34,7 +34,7 @@ export function useWalletName(address: string) {
 
 type Trades = Readonly<{ fills: readonly Fill[]; next: string | null; totals: Totals | undefined; through: Readonly<{ market: string; receipts: string }> }>;
 /** What a wallet holds and what it traded, asked for together and shown together. A part that did not answer is null. */
-type Story = Readonly<{ page: WalletPageAnswer | null; trades: Trades | null; whole: boolean }>;
+type Story = Readonly<{ page: WalletPageAnswer | null; trades: Trades | null; whole: boolean; /** When that answered. Older trades read since don't count. */ readMs: number }>;
 
 const MOST_FILLS = 1_000;
 const tradesOf = ({ trades, next, summary, market_through: market, receipts_through: receipts }: WalletTrades): Trades => ({ fills: trades, next, totals: summary, through: { market, receipts } });
@@ -73,6 +73,8 @@ function useReadOnTrade(address: string, type: string | null, queryKey: QueryKey
     const plan = () => {
       const last = client.getQueryState(queryKey), since = Date.now() - Math.max(last?.dataUpdatedAt ?? 0, last?.errorUpdatedAt ?? 0);
       timer = window.setTimeout(async () => {
+        // Nobody looks: the return to the page reads it.
+        if (document.hidden) { timer = undefined; return; }
         asks += 1;
         const newestMs = await again();
         timer = undefined;
@@ -93,7 +95,8 @@ function useReadOnTrade(address: string, type: string | null, queryKey: QueryKey
  * One wallet in one coin: what it holds, what it made, and every trade Blast has for it, newest first. All of it comes
  * from one read, so a sale is never in the trades and still in the holding. It is read again when they trade, when the
  * viewer comes back, after a failure, and as often as a name, since coins also come and go without a trade; the page's own price moves what they hold meanwhile (`useLiveCap`). A refresh
- * that fails in part changes nothing and is told (`delayed`). `coin`: null where the coin's history is not all known, and only the holding is read.
+ * that fails in part changes nothing and is told (`delayed`); what the wallet holds and made goes six minutes after the
+ * last one that answered, at the page's new price no less, and its trades stay. `coin`: null where the coin's history is not all known, and only the holding is read.
  */
 export function useWalletInCoin(address: string, coin: string | null) {
   const type = coin && normalizeStructTag(coin), client = useAppQueryClient(), hidden = useHidesOwn()(address);
@@ -101,20 +104,25 @@ export function useWalletInCoin(address: string, coin: string | null) {
   const read = useQuery({
     queryKey,
     queryFn: async ({ signal }): Promise<Story> => {
-      const held = client.getQueryData<Story>(queryKey);
       const [page, trades] = await Promise.allSettled([
         hidden ? null : client.fetchQuery({ ...walletPageQuery(address), staleTime: 0, networkMode: "always" as const }),
         type ? fetchWalletTrades(address, null, signal, undefined, type) : null,
       ]);
-      const failed = [page, trades].find(part => part.status === "rejected");
+      // Older trades may have come meanwhile.
+      const held = client.getQueryData<Story>(queryKey), failed = [page, trades].find(part => part.status === "rejected");
       if (failed && (held?.whole || (page.status === "rejected" && (trades.status === "rejected" || !type)))) throw failed.reason;
       const newest = trades.status === "fulfilled" ? trades.value : null;
-      return { page: page.status === "fulfilled" ? page.value : null, trades: newest && withNewest(held?.trades, newest), whole: !failed };
+      return { page: page.status === "fulfilled" ? page.value : null, trades: newest && withNewest(held?.trades, newest), whole: !failed, readMs: Date.now() };
     },
     gcTime: 0, staleTime: FRESH_MS, retry: false, networkMode: "always", refetchOnWindowFocus: true, refetchOnReconnect: "always", structuralSharing: false,
-    refetchInterval: query => query.state.error || (query.state.data && !query.state.data.whole) ? pollInterval(REFRESH_MS, query) : pollInterval(NAME_MS, query),
+    // Counted from the last read of what it holds and made: older trades that came since put nothing off.
+    refetchInterval: query => {
+      const { data, error, errorUpdatedAt } = query.state, wait = pollInterval(error || (data && !data.whole) ? REFRESH_MS : NAME_MS, query);
+      return data ? Math.max(1_000, Math.max(data.readMs, errorUpdatedAt) + wait - Date.now()) : wait;
+    },
   }, client);
   const { data, refetch } = read, trades = data?.trades, next = trades?.next ?? null;
+  const readMs = data?.readMs ?? 0, old = !useSure([readMs])(readMs) && data !== undefined;
   const older = useMutation({
     mutationFn: (before: string) => fetchWalletTrades(address, before, AbortSignal.timeout(15_000), undefined, type!),
     onSuccess: (page, before) => client.setQueryData<Story>(queryKey, held => held?.trades && held.trades.next === before
@@ -123,7 +131,8 @@ export function useWalletInCoin(address: string, coin: string | null) {
   useReadOnTrade(address, type, queryKey, refetch);
   const refresh = useCallback(() => void refetch(), [refetch]);
   return {
-    hidden, pending: read.isPending, page: data?.page ?? undefined, trades: trades ?? undefined, refresh,
+    hidden, pending: read.isPending, page: old ? undefined : data?.page ?? undefined, trades: old && trades ? { ...trades, totals: undefined } : trades ?? undefined, refresh,
+    /** What it holds and made was read too long ago to say. */ old,
     /** A refresh failed: what shows is from the one before. */ delayed: read.isError && data !== undefined,
     /** The trades did not answer, and there are none from before. */ tradesFailed: type !== null && !read.isPending && !trades,
     older: { pending: older.isPending, failed: older.isError, load: next ? () => older.mutate(next) : undefined },

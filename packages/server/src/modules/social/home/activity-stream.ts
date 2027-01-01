@@ -12,6 +12,8 @@ export type ActivityStreamQuery = Readonly<{
   window: HomeV1Window;
   limit: number;
   cursor: string | null;
+  /** Each trade's recorded market cap too: only when asked, because an open page from before it refuses a field it does not know. */
+  marketCaps?: true;
 }>;
 
 export function parseActivityStreamQuery(
@@ -19,7 +21,7 @@ export function parseActivityStreamQuery(
 ): ActivityStreamQuery {
   for (const name of params.keys()) {
     if (
-      !["window", "limit", "cursor"].includes(name) ||
+      !["window", "limit", "cursor", "market_caps"].includes(name) ||
       params.getAll(name).length !== 1
     )
       throw new SocialRouteError("invalid_parameter", {
@@ -35,7 +37,9 @@ export function parseActivityStreamQuery(
   socialParameter(z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.number().max(50)), size, "limit");
   const cursor = params.get("cursor");
   if (cursor === "") throw invalidCursor();
-  return { window, limit: Number(size), cursor };
+  const caps = params.get("market_caps");
+  if (caps !== null) socialParameter(z.literal("1"), caps, "market_caps");
+  return { window, limit: Number(size), cursor, ...(caps !== null && { marketCaps: true }) };
 }
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -252,7 +256,7 @@ FROM chain_read_v1.watermark`;
   };
 }
 
-function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEvent["coin"]["network"] = "mainnet") {
+function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEvent["coin"]["network"] = "mainnet", marketCaps = false) {
   return page.map((row) => {
     const event = eventOf(row)!;
     const identities = new Map<string, IdentityRow>();
@@ -275,7 +279,7 @@ function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEve
         ...coinLabel({ coinType: row.sale_coin, symbol: row.sale_symbol, name: row.sale_name }),
         icon_url: row.sale_icon_url,
       },
-      ...((row.kind === "trade_buy" || row.kind === "trade_sell") && row.market_cap_usd !== null && { market_cap_usd: toUsd(row.market_cap_usd) }),
+      ...(marketCaps && (row.kind === "trade_buy" || row.kind === "trade_sell") && row.market_cap_usd !== null && { market_cap_usd: toUsd(row.market_cap_usd) }),
     };
   });
 }
@@ -335,7 +339,7 @@ export async function readHomeActivityStream(
     context.hiddenKinds,
   );
   const page = rows.slice(0, query.limit);
-  const events = streamEvents(page, context.network);
+  const events = streamEvents(page, context.network, query.marketCaps);
   const last = page.at(-1);
   return {
     window: query.window,

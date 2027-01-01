@@ -30,6 +30,7 @@ const NAMED = new Map([[wallet(1), "mika"], [wallet(3), "rui"], [wallet(4), "kat
 
 const { TRADER_PROFILES_QUERY } = await import("#web/components/launchpad/activity/trader-profiles.ts");
 const { ShowFollowedTrades } = await import("./chart-coin.ts");
+const { setPageReader } = await import("#web/components/social/page-reader.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
@@ -245,6 +246,31 @@ test("the card of a single trader does not say Following beside a bare wallet", 
   assert.match(card!.textContent!, /mika.*Following/);
   await act(async () => { client.setQueryData([TRADER_PROFILES_QUERY, "a later read"], { [`${wallet(1)}:${rows[0]!.timestampMs}`]: null }, { updatedAt: Date.now() + 1_000 }); });
   await waitFor(() => !/mika|Following/.test(dom.document.querySelector('[role="dialog"]')?.textContent ?? ""), "the name to go", 2_000);
+});
+
+// Fails if a face keeps the name another reader was told: those two may have blocked each other.
+test("a new reader starts with no names, and every face in view is asked for again", async (t) => {
+  const server: { hold?: Promise<void> } = {};
+  const blocked = (traders: Asked) => names(traders.filter(({ address }) => address !== wallet(1)));
+  const { client, asked, show, says } = openChart(t, async (traders) => {
+    if (!server.hold) return names(traders);
+    await server.hold;
+    const known = await blocked(traders).json() as Record<string, unknown>;
+    return Response.json({ ...Object.fromEntries(traders.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, null])), ...known });
+  });
+  setPageReader(client, null);
+  t.after(() => setPageReader(client, null));
+  await show(ROWS);
+  await waitFor(() => says()[0] === "@mika", "the first reader's names", 3_000);
+  const answer = Promise.withResolvers<void>();
+  server.hold = answer.promise;
+  await act(async () => setPageReader(client, "did:privy:other", async () => "other"));
+  await waitFor(() => says().every((name) => !name!.includes("@")), "every name to go before the next answer", 2_000);
+  await waitFor(() => asked.length === 2, "the same faces asked for again", 3_000);
+  assert.deepEqual(asked[1], asked[0]);
+  answer.resolve();
+  await waitFor(() => says()[2] === "led by @rui", "the names this reader may know", 3_000);
+  assert.equal(says()[0], "0x0000…0001");
 });
 
 test("a server that refuses every read leaves the icons, and rests", async (t) => {

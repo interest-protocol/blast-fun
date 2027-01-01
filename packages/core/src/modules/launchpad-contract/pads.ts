@@ -157,6 +157,21 @@ export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly
     : { path: `${coin}/${list}`, body: JSON.stringify({ ...asked, wallets }) };
 }
 
+/** What anybody sees of a trade on the chain. The rest of a row says what its wallet held or made. */
+const PLAIN_TRADE = new Set([
+  "cursor", "launch_id", "timestamp_ms", "digest", "venue", "trader", "side", "quote_amount", "coin_amount", "fee", "price", "amount_usd", "market_cap_usd",
+]);
+
+/** Whether a list asked for by `label` says of its people what they hold or made. Every label does: also `whale` tells how much somebody has. */
+export function tellsOfWallets(list: PadAmong, label: string | null): boolean {
+  return list !== "trades" || label !== null;
+}
+
+/** `row` of a trade by someone who keeps their portfolio to themselves. A field that blast-infra adds later stays out too. */
+export function plainPadTrade(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return { ...Object.fromEntries(Object.entries(row).map(([name, value]) => [name, PLAIN_TRADE.has(name) ? value : null])), labels: [] };
+}
+
 const dollarsSchema = z.string().regex(/^[0-9]+(\.[0-9]+)?$/).nullable();
 
 /** What this server reads of a coin; the app reads the whole answer. */

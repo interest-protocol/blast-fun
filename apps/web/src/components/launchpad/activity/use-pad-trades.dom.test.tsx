@@ -5,8 +5,8 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { askTradesAgain } = await import("./pad-trades.ts");
-const { useTradeFacts } = await import("./use-pad-trades.ts");
+const { askTradesAgain, EVERY_TRADE } = await import("./pad-trades.ts");
+const { useTradeFacts, useTradePages } = await import("./use-pad-trades.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
 const wallet = "0x" + "2".repeat(64), other = "0x" + "3".repeat(64);
@@ -45,4 +45,20 @@ test("where two lists place a transaction's trades one event apart, each keeps w
 
 test("of two trades that differ in nothing but their place, neither says what it was", async t => {
   assert.deepEqual(await heldAfter(t, [fill(2), fill(1)], [trade("9:1:2:0"), trade("9:1:1:0")]), [null, null]);
+});
+
+// Fails if a trade whose figures our own route left out is read again and again for them.
+for (const [withheld, again] of [[true, false], [false, true]] as const) test(`the newest trade ${withheld ? "of a private portfolio is not read again" : "is read again until what it was is worked out"}`, async t => {
+  askTradesAgain();
+  t.mock.method(globalThis, "fetch", async () => Response.json({ trades: [fill(1, { action: null, held: null, history_known: null, ...(withheld && { withheld }) })], next_before: null }));
+  const client = createTestQueryClient(), root = createRoot(dom.document.createElement("div") as unknown as Element);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); askTradesAgain(); });
+  function Probe() {
+    useTradePages("0x" + "1".repeat(64), EVERY_TRADE, { enabled: true, head: "9:1:1:0", limit: 5 });
+    return null;
+  }
+  await act(async () => { root.render(withQueryClient(client, <Probe />)); });
+  await act(async () => settleQueries(client));
+  const [query] = client.getQueryCache().getAll(), every = query!.observers[0]!.options.refetchInterval as (asking: typeof query) => number | false;
+  assert.equal(every(query) !== false, again);
 });

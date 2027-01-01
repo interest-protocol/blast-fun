@@ -53,6 +53,9 @@ async function open(t: TestContext, answer: (query: URLSearchParams) => Response
   };
 }
 
+// Each test is a visit of its own: a list opens again as it was left.
+test.beforeEach(() => window.history.replaceState(null, "", "/"));
+
 test("a filter is answered from the coin's whole history, with what each trade was to its wallet", async t => {
   allInView(t);
   const { asked, press, rows, text } = await open(t, query => Response.json(query.get("label") === "dev" ? { trades: [trade(3), trade(1)], next_before: null } : { trades: [], next_before: null }));
