@@ -79,6 +79,9 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   };
 }
 
+// Each test is a visit of its own: a list opens again as it was left.
+test.beforeEach(() => window.history.replaceState(null, "", "/"));
+
 test("holders open largest first; a column name puts the whole list in its order, and again turns it over", async t => {
   const { asked, press, rows } = await open(t, <CoinHolders coin={coin} />, () => Response.json({ holders: [person(1), person(2)], total: 2, next_offset: null }));
   assert.equal(rows().length, 2);

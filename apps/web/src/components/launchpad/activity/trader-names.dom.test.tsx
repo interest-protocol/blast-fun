@@ -103,6 +103,9 @@ async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof
   return { page, client, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => page.querySelectorAll("ol li").length };
 }
 
+// Each test is a visit of its own: a list opens again as it was left.
+test.beforeEach(() => window.history.replaceState(null, "", "/"));
+
 test("a wallet opened by its address shows every trade, and never whose it is now", async t => {
   const { text, rows } = await open(t, <TraderBody trader={{ address: wallet, name: "0x2222…2222" }} />);
   await waitFor(() => rows() === 2, "both trades");

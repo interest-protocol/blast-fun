@@ -129,11 +129,11 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       assert.equal(screen(filtered).publicLaunches, false);
       assert.deepEqual(state.requests.splice(0), [], "personal filters never paint public rows first");
     }
-    state.cookie = saved({ followed: true });
+    state.cookie = saved({ followed: true, top: false });
     const kept = screen(await Home({}));
     assert.deepEqual([kept.initial, kept.publicLaunches, (kept.initialPrefs as { followed?: boolean }).followed], [null, false, true]);
     assert.deepEqual(state.requests.splice(0), [], "nor does a saved one");
-    state.cookie = "";
+    state.cookie = saved({ top: false });
     await Home({ searchParams: Promise.resolve({ positions: "0" }) });
     assert.deepEqual(state.requests.splice(0), [newest], "inactive filters still seed the board");
 

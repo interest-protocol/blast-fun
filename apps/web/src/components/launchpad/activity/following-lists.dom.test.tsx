@@ -64,6 +64,9 @@ async function open(t: TestContext, list: List, answer: () => Response, who: rea
   };
 }
 
+// Each test is a visit of its own: a list opens again as it was left.
+test.beforeEach(() => window.history.replaceState(null, "", "/"));
+
 for (const list of Object.keys(LISTS) as List[]) {
   // Fails if a page that is live before its server offers a choice that can only fail, or if "this coin isn't here" or a
   // server that is down for a moment passes for "no such list".
