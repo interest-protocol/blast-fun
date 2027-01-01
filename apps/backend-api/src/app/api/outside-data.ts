@@ -13,7 +13,8 @@ export function keepOutsideDataReady(
   // Apart, so a slow X pass never holds up the prices.
   return Effect.all([
     Effect.promise(() => data.keepReady()).pipe(
-      Effect.repeat(Schedule.spaced(OUTSIDE_DATA_MS)),
+      // From start to start: a slow source doesn't make the next prices late.
+      Effect.repeat(Schedule.fixed(OUTSIDE_DATA_MS)),
       Effect.forkScoped,
     ),
     Effect.promise((signal) => data.keepFollowersReady(signal)).pipe(
