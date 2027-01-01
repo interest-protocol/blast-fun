@@ -69,9 +69,12 @@ function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getIn
   };
 }
 
+type Viewer = Readonly<{ signedIn: boolean; sessionPending?: boolean; sessionIdentity?: string; callsign?: string | null }>;
+
 async function mount(t: TestContext, {
-  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token", onToast = () => undefined,
+  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token", onToast = () => undefined, viewer = { signedIn: true },
 }: Readonly<{
+  viewer?: Viewer;
   onToast?: ShowToast;
   getAccessToken?: () => Promise<string | null>;
   resume?: () => void;
@@ -84,6 +87,8 @@ async function mount(t: TestContext, {
   const motion = recordAnimations();
   const originalFetch = globalThis.fetch;
   let walletReads = 0;
+  let quotes = 0;
+  let sends = 0;
   const answerWallet = walletResponse(walletCardCoins, () => inputAtoms);
   globalThis.fetch = async (input, init) => {
     const path = String(input);
@@ -93,6 +98,7 @@ async function mount(t: TestContext, {
     }
     if (path === `/api/social/presales/${sale.presale_id}`) return failCoin ? Response.json({}, { status: 503 }) : Response.json(detail);
     if (path.startsWith("/api/social/trades/coins?")) return Response.json({ coins: new URL(path, "https://blast.test").searchParams.get("q") === WAL.coin_type ? [WAL] : [], next_cursor: null });
+    if (path === "/api/social/trades/quote") quotes += 1;
     if (path === "/api/social/trades/quote") return Response.json(fixtureQuote(JSON.parse(String(init?.body)), FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()));
     return Response.json({}, { status: 404 });
   };
@@ -107,8 +113,8 @@ async function mount(t: TestContext, {
     container.remove();
     globalThis.fetch = originalFetch;
   });
-  const tradeKit = { signedIn: true, signIn: () => undefined, look() {}, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }), batch: async () => ({ refused: "fixture" }) };
-  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  const tradeKit = { signedIn: true, signIn: () => undefined, look() {}, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => { sends += 1; return { status: tradeStatus, title: "Trade result", digest: null }; }, batch: async () => ({ refused: "fixture" }) };
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider {...viewer} getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
@@ -116,7 +122,12 @@ async function mount(t: TestContext, {
     await act(async () => button.click());
     await act(async () => settleQueries(client));
   };
-  return { motion, click, render, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
+  const signAs = async (next: Viewer) => {
+    viewer = next;
+    await render(null);
+    await act(async () => settleQueries(client));
+  };
+  return { motion, click, render, signAs, quotes: () => quotes, sends: () => sends, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
 }
 
 test("an unheld coin opens its trade without a balance", async (t) => {
@@ -391,6 +402,70 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
   await waitFor(() => harness.walletReads() > 0, "the wallet read after the cancel");
   assert.doesNotMatch(panel(), /could not load/);
   assert.equal(document.querySelector('[data-inline-trade] [role="alert"]'), null);
+});
+
+const UNKNOWN: Viewer = { signedIn: false, sessionPending: true };
+const VISITOR: Viewer = { signedIn: false };
+const ANA: Viewer = { signedIn: true, sessionIdentity: "did:ana", callsign: "ana" };
+const BEA: Viewer = { signedIn: true, sessionIdentity: "did:bea", callsign: "bea" };
+/** The session is there, and the server has not said whose it is. */
+const ANA_LOADING: Viewer = { ...ANA, callsign: null, sessionPending: true };
+
+/** A coin page opened as `viewer`, with Sell picked and 5 typed. */
+async function typedSell(t: TestContext, viewer: Viewer) {
+  const host = await mount(t, { inline: "graduated", viewer });
+  const panel = document.querySelector("[data-inline-trade]")!;
+  const input = () => panel.querySelector<HTMLInputElement>("[data-coin-focus]")!;
+  const button = () => panel.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const sells = () => /GRAD/.test(panel.querySelector('[data-coin-pick="in"]')!.textContent);
+  const typeSell = async () => {
+    if (!sells()) await host.click("Sell", '[data-inline-trade] [role="tab"]');
+    await act(async () => { input().focus(); setInputValue(input(), "5"); input().dispatchEvent(testEvent("input")); });
+  };
+  await typeSell();
+  assert.deepEqual([input().value, sells()], ["5", true]);
+  return { ...host, input, button, sells, typeSell };
+}
+
+test("what is typed before the page knows who is signed in stays for the first account, with the cursor in it", async (t) => {
+  const form = await typedSell(t, UNKNOWN);
+  const field = form.input();
+  await waitFor(() => form.quotes() > 0, "a price for the visitor's amount");
+  assert.equal(isOff(form.button()), true, "nothing can be pressed before the session is known");
+  await act(async () => form.button().click());
+  await form.signAs(ANA_LOADING);
+  const before = form.quotes();
+  await form.signAs(ANA);
+  assert.ok(form.input() === field, "the same field, so a phone keeps its keyboard");
+  assert.ok(document.activeElement === field);
+  assert.deepEqual([field.value, form.sells()], ["5", true]);
+  await waitFor(() => form.quotes() > before, "the account's own price");
+  assert.equal(form.sends(), 0, "the early press is not kept");
+});
+
+test("what is typed before the page knows that nobody is signed in stays too", async (t) => {
+  const form = await typedSell(t, UNKNOWN);
+  await form.signAs(VISITOR);
+  assert.deepEqual([form.input().value, form.sells()], ["5", true]);
+});
+
+for (const [name, from, steps] of [
+  ["another account", ANA, [BEA]],
+  ["another account, with a wait between", ANA, [UNKNOWN, BEA]],
+  ["signing out", ANA, [VISITOR]],
+  ["an account after a visitor", VISITOR, [ANA]],
+] as const) test(`a change of account starts the form over: ${name}`, async (t) => {
+  const form = await typedSell(t, from);
+  for (const viewer of steps) await form.signAs(viewer);
+  assert.deepEqual([form.input().value, form.sells()], ["", false]);
+});
+
+test("the account that kept the early amount is the only one: the next starts over", async (t) => {
+  const form = await typedSell(t, UNKNOWN);
+  await form.signAs(ANA);
+  assert.equal(form.input().value, "5");
+  await form.signAs(BEA);
+  assert.deepEqual([form.input().value, form.sells()], ["", false]);
 });
 
 const dialogButton = '[role="dialog"] button';

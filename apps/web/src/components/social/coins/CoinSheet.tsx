@@ -144,6 +144,7 @@ export type CoinSheetProps = Readonly<{
    */
   extraCoins?: readonly WalletCoinView[];
   listHoldings?: HoldingsLoader;
+  /** The account the form belongs to: null for a visitor, undefined until the session is known. */
   holdingsOwner?: string | null;
 }>;
 
@@ -335,9 +336,23 @@ function useSessionDraft({ trading, walletDraft, holdingsOwner, inline }: CoinSh
   return { draft: match ? walletDraft : undefined, resumed: true };
 }
 
+/**
+ * Whose form this is. What is typed before the session is known stays for the first answer, a visitor or an account;
+ * any other owner after that starts a new form. Nothing of an account can be in it by then: its price, its balance and
+ * a press all wait for the session.
+ */
+function useFormOwner(owner: CoinSheetProps["holdingsOwner"]) {
+  const [form, setForm] = useState({ owner, count: 0 });
+  if (owner === undefined || owner === form.owner) return form;
+  const next = { owner, count: form.owner === undefined ? form.count : form.count + 1 };
+  setForm(next);
+  return next;
+}
+
 function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
-  const { draft, resumed } = useSessionDraft(props);
-  return <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} />;
+  const { owner, count } = useFormOwner(props.holdingsOwner);
+  const { draft, resumed } = useSessionDraft({ ...props, holdingsOwner: owner });
+  return <CoinSheetForm key={`${count}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} />;
 }
 
 /**

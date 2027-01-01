@@ -476,7 +476,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
           load().catch(() => undefined);
         }}
         onScreen={setScreen}
-        holdingsOwner={accountId}
+        holdingsOwner={viewer.sessionPending ? undefined : accountId}
         listHoldings={viewer.signedIn ? listHoldings : undefined}
         onWithdraw={withdraw}
         open={open}
