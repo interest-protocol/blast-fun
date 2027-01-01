@@ -10,7 +10,8 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import { layoutPref } from "./app-home-model";
+import { replaceUrl } from "#web/lib/replace-url.ts";
+import { launchFilterUrl, layoutPref, withLaunchSwitches } from "./app-home-model";
 import type { LiveBy, AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
@@ -185,6 +186,13 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
+    /** Launches' Positions and Following switches. The URL shows them too, so a copied link opens the same board. */
+    held: prefs.held === true,
+    followed: prefs.followed === true,
+    setLaunchFilters: (held: boolean, followed: boolean) => {
+      update((now) => withLaunchSwitches(now, held, followed));
+      replaceUrl(launchFilterUrl(window.location.href, held, followed));
+    },
     /** Trending's own filters, each on its own: the coins you hold, and the ones you follow or people you follow bought. */
     following: prefs.following,
     positions: prefs.positions === true,

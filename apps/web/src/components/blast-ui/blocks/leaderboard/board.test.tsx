@@ -47,6 +47,8 @@ async function mount(
   loadAccount: (callsign: string) => Promise<HomeTraderResults | null> = async (callsign) => accountResults(callsign),
   props: { last?: HomeTradersPage; live?: LiveCoins } = {},
 ) {
+  // Each test is a visit of its own.
+  window.history.replaceState(null, "");
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -635,4 +637,17 @@ test("a trader who sold nothing opens on Holding, one with nothing says so, and 
   down = false;
   await click(alert.querySelector("button")!);
   await waitFor(() => host.querySelector('section[aria-label="Trades by @kai"]'), "second try");
+});
+
+test("Back from a trader opens the search and page the board was left on", async (t) => {
+  t.after(() => window.history.replaceState(null, ""));
+  const asked: BoardQuery[] = [];
+  const load = async (query: BoardQuery) => { asked.push(query); return { ...board, search: query.search, page: query.page }; };
+  const host = await mount(t, load);
+  await act(async () => {
+    window.history.replaceState({ blastListContent: { leaderboard: { search: "mira", page: 2 } } }, "");
+    window.dispatchEvent(new window.PopStateEvent("popstate", { state: window.history.state }));
+  });
+  assert.deepEqual(asked.at(-1), { search: "mira", page: 2 });
+  assert.equal(host.querySelector<HTMLInputElement>('input')?.value, "mira");
 });
