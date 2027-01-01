@@ -158,7 +158,7 @@ export function VestingList({ rows, now, wallet, hidden = false, explore = false
       </dl>
       <ScheduleTime row={row} now={now} />
       <NextUnlock row={row} now={now} hidden={masked} explore={explore} href={href} />
-      <div className={styles.action}><ScheduleAction claim={claim} href={href} symbol={symbol} explore={explore} /></div>
+      <div className={styles.action} data-payable={payable(row, row.beneficiary, now) || undefined}><ScheduleAction claim={claim} href={href} symbol={symbol} explore={explore} /></div>
       {!explore && assets.size > 1 && <div className={styles.coin}><CopyAddress inline value={row.coin_type} copyLabel="Copy coin type" /></div>}
     </article>;
   })}</div>;
