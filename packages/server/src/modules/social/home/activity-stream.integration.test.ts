@@ -145,6 +145,12 @@ test(
           );
         },
       );
+      await t.test("a trade says the market cap recorded with it, a commit never does, and nothing when none was", async () => {
+        const capOf = (page: HomeActivityStreamPage) => page.events.flatMap((event) => event.market_cap_usd === undefined ? [] : [[event.activity_id, event.market_cap_usd]]);
+        assert.deepEqual(capOf(await ok(await get("?limit=50"))), []);
+        await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = 45000.509 WHERE (checkpoint, tx_slot, event_slot, part) = (150, 2, 3, 1) OR kind = 'presale_commit'");
+        assert.deepEqual(capOf(await ok(await get("?limit=50"))), [["150:2:3:1", "45000.51"]]);
+      });
       await t.test(
         "timestamp ties paginate without duplicates while newer indexed events wait for a fresh traversal",
         async () => {

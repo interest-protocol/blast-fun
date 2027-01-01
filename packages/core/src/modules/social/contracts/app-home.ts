@@ -241,6 +241,11 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
+  last_trade: z.strictObject({
+    side: z.xor([z.null(), z.enum(["buy", "sell"])]),
+    usd: z.xor([z.null(), usdSchema]),
+    at_ms: feedItemDefinitions.millis,
+  }).optional().describe("The coin's newest trade of a cent or more, whenever it was, from the one source that has them all: its curve, or once graduated its own DEX pools. Which side, its dollars (every part of it in one transaction) and its time. side is null for a swap indexed without one, usd when a part has no price. Absent when it isn't certain, and from older servers."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, capped at 10000); null for any other coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   allowlisted: z.boolean().optional().describe("A presale: whether it has an allowlist, whose wallets alone can join, or join before anyone else. Absent for any other coin and from older servers."),

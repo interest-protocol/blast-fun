@@ -73,6 +73,7 @@ test("Activity emits a traversable cursor from one watermark observation while t
     sale_symbol: "SOLO",
     sale_name: "Solo",
     sale_icon_url: null,
+    market_cap_usd: null,
   };
   const db = {
     async read<Row extends QueryResultRow>(sql: string) {
