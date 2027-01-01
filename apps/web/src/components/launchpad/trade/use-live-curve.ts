@@ -112,7 +112,8 @@ export function useLiveCurve({ curve, controllers, rereadCurve, pushCurve, curve
     function tell(hint?: FreshnessHint) {
       if (hint) told = hint;
       if (!streaming || hint?.cause !== "hint") return look(hint);
-      arriving ??= setTimeout(() => {
+      if (arriving !== undefined) return;
+      arriving = setTimeout(() => {
         arriving = undefined;
         look(told);
       }, CURVE_ARRIVE_MS);
