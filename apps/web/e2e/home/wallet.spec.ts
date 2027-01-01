@@ -42,7 +42,8 @@ async function pick(page: Page, frame: Frame, query: string) {
   await root.getByRole("searchbox", { name: "Search your coins" }).fill(query);
   // The list narrows a moment after the typing: the row pressed is the coin asked for.
   await root.locator(".ws-cr", { hasText: query }).first().click();
-  await root.locator("#ws-wd-amt").waitFor();
+  // Ready to type the amount: the sheet does not take the focus back.
+  await root.locator("#ws-wd-amt").and(page.locator(":focus")).waitFor();
 }
 
 /** Enough time to observe the closing drawer without racing its CSS transition. */
@@ -128,6 +129,21 @@ test("desktop: a withdrawal the wallet approves after the drawer is closed sends
   assert.equal(await page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).count(), 0);
 });
 
+test("desktop: a coin picked while the drawer closes does not open it again", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page } = home;
+  await openWallet(home, "desktop", "Withdraw");
+  const root = drawer(page);
+  const coin = root.locator(".ws-cr", { hasText: "sui" }).first();
+  await coin.waitFor();
+  await slowDrawerExit(page, "2s");
+  await page.keyboard.press("Escape");
+  assert.equal(await root.getAttribute("data-closed"), "");
+  await coin.dispatchEvent("click");
+  assert.equal(await root.getAttribute("data-closed"), "", "it goes on closing");
+  await root.waitFor({ state: "detached" });
+});
+
 test("desktop: resizing while the wallet asks cancels the withdrawal, says so, and resets the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
@@ -201,6 +217,24 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await root.locator("#ws-wd-go").innerText(), "Not enough SUI");
     await root.locator("#ws-wd-go").click();
     await amount.and(home.page.locator(":focus")).waitFor();
+  });
+
+  test(`${frame}: what is typed right after ${frame === "phone" ? "a tap on" : "Enter or Space on"} a coin lands in the amount`, async (t: TestContext) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await openWallet(home, frame, "Withdraw");
+    const root = panel(home.page, frame);
+    const coin = root.locator(".ws-cr", { hasText: "sui" }).first();
+    for (const press of frame === "phone" ? [() => coin.tap()] : [() => coin.press("Enter"), () => coin.press("Space")]) {
+      await press();
+      await home.page.keyboard.type("2");
+      const amount = root.locator("#ws-wd-amt");
+      assert.equal(await amount.inputValue(), "2");
+      // The sheet had taken the focus back within a few frames.
+      await home.page.waitForTimeout(300);
+      assert.equal(await amount.and(home.page.locator(":focus")).count(), 1, "the cursor stays");
+      await root.getByRole("button", { name: /Change coin$/ }).click();
+      await coin.waitFor();
+    }
   });
 
   test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, async (t: TestContext) => {

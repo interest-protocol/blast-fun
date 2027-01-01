@@ -2,10 +2,13 @@
 
 import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+// react-doctor-disable-next-line react-doctor/no-flush-sync -- The field must be on screen within the press, or the sheet takes the focus back and a phone keeps its keypad shut; no view transition starts here.
+import { flushSync } from "react-dom";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import { focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import type { WalletWithdrawView, WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { focusWithdrawField } from "#web/components/blast-ui/blocks/home/wallet/withdraw-fields.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
@@ -207,11 +210,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       onQuery: setQuery,
       rows: rows?.map((coin) => heldCoinRow(coin, amountsHidden, "Withdraw")) ?? null,
       onPick: (key) => {
-        setCoinKey(key);
-        setAmount("");
-        setPreset(null);
-        setFailure(null);
-        focusWithdrawField("amount");
+        flushSync(() => {
+          setCoinKey(key);
+          setAmount("");
+          setPreset(null);
+          setFailure(null);
+        });
+        focusWithdrawField("amount", true);
       },
       note: heldCoinNote(rows, held, "No coins yet"),
     };

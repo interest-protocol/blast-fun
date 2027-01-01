@@ -127,6 +127,39 @@ test("a send that breaks off gives the button back, and says to check the wallet
 const attempt = { key: "all of it", requestId: "one", digest: "sent", earlier: false };
 const pending = async () => ({ status: "pending" as const, message: "Still confirming.", attempt });
 
+/** Presses the button and tells which field has the focus within the press, which opens a phone's keypad, and a frame later. */
+async function focusOf(button: HTMLElement) {
+  let within: string | undefined;
+  await act(async () => {
+    button.focus();
+    button.click();
+    within = document.activeElement?.id;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  return { within, after: document.activeElement?.id };
+}
+const labelled = (host: HTMLElement, label: RegExp) => [...host.querySelectorAll("button")].find((button) => label.test(button.getAttribute("aria-label") ?? ""))!;
+
+test("the press that picks a coin puts the cursor in the amount at once, and Change coin leaves a phone's keypad shut", async (t) => {
+  const { form, host, view } = await ready(t);
+  const change = await focusOf(labelled(host, /Change coin$/));
+  assert.notEqual(change.within, "ws-wd-q");
+  assert.equal(change.after, "ws-wd-q");
+  assert.equal(view().step, "list");
+  assert.deepEqual(await focusOf(labelled(host, /^USDC/)), { within: "ws-wd-amt", after: "ws-wd-amt" });
+  assert.equal(form().mark.symbol, "USDC");
+  assert.equal(form().amount, "", "the amount is emptied");
+  assert.equal(form().to, "0x" + "b".repeat(64), "the address is kept");
+});
+
+test("a press on what is wrong goes to that field with a phone's keypad shut", async (t) => {
+  const { button, form } = await ready(t);
+  for (const [field, set] of [["ws-wd-amt", () => form().onAmount("999")], ["ws-wd-to", () => { form().onAmount("2"); form().onTo("0x12"); }]] as const) {
+    await act(async () => set());
+    assert.deepEqual(await focusOf(button()), { within: "ws-wd-go", after: field });
+  }
+});
+
 test("a pending withdrawal stays checkable after its exact balance falls to zero", async (t) => {
   const { button, form, host, press, render, send, view } = await ready(t);
   await act(async () => form().onPreset(100));
