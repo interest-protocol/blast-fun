@@ -138,16 +138,17 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   // "Hide trades under $1": while it is on, a streamed dust trade takes no row and asks no read, so a
   // bot's burst cannot push the real trades off the list. Turning it off reads through the newest one skipped.
   // A tiny trade never takes a row, the switch on or off.
-  const [hideSmallTrades, setHideSmallTrades] = useSmallTrades("curve");
+  const smallTradeFilter = useSmallTrades("curve");
+  const [hideSmallTrades] = smallTradeFilter;
   const following = useRef<ReturnType<typeof followLiveTrades> | null>(null);
   // Only the table filters small Dev trades. Keep the chart and its marks in sync.
   const launcher = useLaunchWallet();
   const hidesLive = useEffectEvent((row: ActivityRow) => showTape &&
     isUnder(row, tradeFloor(hideSmallTrades && (!launcher || row.actor !== launcher))));
-  const smallTradeFilter = useMemo(() => [hideSmallTrades, (hide: boolean) => {
-    setHideSmallTrades(hide);
-    if (!hide) following.current?.showHidden();
-  }] as const, [hideSmallTrades, setHideSmallTrades]);
+  // The reader turns it off, and so does Back to a visit that had it off.
+  useEffect(() => {
+    if (!hideSmallTrades) following.current?.showHidden();
+  }, [hideSmallTrades]);
 
   // Only the newest page follows the stream; a link's page stays on its reads.
   const pools = start === null ? [...new Set(source.livePools ?? [])].filter((pool) => POOL_KEY.test(pool)).slice(0, 2) : [];
