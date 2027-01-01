@@ -478,6 +478,9 @@ for (const frame of ["desktop", "phone"] as const) {
     const amount = page.locator("[data-coin-focus]").filter({ visible: true });
     await amount.waitFor({ timeout: 30_000 });
     await page.clock.install();
+    // A browser's clock counts whole milliseconds. This one doesn't while a timer with a random wait fires, and
+    // `BigInt(Date.now())` in the vesting notices then throws.
+    await page.evaluate(() => { const now = Date.now; Date.now = () => Math.floor(now()); });
     await amount.fill("10");
     const press = page.locator("[data-trade]").filter({ visible: true });
     const again = press.filter({ hasText: "Price didn’t load. Try again" });
