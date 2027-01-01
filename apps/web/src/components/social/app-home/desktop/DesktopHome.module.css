@@ -50,7 +50,6 @@
 
 /* As many lanes as were picked, down to the compact laptop layout. */
 @container launches (width < 55rem) {
-  [data-blast-ui] .layouts { display: none; }
   .laneList {
     --lane-switch-height: 3.25rem;
     --lane-header-top: calc(var(--pin-top) + var(--lane-switch-height));

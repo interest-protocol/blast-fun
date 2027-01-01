@@ -41,8 +41,8 @@ export type DesktopTabsProps = Readonly<{
   /** The switch's keyboard shortcut ("G"). */
   viewKey?: string;
   /**
-   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), or on Launches the button for one more
-   * column (`AddColumn`), beside the view switch.
+   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), or on Launches the board's shape
+   * (`BoardLayout`), beside the view switch.
    */
   filters?: ReactNode;
   /** Display reorders tabs by pointer or keyboard. */

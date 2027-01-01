@@ -70,8 +70,7 @@ import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, shownRows } from "
 import { ageOf, trendingFiltersOn, withAge, withRange } from "../tab-filters";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { ThesesSide } from "./ThesesSide.tsx";
-import { AddColumn } from "#web/components/blast-ui/blocks/home/desktop/AddColumn.tsx";
-import { ColumnLayouts } from "#web/components/blast-ui/blocks/home/desktop/ColumnLayouts.tsx";
+import { BoardLayout } from "#web/components/blast-ui/blocks/home/desktop/BoardLayout.tsx";
 import { hasLayouts } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import { GridFilters, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
@@ -133,23 +132,15 @@ function Beside({ tab, on, children, ...side }: ComponentProps<typeof ThesesSide
 /** Four columns or more: the board takes the screen's height, and each column scrolls by itself. */
 const isArranged = ({ tab, view, columns }: HomeController) => tab === "launches" && view === "list" && hasLayouts(columns);
 
-/** Over the Launches board: how its columns stand, once there are enough to choose, and one more. */
-function BoardColumns({ home }: Readonly<{ home: HomeController }>) {
-  return <>
-    {isArranged(home) && <ColumnLayouts className={styles.layouts} layout={home.layout} onLayout={home.setLayout} />}
-    <AddColumn columns={home.columns} onAdd={home.addColumn} />
-  </>;
-}
-
 /**
- * The tabs row's Filters slot. Trending: its Filters. Launches as a list: its columns (each lane's title has its own
+ * The tabs row's Filters slot. Trending: its Filters. Launches as a list: its Layout (each lane's title has its own
  * filters). Launches as a grid (one lane's cards, no titles): the chosen lane's own filters, the same ones its title
  * opens. Theses: their order.
  */
 function TabsRowFilters({ home, filter, onFilter, ...open }: Pick<ComponentProps<typeof TabFilters>, "home" | "filter" | "open" | "onOpenChange" | "timeframe"> & Readonly<{ onFilter: (next: TabFilter) => void }>) {
   if (home.tab === "trending") return <TabFilters {...open} filter={filter} home={home} key="trending" onChange={onFilter} />;
   if (home.tab === "posts") return <ThesisOrderSwitch className={controls.control} home={home} />;
-  if (home.view !== "grid") return <BoardColumns home={home} />;
+  if (home.view !== "grid") return <BoardLayout changed={home.ownColumns} columns={home.columns} layout={home.layout} onColumns={home.setColumns} onLayout={home.setLayout} onReset={home.resetColumns} />;
   return <GridFilters home={home} key={home.lane} onOpenChange={open.onOpenChange} open={open.open} />;
 }
 

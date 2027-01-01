@@ -311,6 +311,11 @@ export const ColumnsIcon = (p: IconProps) => (
   <LineIcon {...p}><rect height="16" rx="2.5" width="18" x="3" y="4" /><path d="M9 4v16M15 4v16" /></LineIcon>
 );
 
+/** The shape of the board: columns side by side and one over another. */
+export const LayoutIcon = (p: IconProps) => (
+  <LineIcon {...p}><rect height="16" rx="2.5" width="18" x="3" y="4" /><path d="M10 4v16M10 12h11" /></LineIcon>
+);
+
 export const GridIcon = (p: IconProps) => (
   <LineIcon {...p}><rect height="6.5" rx="1.5" width="6.5" x="4" y="4" /><rect height="6.5" rx="1.5" width="6.5" x="13.5" y="4" /><rect height="6.5" rx="1.5" width="6.5" x="4" y="13.5" /><rect height="6.5" rx="1.5" width="6.5" x="13.5" y="13.5" /></LineIcon>
 );

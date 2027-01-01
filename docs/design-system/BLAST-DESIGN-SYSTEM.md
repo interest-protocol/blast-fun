@@ -593,7 +593,8 @@ preserving the writer’s line breaks and the three-line feed preview.
 
 Use the shared matte toolbar finish in both themes. Search and the List/Grid
 track sit slightly inset. Raise the selected segment. Positions and Following
-start flat and lift when selected, on Launches and on Trending alike. The shared desktop wallet, portfolio and
+start flat, and lift with a line in the ink colour round them when selected, on Launches
+and on Trending alike. The shared desktop wallet, portfolio and
 matte menu triggers have a low bevel at rest, except on Blast Original. While open they use the same
 lit surface as the selected filters. Hover brightens without moving. Press
 down briefly, then lift 1.5px on selection with a 140ms ease-out transition.

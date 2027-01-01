@@ -3,7 +3,6 @@
 import clsx from "clsx";
 import { useState } from "react";
 
-import { ExampleFollows } from "../RowFollow.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
@@ -54,7 +53,7 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
   };
   const shown = sort ? windowRows.toSorted((a, b) => figure(b) - figure(a)) : windowRows;
   return (
-    <ExampleFollows><div className={clsx("tr", styles.table)}>
+    <div className={clsx("tr", styles.table)}>
       <KitDefs />
       {bar ? <TrendingBar frame="desktop" {...controls} /> : null}
       {empty ? <HomeEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>} title={empty} /> : <DesktopTrending label={`Trending coins, ${timeframe}`}
@@ -66,6 +65,6 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
           setTimeout(() => setBusy(null), 1200);
         }}
         onSort={(key) => setSort((now) => (now === key ? null : key))} />}
-    </div></ExampleFollows>
+    </div>
   );
 }

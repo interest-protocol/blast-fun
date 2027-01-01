@@ -296,10 +296,8 @@
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--row-icon);
 }
 [data-phone-home] .row :global(.lr-soc) { color:var(--row-icon); }
-/* Follow's plus starts its 44px, so it stands beside Copy and clear of the price line. Copy's own reach over the rank,
-   which takes no press, leaves the ticker that much more. */
-[data-phone-home] .row .follow { padding-inline-start:.25rem; }
-[data-phone-home] .row .rank + .copy:not(.follow) { margin-inline-start:-.75rem; }
+/* Copy's own reach over the rank, which takes no press, leaves the ticker that much more. */
+[data-phone-home] .row .rank + .copy { margin-inline-start:-.75rem; }
 /* Bound both sides of the gap so a long ticker and the actions never share a tap. */
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
@@ -310,8 +308,8 @@
   [data-phone-home] .wrap .row { --trade-width:8.25rem; }
   /* Sell starts where Copy ends here. One pixel keeps their taps apart and moves no text. */
   [data-phone-home] .row .copy { right:1px; }
-  /* Follow's 44px start over the ticker's last letter, so eight letters stay whole. Its plus stands where it did. */
-  [data-phone-home] .row .follow { margin-inline-start:-.5rem; padding-inline-start:.75rem; }
+  /* Copy's 44px start over the ticker's last letter, so eight letters stay whole. */
+  [data-phone-home] .row .copy { margin-inline-start:-.5rem; }
 }
 @container phone-coin (width < 24rem) {
   /* Keep the symbol and Copy in place before and after wallet verification. */
@@ -374,23 +372,13 @@
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
 [data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
 [data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
-[data-phone-home] .wrap .row .follow { justify-content:flex-start; }
-/* Follow stands alone where the two would cut the ticker: a narrow phone, the quantum mark's row, a first buy's.
-   The coin page copies the address too. */
-[data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) .copy:not(.follow):has(+ .follow) { display:none; }
-@container phone-coin (width < 26.5rem) {
-  [data-phone-home] .wrap .row .copy:not(.follow):has(+ .follow + :global(.coinPostQuantumLink)) { display:none; }
-}
 @container phone-coin (width < 23rem) {
-  [data-phone-home] .wrap .row .copy:not(.follow):has(+ .follow) { display:none; }
-  [data-phone-home] .row .rank + .copy + .follow { margin-inline-start:-.25rem; }
-  @container phone-coin (width < 21rem) { [data-phone-home] .row .rank + .copy + .follow { margin-inline-start:-.75rem; } }
   [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) :global(.coinPostQuantumLink) { display:none; }
 }
-/* No Home list is this narrow: under 20rem the figures stand under the name (below), which leaves Follow its room. Only a
-   list in wider margins has neither. */
+/* No Home list is this narrow: under 20rem the figures stand under the name (below), which leaves Copy its room. Only a
+   list in wider margins goes without. The coin page copies the address too. */
 @media (width >= 20rem) {
-  @container phone-coin (width < 18rem) { [data-phone-home] .wrap .row .follow { display:none; } }
+  @container phone-coin (width < 18rem) { [data-phone-home] .wrap .row .copy { display:none; } }
 }
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
 [data-phone-home] .wrap .tile { transform:translateX(2px); } /* On the page's left line, with the tabs and buttons above. */
@@ -428,9 +416,6 @@
   [data-density="focus"] [data-phone-home] .wrap .row :global(.k-row-main) { align-self:center; min-block-size:0; }
   [data-density="focus"] [data-phone-home] .wrap .row .figures:global(.lr-end) { top:var(--row-clear); }
   [data-density="focus"] [data-phone-home] .wrap .actions { bottom:var(--row-clear); }
-  /* Follow stands alone beside the bigger name, as on a narrow phone. */
-  [data-density="focus"] [data-phone-home] .wrap .row .copy:not(.follow):has(+ .follow) { display:none; }
-  [data-density="focus"] [data-phone-home] .row .rank + .copy + .follow { margin-inline-start:-.25rem; }
   /* Without Buy the figures stand level with the name's middle. */
   [data-density="focus"] [data-phone-home] :global([data-hide~="buy"]) .wrap .row .figures:global(.lr-end) { top:calc(50% - .5rem); }
   [data-density="focus"] [data-phone-home] .wrap > .row > [data-signals] { top:calc(var(--row-clear) - .25rem); inset-inline-end:calc(var(--trade-width) - 1.5rem); }

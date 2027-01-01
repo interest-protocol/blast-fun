@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addColumn, hideParts, MOST_COLUMNS, NO_PARTS, partsText, pickColumn, removeColumn, savedColumns, savedParts, startParts } from "./launch-columns.ts";
+import { addColumn, hideParts, MOST_COLUMNS, NO_PARTS, partsText, pickColumn, placeColumn, removeColumn, savedColumns, savedParts, startParts } from "./launch-columns.ts";
 
 const BLAST = ["new", "graduating", "graduated"] as const;
 
@@ -27,6 +27,15 @@ test("the board holds one to six columns, none twice", () => {
   assert.deepEqual(removeColumn(["live"], "live"), ["live"], "the last one stays");
   assert.deepEqual(savedColumns(["live"]), ["live"]);
   for (const bad of [[], "new", ["watchlist"]]) assert.equal(savedColumns(bad), null, String(bad));
+});
+
+test("a column is put where it is dropped, and a list that was off comes in only among the ones that are on", () => {
+  assert.deepEqual(placeColumn(BLAST, "graduated", 0), ["graduated", "new", "graduating"]);
+  assert.deepEqual(placeColumn(BLAST, "new", 7), ["graduating", "graduated", "new"], "dropped among the ones that are off, it is the last");
+  assert.deepEqual(placeColumn(BLAST, "live", 1), ["new", "live", "graduating", "graduated"]);
+  assert.equal(placeColumn(BLAST, "live", 3), BLAST);
+  const six = ["new", "graduating", "graduated", "movers", "holders", "live"] as const;
+  assert.equal(placeColumn(six, "positions", 0), six, "no seventh");
 });
 
 test("a saved list this version does not know costs only its own place", () => {
