@@ -330,6 +330,33 @@ test("an estimate our server prices is asked at most every 5 s, whatever trades"
   await h.close();
 });
 
+test("amounts quoted earlier share the server's 5 s after a trade, and a refusal's wait", async (t) => {
+  const h = await harness(t, {});
+  const answer = estimated(false, h.now);
+  const show = (amount: number) => h.ask(buy(amount), { now: true, watch: PAIR });
+  for (const amount of [100, 200, 300]) {
+    await show(amount);
+    await h.answer(answer);
+  }
+  await h.advance(TRADE_QUOTE_SERVER_MOVED_MS + 1_000);
+  traded();
+  await h.advance(0);
+  assert.equal(h.asked.length, 4, "the amount shown is asked at once");
+  await show(100);
+  await h.answer(answer); // to the ask left behind, already dropped
+  await h.advance(TRADE_QUOTE_SERVER_MOVED_MS - 1);
+  assert.equal(h.asked.length, 4, "the one come back to waits out the same 5 s");
+  await h.advance(1);
+  assert.equal(h.asked.length, 5);
+  await h.answer(() => ({ status: "refused", code: "rate_limited", retryAfterSeconds: 9 }));
+  await show(200);
+  await h.advance(8_999);
+  assert.equal(h.asked.length, 5, "a refusal holds the other amounts too");
+  await h.advance(1);
+  assert.equal(h.asked.length, 6);
+  await h.close();
+});
+
 test("a trade told never asks under a trade under way, nor before a refusal's wait is over", async (t) => {
   const h = await harness(t, {});
   const answer = estimated(true, h.now);

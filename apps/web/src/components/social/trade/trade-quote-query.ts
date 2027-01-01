@@ -12,7 +12,7 @@ import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/web/
 
 import { useSocialViewer } from "../SignInGate";
 import { watchTrades } from "../home/activity-hints.ts";
-import { DEFAULT_TRADE_QUOTE_POLICY, movedQuoteDueInMs, TRADE_QUOTE_SETTLE_MS, tradeQuoteDueInMs, tradeQuoteKey, type TradeQuoteFailure, type TradeQuotePolicy, type TradeQuoteRead, type TradeQuoteSnapshot } from "./trade-quotes";
+import { DEFAULT_TRADE_QUOTE_POLICY, movedQuoteDueInMs, TRADE_QUOTE_SERVER_MOVED_MS, TRADE_QUOTE_SETTLE_MS, tradeQuoteDueInMs, tradeQuoteKey, type TradeQuoteFailure, type TradeQuotePolicy, type TradeQuoteRead, type TradeQuoteSnapshot } from "./trade-quotes";
 
 /**
  * The one trade-quote engine (OA-38; the rules are `trade-quotes.ts`): a
@@ -210,6 +210,8 @@ function useTradeQuoteLiveness(
   const latest = useRef({ quote: dueQuote, failure: dueFailure, routed, policy, askedAt, watched });
   /** When the watched pair last traded, as far as it was told. */
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
+  /** When our server may next be asked because of a trade, whichever amount is shown: its floor after the last answer, or a refusal's wait. */
+  const serverFreeAt = useRef(0);
   const reschedule = useRef<() => void>(() => undefined);
   const [clockMs, setClockMs] = useState(Date.now);
   useEffect(() => {
@@ -217,6 +219,12 @@ function useTradeQuoteLiveness(
   });
   useEffect(() => {
     const clock = timers.current;
+    const shown = latest.current;
+    if (shown.failure !== null) {
+      serverFreeAt.current = Math.max(serverFreeAt.current, errorUpdatedAt + (tradeQuoteDueInMs(shown, errorUpdatedAt, shown.policy) ?? 0));
+    } else if (!shown.routed && shown.quote !== null) {
+      serverFreeAt.current = Math.max(serverFreeAt.current, dataUpdatedAt + TRADE_QUOTE_SERVER_MOVED_MS);
+    }
     let handle: unknown;
     const cancel = () => {
       if (handle !== undefined) clock.clear(handle);
@@ -231,10 +239,10 @@ function useTradeQuoteLiveness(
       const own = tradeQuoteDueInMs(state, answeredAt, state.policy);
       if (own === null) return;
       // A failure keeps its own wait, however many trades are told.
-      const follows = state.failure === null && state.watched !== null;
-      const due = Math.min(own, (follows ? movedQuoteDueInMs(state, state.askedAt, movedAt.current, state.policy) : null) ?? own);
+      const moved = state.failure === null && state.watched !== null ? movedQuoteDueInMs(state, state.askedAt, movedAt.current, state.policy) : null;
+      const movedDeadline = moved === null ? Infinity : Math.max(answeredAt + moved, serverFreeAt.current);
       const busy = error instanceof QuoteBusyRefusal;
-      const deadline = answeredAt + due + (busy ? error.retryJitterMs : 0);
+      const deadline = Math.min(answeredAt + own + (busy ? error.retryJitterMs : 0), movedDeadline);
       const retry = () => {
         handle = undefined;
         if (document.visibilityState === "hidden") return;
@@ -243,6 +251,8 @@ function useTradeQuoteLiveness(
           handle = clock.after(retry, deadline - Date.now());
           return;
         }
+        // Counted from the ask, so an amount shown while this one is out waits too.
+        if (!state.routed) serverFreeAt.current = Math.max(serverFreeAt.current, Date.now() + TRADE_QUOTE_SERVER_MOVED_MS);
         void refetch();
       };
       handle = clock.after(retry, Math.max(0, deadline - Date.now()));
