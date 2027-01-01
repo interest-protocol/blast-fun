@@ -3873,9 +3873,9 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     // What the background pass keeps warm is what these two can show: accounts that coins still wait for, and public devs.
     const warmed = async () => (await readHomeXIds({ replica, primary })).filter((id) => [subject, other, busy, "x-maya"].includes(id));
     assert.deepEqual(await warmed(), [busy, other, "x-maya", subject], "the newest coin's account first, of either kind");
-    // Maya launches MID for an account: until that account claims it, the coin names the account and not Maya.
+    // Maya launches MID and CUT for an account: until that account claims them, neither names Maya.
     await admin.query("UPDATE coins SET metadata = '{}' WHERE coin_type = $1", [claimed.coin_type]);
-    await admin.query("UPDATE coins SET launcher = $1 WHERE coin_type = $2", [W.mayaA, mid.coin_type]);
+    await admin.query("UPDATE coins SET launcher = $1 WHERE coin_type = ANY($2)", [W.mayaA, [mid.coin_type, cut.coin_type]]);
     assert.deepEqual(await warmed(), [busy, other, subject]);
     await admin.query("UPDATE coins SET metadata = jsonb_build_object('dev', $1::text) WHERE coin_type = $2", [W.mayaA, claimed.coin_type]);
     await admin.query("UPDATE coins SET creator = $1 WHERE coin_type = $2", [W.anon, alone.coin_type]);

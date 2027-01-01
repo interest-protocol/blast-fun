@@ -22,10 +22,14 @@ const DEV_ACCOUNTS_SQL = `SELECT devs.account_id, devs.newest_ms FROM (
 ) AS devs`;
 assertChainReadThroughViews(DEV_ACCOUNTS_SQL);
 
-/** Published launches made for an X account. The replica role cannot read this table. */
-const MADE_FOR_SQL = `SELECT d.coin_type, d.creator_x_subject AS x_subject FROM social_launch_drafts d
+/** Launches made for an X account: without one while the draft is not marked published, as Home reads it. The replica role cannot read this table. */
+const MADE_FOR_SQL = `(SELECT d.coin_type, d.creator_x_subject AS x_subject FROM social_launch_drafts d
   WHERE d.published_launch_id IS NOT NULL AND d.creator_x_subject IS NOT NULL
-  ORDER BY d.published_at DESC LIMIT ${MOST_COINS}`;
+  ORDER BY d.published_at DESC LIMIT ${MOST_COINS})
+  UNION ALL
+  (SELECT p.coin_type, NULL::text FROM social_launch_drafts p
+  WHERE p.coin_type IS NOT NULL AND p.published_launch_id IS NULL AND p.creator_x_commitment IS NOT NULL
+  ORDER BY p.updated_at DESC LIMIT ${MOST_COINS})`;
 
 /** Once a wallet has claimed such a coin, Home names that wallet and not the account. */
 const UNCLAIMED_SQL = `SELECT c.coin_type, c.created_at_ms FROM chain_read_v1.coins c WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NULL AND ${liveCoinSql("c.coin_type")}`;
@@ -33,7 +37,7 @@ assertChainReadThroughViews(UNCLAIMED_SQL);
 
 /** The X ids whose followers Home can show (`home/creator-facts.ts`): of the accounts that unclaimed coins were made for, and of public devs who don't hide their X. Newest coins first. */
 export async function readHomeXIds({ replica, primary }: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>): Promise<readonly string[]> {
-  const { rows: made } = await primary.read<{ coin_type: string; x_subject: string }>(MADE_FOR_SQL);
+  const { rows: made } = await primary.read<{ coin_type: string; x_subject: string | null }>(MADE_FOR_SQL);
   const { rows: open } = await replica.read<{ coin_type: string; created_at_ms: string }>(UNCLAIMED_SQL, [made.map((row) => row.coin_type)]);
   const { rows: devs } = await replica.read<{ account_id: string; newest_ms: string }>(DEV_ACCOUNTS_SQL, [open.map((row) => row.coin_type)]);
   const { rows: linked } = await primary.read<{ account_id: string; x_subject: string | null }>(X_IDS_SQL, [devs.map((row) => row.account_id)]);
