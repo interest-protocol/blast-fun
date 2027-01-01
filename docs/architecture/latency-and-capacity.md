@@ -7,7 +7,10 @@ are already about 667 requests a second at the edge.
 
 These change only by an explicit owner decision about freshness and cost:
 
-- at least 5 seconds between two freshness reads;
+- at least 5 seconds between two freshness reads of our origin;
+- a trade panel with an amount typed follows the live socket, as Jose asked on 2027-01-01: after a trade of its coin it reads
+  the curve from a Sui node at most once a second, a Cetus route at most every 3 seconds, and a quote our server prices at
+  most every 5 seconds;
 - a 30-second poll for visible tabs;
 - public discovery stays fresh for 10 seconds at the edge and may be served stale for 20 more;
 - a listed coin's or graduated sale's first chart view may draw edge copies up to 5 minutes old, marked as

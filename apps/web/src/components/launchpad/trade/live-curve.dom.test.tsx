@@ -27,10 +27,11 @@ const { useLiveCurve } = await import("./use-live-curve");
 const { indicativeEstimate } = await import("./curve-trade-rail-model");
 type Session = ReturnType<typeof useCurveTrade>;
 
-const realNow = Date.now;
+/* The clock stands still unless a test moves it, so a busy machine never lets a gap pass by itself. */
+const start = Date.now();
 let skew = 0;
-Date.now = () => realNow() + skew;
-const wait = () => { skew += 5_000; };
+Date.now = () => start + skew;
+const wait = (ms = 5_000) => { skew += ms; };
 
 async function mount(t: TestContext) {
   const fixture = createTradeFixtureChain();
@@ -133,10 +134,10 @@ test("nothing is read without an amount or behind a closed panel, and either cat
   await page.flush();
   assert.equal(page.reads.n, reads, "a panel reopened at once reads nothing again");
   await page.told();
-  assert.equal(page.reads.n, reads, "nor does a trade right after it: that waits for the five seconds");
+  assert.equal(page.reads.n, reads, "nor does a trade right after it: that waits for the second between two reads");
 });
 
-test("a trade missed while the amount was retyped shows once the five seconds are over", async (t) => {
+test("a trade missed while the amount was retyped shows once a second has passed", async (t) => {
   const page = await mount(t);
   await page.type("1");
   wait();
@@ -301,21 +302,57 @@ test("a closed panel stops the read it left out, and reads again when it opens",
   await act(async () => release());
 });
 
-test("a burst of trades reads once in five seconds", async (t) => {
+test("trades in a row are read once a second, and the last one shows", async (t) => {
   const page = await mount(t);
   await page.type("1");
-  const reads = page.reads.n;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   wait();
+  const reads = page.reads.n;
   for (let trade = 0; trade < 8; trade += 1) {
     buyBySomeoneElse(page);
     await page.told();
   }
   assert.equal(page.reads.n, reads + 1);
+  const before = page.text();
+  wait(999);
+  t.mock.timers.tick(999);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 1);
+  wait(1);
+  t.mock.timers.tick(1);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 2, "one second later, not at the next poll");
+  assert.notEqual(page.text(), before);
+});
+
+test("a node that fails rests five seconds, however many trades are told", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const before = page.text();
+  page.reads.fail = true;
+  wait();
+  await page.told();
+  const reads = page.reads.n;
+  for (let second = 0; second < 4; second += 1) {
+    wait(1_000);
+    t.mock.timers.tick(1_000);
+    await page.told();
+  }
+  assert.equal(page.reads.n, reads);
+  page.reads.fail = false;
+  buyBySomeoneElse(page);
+  wait(1_000);
+  t.mock.timers.tick(1_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 1);
+  assert.notEqual(page.text(), before);
 });
 
 test("a failed read keeps the price and the panel", async (t) => {
   const page = await mount(t);
   await page.type("1");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const before = page.text();
   page.reads.fail = true;
   wait();
@@ -325,8 +362,32 @@ test("a failed read keeps the price and the panel", async (t) => {
   page.reads.fail = false;
   buyBySomeoneElse(page);
   wait();
-  await page.poll();
+  t.mock.timers.tick(5_000);
+  await page.flush();
   assert.notEqual(page.text(), before, "the next read still goes out");
+});
+
+test("the rest after a failure holds on the second look and through an amount typed again", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  wait();
+  await page.told();
+  page.reads.fail = true;
+  wait(3_000);
+  t.mock.timers.tick(3_000);
+  await page.flush();
+  const reads = page.reads.n;
+  wait(1_000);
+  t.mock.timers.tick(1_000);
+  await page.told();
+  await page.type("");
+  await page.type("1");
+  assert.equal(page.reads.n, reads);
+  wait(4_000);
+  t.mock.timers.tick(4_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 1);
 });
 
 test("an older answer never replaces a newer one, from a re-read or a refresh", async (t) => {
