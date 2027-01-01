@@ -50,7 +50,11 @@ const SUI_PRICE = {
   prices: [{ presale_id: null, coin_type: `0x${"2".padStart(64, "0")}::sui::SUI`, tier: "5m", from_ms: NOW - HOUR, points: [], price_usd: "0.57", price_24h_usd: null, change_24h_bps: null, day_open_ms: null, day_open_usd: null }],
 };
 
-test.beforeEach(() => localStorage.clear());
+test.beforeEach(() => {
+  localStorage.clear();
+  // Each test is a visit of its own: the page reopens on the list it was left on.
+  window.history.replaceState(null, "");
+});
 
 type Answer = Response | (() => Response | Promise<Response>);
 
@@ -111,6 +115,8 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
     await act(async () => { root.unmount(); });
     client.clear();
     container.remove();
+    // The next visit is a new history entry, which opens on every list.
+    window.history.replaceState(null, "");
   };
   t.after(leave);
   /** The switch over the page. */

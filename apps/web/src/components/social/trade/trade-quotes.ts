@@ -19,14 +19,17 @@ import { requoteInMs } from "../trades/trade-quote-view";
  * - **kept fresh**: an offered quote is asked again `REQUOTE_MARGIN_MS` before
  *   its `quote_id` expires (20 s), never while a trade runs; an estimate
  *   priced from the browser's route (`routed`) is asked again every
- *   `shownRefreshMs` where the surface wants it (a server answer that is only
- *   shown is not: no idle server re-quote); `rate_limited` after its
- *   `Retry-After`; another failure after `retryMs`, where the surface wants it.
+ *   `shownRefreshMs` where the surface wants it, and one priced by our server
+ *   every `serverRefreshMs`, which is longer because each ask costs the server;
+ *   `rate_limited` after its `Retry-After`; another failure after `retryMs`,
+ *   where the surface wants it.
  */
 
 export const TRADE_QUOTE_DEBOUNCE_MS = 250;
 /** An estimate priced from the browser's route is asked again this often while it is on screen (the swap and Blast mode's composer). */
 export const TRADE_QUOTE_SHOWN_REFRESH_MS = 20_000;
+/** An estimate only our server can price (an Aftermath coin, a pair Cetus does not route) is asked again this often while it is on screen. */
+export const TRADE_QUOTE_SERVER_REFRESH_MS = 60_000;
 /** A failed or refused quote is asked again after this long, or its `Retry-After` (Blast mode's composer). */
 export const TRADE_QUOTE_RETRY_MS = 5_000;
 /** `rate_limited` without a `Retry-After` is asked again after this long. */
@@ -65,8 +68,10 @@ export function tradeQuoteKey(request: SocialTradeQuoteRequest, scope = ""): str
 export type TradeQuotePolicy = Readonly<{
   /** The pause in typing before a question is asked. */
   debounceMs: number;
-  /** A shown-only quote is asked again after this long; null: never. */
+  /** A browser-routed estimate is asked again after this long; null: never. */
   shownRefreshMs: number | null;
+  /** The same for one our server priced; null: never. */
+  serverRefreshMs: number | null;
   /** A failure other than `rate_limited` is asked again after this long; null: never. */
   retryMs: number | null;
   /** `rate_limited` without a `Retry-After` is asked again after this long. */
@@ -77,6 +82,7 @@ export type TradeQuotePolicy = Readonly<{
 export const DEFAULT_TRADE_QUOTE_POLICY: TradeQuotePolicy = {
   debounceMs: TRADE_QUOTE_DEBOUNCE_MS,
   shownRefreshMs: null,
+  serverRefreshMs: null,
   retryMs: null,
   rateLimitedMs: TRADE_QUOTE_RATE_LIMITED_MS,
 };
@@ -107,12 +113,12 @@ function quoteBusyRetryMs(seconds: number | null): number {
 
 /**
  * When what is on screen is asked again, from `nowMs`: an offered quote 2 s
- * before it expires (at least 1 s on), a browser-routed estimate after `shownRefreshMs`
+ * before it expires (at least 1 s on), an estimate after `shownRefreshMs` or `serverRefreshMs`, by who priced it
  * (a coin not trading yet, or a pool out for a moment, is retried until it is; `no_pool` is not: nothing routes it, so
  * it waits for another amount or pair), `rate_limited` after its `Retry-After`,
  * `pool_unavailable` and `service_unavailable` after their `Retry-After` or 5 s on every surface, `busy` after its own
  * growing wait and then no more (`busyQuoteWaitMs`), another failure after
- * its `Retry-After` or `retryMs` where the surface re-asks failures. Null:
+ * its `Retry-After` or `retryMs` where the surface re-asks failures, else at the pace of the estimate still shown. Null:
  * not until the question changes.
  */
 export function tradeQuoteDueInMs(
@@ -120,17 +126,31 @@ export function tradeQuoteDueInMs(
   nowMs: number,
   policy: TradeQuotePolicy,
 ): number | null {
-  if (state.failure !== null) return failureDueInMs(state.failure, policy);
+  if (state.failure !== null) return failureDueInMs(state.failure, state, policy);
   if (state.quote === null) return null;
-  return requoteInMs(state.quote, nowMs) ?? (["not_tradable", "pool_unavailable"].includes(state.quote.unavailable_reason ?? "") ? TRADE_QUOTE_RETRY_MS : state.routed === true ? policy.shownRefreshMs : null);
+  const due = requoteInMs(state.quote, nowMs);
+  if (due !== null) return due;
+  const reason = state.quote.unavailable_reason;
+  if (reason === "not_tradable" || reason === "pool_unavailable") return TRADE_QUOTE_RETRY_MS;
+  return shownRefreshMs(state, policy);
 }
 
-function failureDueInMs({ code, retryAfterSeconds, waitMs }: TradeQuoteFailure, policy: TradeQuotePolicy): number | null {
-  const after = retryAfterSeconds === null ? null : retryAfterSeconds * 1_000;
-  if (code === "busy") return waitMs ?? null;
-  if (code === "quote_busy") return quoteBusyRetryMs(retryAfterSeconds);
-  if (code === "rate_limited") return after ?? policy.rateLimitedMs;
+type ShownEstimate = Readonly<{ quote: SocialTradeQuote | null; routed?: boolean }>;
+
+function failureDueInMs(failure: TradeQuoteFailure, shown: ShownEstimate, policy: TradeQuotePolicy): number | null {
+  const after = failure.retryAfterSeconds === null ? null : failure.retryAfterSeconds * 1_000;
+  if (failure.code === "busy") return failure.waitMs ?? null;
+  if (failure.code === "quote_busy") return quoteBusyRetryMs(failure.retryAfterSeconds);
+  if (failure.code === "rate_limited") return after ?? policy.rateLimitedMs;
   // A moved pool or an outage passes: ask again on its own, so no surface needs a Retry button for it.
-  if (code === "pool_unavailable" || code === "service_unavailable") return after ?? TRADE_QUOTE_RETRY_MS;
-  return policy.retryMs === null ? null : (after ?? policy.retryMs);
+  if (failure.code === "pool_unavailable" || failure.code === "service_unavailable") return after ?? TRADE_QUOTE_RETRY_MS;
+  // An answer still on screen must not stand forever because one refresh failed: it keeps its own pace.
+  const retryMs = policy.retryMs ?? (shown.quote === null ? null : shownRefreshMs(shown, policy));
+  return retryMs === null ? null : (after ?? retryMs);
+}
+
+/** How often an estimate on screen is asked again, by who priced it. */
+function shownRefreshMs({ quote, routed }: ShownEstimate, policy: TradeQuotePolicy): number | null {
+  if (routed === true) return policy.shownRefreshMs;
+  return quote?.unavailable_reason === null ? policy.serverRefreshMs : null;
 }

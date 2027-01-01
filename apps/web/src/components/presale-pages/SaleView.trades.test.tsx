@@ -88,6 +88,9 @@ async function selectTrades(container: HTMLElement) {
   await act(async () => tab.dispatchEvent(testEvent("click")));
 }
 
+// Each test is a visit of its own: a sale reopens with the tab and the switch it was left with.
+test.beforeEach(() => window.history.replaceState(null, ""));
+
 test("confirmed presale trades update the list and headline without a read, including with Holders selected", async (t) => {
   t.mock.method(Math, "random", () => 0);
   /** The socket the page reopens, under a budget: a bare await on this promise would hang for ever. */
@@ -174,7 +177,7 @@ test("confirmed presale trades update the list and headline without a read, incl
       source?.emit("hint", { type: "activity", activity_id: "101:0:4294967295:0", kind: "trade_buy", presale_id: ID, timestamp_ms: now });
     });
     await settle();
-    assert.match(panel() ?? "", /0x2222…2222/, "the new buy appears without remounting the page");
+    await waitFor(() => /0x2222…2222/.test(panel() ?? ""), "the new buy, without remounting the page");
     assert.equal(headline.firstElementChild?.textContent, "Last trade", "the amount says what it is");
     assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy 1.23\u00a0SUI");
     assert.equal(status(), "New large buy");
@@ -315,7 +318,7 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
   await act(async () => { await client.invalidateQueries(); await settleQueries(client); });
   assert.match(container.querySelector('ol[aria-label="Recent trades"]')?.textContent ?? "", /Sell/);
   assert.equal(enters(), 0, "the background snapshot replaces the tape silently");
-  const socket = live.sockets[0]!;
+  const socket = await waitFor(() => live.sockets[0], "the market socket");
   await act(async () => {
     socket.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
     socket.emit("hint", { type: "pong", presale_checkpoint: 102 });
@@ -352,7 +355,7 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
   await act(async () => root.render(view(0)));
   await selectTrades(container);
   await act(async () => settleQueries(client));
-  const socket = live.sockets[0]!;
+  const socket = await waitFor(() => live.sockets[0], "the market socket");
   await act(async () => {
     socket.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
     socket.emit("hint", { type: "pong", presale_checkpoint: 100 });

@@ -10,6 +10,7 @@ import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.
 import { useCommitmentCues } from "./use-commitment-cues.ts";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { fundingCap } from "./catalog-model";
 
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
@@ -478,6 +479,7 @@ const WINDOWS: readonly SegItem<PresaleMomentumWindow>[] = [{ value: "5m", label
 
 function Momentum({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const [win, setWin] = useState<PresaleMomentumWindow>("1h");
+  useListContent("sale:momentum", win, setWin, { restoreOnMount: true });
   const m = detail.momentum[win];
   const money = (usd: string | null, atoms: string | null) => qm(quoteOf(detail.presale), { usd, atoms }, readsInCoin(quoteOf(detail.presale)) ? 2 : 0) ?? "Unavailable";
   const usdAvailable = !m.commits || m.average_usd !== null;
@@ -1427,6 +1429,11 @@ export function SaleView({
   const tabBody = useRef<HTMLDivElement>(null);
   useFeedbackReveal(tab, tabBody);
   const [filters, setFilters] = useState({ following: false, big: false });
+  // Back from a backer or a coin opens the list as it was left.
+  useListContent(trading ? null : "sale:" + sale.presale_id, { tab, filters }, (saved) => {
+    setTab(saved.tab);
+    setFilters(saved.filters);
+  }, { restoreOnMount: true });
   useEffect(() => {
     const show = () => {
       setTab("backers");

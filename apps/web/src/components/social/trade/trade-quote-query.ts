@@ -109,6 +109,15 @@ function forgetBusy(client: QueryClient, queryKey: readonly unknown[]): void {
   if (question) busyAnswers.delete(question);
 }
 
+/**
+ * While a new request is asked, the last answer stays readable as `shown` (never as the new request's). Not once the
+ * request has failed: an older question's price would pass for this one's each time it is asked again.
+ */
+function olderAnswer(client: QueryClient, queryKey: readonly unknown[]) {
+  const failed = (questionOf(client, queryKey)?.state.errorUpdateCount ?? 0) > 0;
+  return failed ? undefined : keepPreviousData;
+}
+
 const failureOf = (error: unknown): TradeQuoteFailure =>
   error instanceof PublicError ? { ...(error instanceof BusyRefusal ? { waitMs: error.waitMs } : {}), code: error.code, retryAfterSeconds: error.retryAfterSeconds, ...(error.requestId ? { requestId: error.requestId } : {}), ...(error.httpStatus !== null ? { httpStatus: error.httpStatus } : {}) } : { code: null, retryAfterSeconds: null };
 
@@ -163,8 +172,7 @@ export function useTradeQuoteQuery(options: TradeQuoteOptions): TradeQuoteState 
       // Focus and reconnect ask nothing: the answer's own due time does.
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
-      // While a new request is asked, the last answer stays readable as `shown` (never as the new request's).
-      placeholderData: keepPreviousData,
+      placeholderData: olderAnswer(client, quoteRead.queryKey),
     },
     client,
   );
@@ -192,11 +200,18 @@ function quoteQueryOptions(request: SocialTradeQuoteRequest | null, read: TradeQ
       if (request === null) throw new QueryTransientError("Nothing to quote.");
       const at = Date.now();
       const answer = await read(request, signal);
+      // Nobody waits for it any more: it counts for nothing, and doesn't start the count over either.
+      signal.throwIfAborted();
       if (answer.status === "refused" && answer.code === "busy") {
         const question = questionOf(client, queryKey);
         const answers = (question ? busyAnswers.get(question) ?? 0 : 0) + 1;
-        if (question && !signal.aborted) busyAnswers.set(question, answers);
-        throw new BusyRefusal(answers, answer);
+        const refusal = new BusyRefusal(answers, answer);
+        if (question) {
+          busyAnswers.set(question, answers);
+          // Nobody asks for the next price now but the trader, so the last one goes: left on screen it would pass for today's.
+          if (refusal.waitMs === null) question.setState({ data: undefined, dataUpdatedAt: 0 });
+        }
+        throw refusal;
       }
       forgetBusy(client, queryKey);
       if (answer.status === "ok") return { quote: answer.quote, at, routed: answer.routed === true };
@@ -256,7 +271,8 @@ function useTradeQuoteLiveness(
           handle = clock.after(retry, deadline - Date.now());
           return;
         }
-        void refetch();
+        // Another ticket with the same question may have asked already: its answer serves both.
+        void refetch({ cancelRefetch: false });
       };
       handle = clock.after(retry, Math.max(0, deadline - Date.now()));
     };

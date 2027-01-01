@@ -65,12 +65,12 @@ function feeRequiredOf(error: Record<string, unknown>): TradeFeeRequired | null 
  * while Blast is busy carries the same idempotency key, so it is one trade.
  */
 export function createTrade(options: SocialApiOptions, body: SocialTradeRequest): Promise<CreatedTrade> {
-  return whileBusy(() => sendCreateTrade(options, body), options);
+  return whileBusy((sameAccount) => sendCreateTrade(options, body, sameAccount), options);
 }
 
-async function sendCreateTrade(options: SocialApiOptions, body: SocialTradeRequest): Promise<CreatedTrade> {
+async function sendCreateTrade(options: SocialApiOptions, body: SocialTradeRequest, sameAccount: () => boolean): Promise<CreatedTrade> {
   const auth = await socialRequestAuth(options.getAccessToken);
-  if (!auth) return { status: "error", code: "authentication_unavailable" };
+  if (!auth || !sameAccount()) return { status: "error", code: "authentication_unavailable" };
   let response: Response;
   try {
     response = await (options.fetch ?? gatedFetch)(SOCIAL_TRADES_PATH, {

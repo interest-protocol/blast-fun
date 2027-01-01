@@ -39,6 +39,7 @@ import {
   tradeTarget,
   type TradeTarget,
 } from "./trade-session.ts";
+import { useLiveCurve } from "./use-live-curve.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
 /** Home's quick buy: Buy's amount and slippage, and the wallet coin it pays with when only that one covers. */
@@ -258,6 +259,7 @@ function useCurveRail(
   } } };
   return (
     <TradeRail
+      live={<LiveCurve />}
       session={{ ...session, controllers }}
       coin={coin}
       asset={
@@ -283,6 +285,13 @@ function useCurveRail(
       }}
     />
   );
+}
+
+/** Part of the market ticket: a limit or DCA shows no curve price, and a closed ticket keeps none. */
+function LiveCurve() {
+  const session = useCurveTrade();
+  useLiveCurve(session, session.direction, use(CoinTradeVisibility));
+  return null;
 }
 
 /**

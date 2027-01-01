@@ -58,7 +58,7 @@ type CreateApiInit = Readonly<{ method: "GET" | "PUT" | "POST" | "DELETE"; json?
 
 /** As `callSocialApi`: an action is sent again while Blast is busy. */
 export function call<Body>(options: CreateApiOptions, path: string, init: CreateApiInit, contract: SocialResponseBody<Body>): Promise<CreateApiResult<Body>> {
-  const send = () => sendCall(options, path, init, contract);
+  const send = (sameAccount = () => true) => sendCall(options, path, init, contract, sameAccount);
   return init.method === "GET" ? send() : whileBusy(send, options);
 }
 
@@ -67,9 +67,10 @@ async function sendCall<Body>(
   path: string,
   init: CreateApiInit,
   contract: SocialResponseBody<Body>,
+  sameAccount: () => boolean,
 ): Promise<CreateApiResult<Body>> {
   const auth = await socialRequestAuth(options.getAccessToken);
-  if (!auth) return { status: "error", code: "authentication_unavailable" };
+  if (!auth || !sameAccount()) return { status: "error", code: "authentication_unavailable" };
   const headers: Record<string, string> = { ...auth.headers };
   if (init.json !== undefined) headers["content-type"] = "application/json";
   if (init.raw) headers["content-type"] = init.raw.type;
@@ -160,12 +161,12 @@ export function oneAtATime(): <Result>(change: () => Promise<Result>) => Promise
 
 /** The presale allowlist upload (`POST /api/presale/allowlists`, a Privy sign-in only): the CSV and the Quote. */
 export function uploadAllowlist(options: CreateApiOptions, file: Blob, quote: string, includeHolders = false, fileName = "allowlist.csv"): Promise<CreateApiResult<AllowlistResponse>> {
-  return whileBusy(() => sendAllowlist(options, file, quote, includeHolders, fileName), options);
+  return whileBusy((sameAccount) => sendAllowlist(options, file, quote, includeHolders, fileName, sameAccount), options);
 }
 
-async function sendAllowlist(options: CreateApiOptions, file: Blob, quote: string, includeHolders: boolean, fileName: string): Promise<CreateApiResult<AllowlistResponse>> {
+async function sendAllowlist(options: CreateApiOptions, file: Blob, quote: string, includeHolders: boolean, fileName: string, sameAccount: () => boolean): Promise<CreateApiResult<AllowlistResponse>> {
   const auth = await socialRequestAuth(options.getAccessToken);
-  if (!auth) return { status: "error", code: "authentication_unavailable" };
+  if (!auth || !sameAccount()) return { status: "error", code: "authentication_unavailable" };
   if (!auth.headers.authorization) return { status: "refused", code: "unauthorized", httpStatus: 401, error: {} };
   const form = new FormData();
   form.set("file", file, fileName);

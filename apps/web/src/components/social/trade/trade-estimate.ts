@@ -38,7 +38,7 @@ export function usdPriceText(price: number | null): string | null {
   return price.toFixed(18).replace(/\.?0+$/, "");
 }
 
-/** A quote read whose answers are shown only: an offered one loses its `quote_id`, so nothing re-asks it before expiry and a press seals afresh. */
+/** A quote read whose answers are shown only: an offered one loses its `quote_id`, so it is re-asked as an estimate, not before an expiry, and a press seals afresh. */
 export function estimateOnly(read: TradeQuoteRead): TradeQuoteRead {
   return async (request, signal) => {
     const answer = await read(request, signal);

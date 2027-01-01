@@ -139,8 +139,8 @@ export function anyFreshness(...sources: readonly FeedFreshnessSource[]): FeedFr
  * A leading-edge gate: `allow(now)` is true at most once per `gapMs`. Three
  * signals within two seconds read once; one six seconds later reads again.
  */
-export function minimumGap(gapMs = NEW_POSTS_MIN_GAP_MS) {
-  let last = Number.NEGATIVE_INFINITY;
+export function minimumGap(gapMs = NEW_POSTS_MIN_GAP_MS, lastReadMs = Number.NEGATIVE_INFINITY) {
+  let last = lastReadMs;
   return {
     allow(nowMs: number): boolean {
       if (nowMs - last < gapMs) return false;
@@ -182,9 +182,10 @@ export function browserGapTimers(): GapTimers {
  * rather than at the next poll. Any read drops the kept hint: the row was
  * committed before its hint left blast-infra, so that read holds it. One hint
  * is kept at most, the earliest, which the hint → paint time counts from.
+ * `lastReadMs`: a read made before this gate, which counts toward its gap.
  */
-export function hintedGap(gapMs: number, timers: GapTimers, retry: (hint: FreshnessHint) => void) {
-  const gap = minimumGap(gapMs);
+export function hintedGap(gapMs: number, timers: GapTimers, retry: (hint: FreshnessHint) => void, lastReadMs?: number) {
+  const gap = minimumGap(gapMs, lastReadMs);
   let kept: { hint: FreshnessHint; handle: unknown } | null = null;
   const drop = () => {
     if (kept) timers.clearTimeout(kept.handle);
