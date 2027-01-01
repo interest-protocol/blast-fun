@@ -195,8 +195,13 @@ function quoteQueryOptions(request: SocialTradeQuoteRequest | null, read: TradeQ
       if (answer.status === "refused" && answer.code === "busy") {
         const question = questionOf(client, queryKey);
         const answers = (question ? busyAnswers.get(question) ?? 0 : 0) + 1;
-        if (question && !signal.aborted) busyAnswers.set(question, answers);
-        throw new BusyRefusal(answers, answer);
+        const refusal = new BusyRefusal(answers, answer);
+        if (question && !signal.aborted) {
+          busyAnswers.set(question, answers);
+          // Nobody asks for the next price now but the trader, so the last one goes: left on screen it would pass for today's.
+          if (refusal.waitMs === null) question.setState({ data: undefined, dataUpdatedAt: 0 });
+        }
+        throw refusal;
       }
       forgetBusy(client, queryKey);
       if (answer.status === "ok") return { quote: answer.quote, at, routed: answer.routed === true };

@@ -459,8 +459,8 @@ test("desktop: signed out, Swap opens sign-in", async (t) => {
   assert.deepEqual(await stub.trades(), []);
 });
 
-for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: a coin page's price refused as busy is asked for less and less, then a press brings it back`, async (t) => {
+for (const [frame, before] of [["desktop", "a pool out for a moment"], ["desktop", "a price"], ["phone", "a price"]] as const) {
+  test(`${frame}: after ${before}, a coin page's price refused as busy is asked for less and less, then a press brings it back`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true, path: `/coin/${encodeURIComponent(COINS.AUG!.coinType)}` });
     const { page } = home;
     await aggregatorDown(page);
@@ -470,7 +470,7 @@ for (const frame of ["desktop", "phone"] as const) {
       if (!full) return route.fallback();
       asked.push(await page.evaluate(() => Date.now()));
       if (asked.length > 1) return route.fulfill({ status: 503, headers: { "retry-after": "1" }, json: { error: { code: "busy", message: "Busy." } } });
-      // The pool is out for a moment first, so a price nobody can use is on screen when the server fills up.
+      if (before === "a price") return route.fallback();
       const { side, in_coin, out_coin, slippage_bps = 50 } = route.request().postDataJSON();
       return route.fulfill({ json: unpriced({ side, in_coin, out_coin, slippage_bps }, "pool_unavailable") });
     });
@@ -484,6 +484,11 @@ for (const frame of ["desktop", "phone"] as const) {
     await amount.fill("10");
     const press = page.locator("[data-trade]").filter({ visible: true });
     const again = press.filter({ hasText: "Price didn’t load. Try again" });
+    const price = leastOut(page.locator("body"), "AUG").filter({ visible: true });
+    if (before === "a price") {
+      await price.waitFor({ timeout: 30_000 });
+      await page.clock.runFor(60_000);
+    }
     await page.getByText("Couldn’t get a price. Checking again…").filter({ visible: true }).waitFor({ timeout: 30_000 });
     assert.equal(await again.count(), 0, "it still asks by itself");
     await eventually(async () => {
@@ -493,12 +498,15 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(asked.length, 7, "the first answer, then six refusals");
     const waits = asked.slice(2).map((at, index) => at - asked[index + 1]!);
     for (const [index, least] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) assert.ok(waits[index]! >= least, `wait ${index + 1}: ${waits[index]} ms`);
+    assert.equal(await price.count(), 0, "a price nobody keeps current is gone");
     await page.clock.runFor(120_000);
     assert.equal(asked.length, 7, "nothing more by itself");
+    assert.equal(await price.count(), 0);
     full = false;
     if (frame === "phone") await again.tap();
     else await again.click();
     await press.filter({ hasText: /^Buy .*AUG$/ }).waitFor({ timeout: 15_000 });
+    await price.waitFor();
     await page.getByText("Couldn’t get a price").filter({ visible: true }).waitFor({ state: "hidden" });
     assert.equal(home.wallet.requests().length, 0, "the press only asks for the price");
   });

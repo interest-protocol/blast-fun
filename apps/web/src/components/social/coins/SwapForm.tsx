@@ -43,7 +43,7 @@ import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
-import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
+import { TRADE_QUOTE_SERVER_REFRESH_MS, TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
 import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, tradeSide, typedAmount, BALANCE_FAILED, PRICE_FAILED, WAITING, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -121,7 +121,7 @@ export const PRESS_AGAIN = "Not sent, press again.";
 export const SEAL_FAILED_LINE = "The price could not be confirmed. Nothing was sent. Press to try again.";
 
 /** The estimate is kept fresh while it is on screen (never while the tab is hidden). */
-const ESTIMATE_POLICY = { shownRefreshMs: TRADE_QUOTE_SHOWN_REFRESH_MS } as const;
+const ESTIMATE_POLICY = { shownRefreshMs: TRADE_QUOTE_SHOWN_REFRESH_MS, serverRefreshMs: TRADE_QUOTE_SERVER_REFRESH_MS } as const;
 
 function activeQuoteRequest(active: boolean, inCoin: WalletCoinView, outCoin: WalletCoinView, atoms: bigint | null) {
   if (!active || !canTrade(inCoin) || !canTrade(outCoin)) return null;
@@ -245,7 +245,7 @@ const pressTerms = (active: boolean, form: string | null, last: LastTrade | null
 const pressedOn = (form: string | null, { terms }: Press) => form !== null && terms.startsWith(JSON.stringify([form]).slice(0, -1));
 
 /** Hold the estimate while a press requests its sealed quote for the same amount. */
-function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading }: Readonly<{
+function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, ordering, trading }: Readonly<{
   active: boolean;
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
@@ -253,13 +253,14 @@ function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading
   /** The press whose exact price is asked for. */
   seal: Press | null;
   locked: boolean;
+  ordering: boolean;
   trading: CoinSheetTrading;
 }>) {
   const serverQuote = tradeQuoteReader(trading.requestQuote);
   const estimate = useTradeQuoteQuery({
     ...estimateReads(trading.findRoute, [inCoin, outCoin], serverQuote),
     request,
-    held: locked || seal !== null,
+    held: locked || ordering || seal !== null,
     active,
     scope: "estimate",
     policy: ESTIMATE_POLICY,
@@ -267,8 +268,12 @@ function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading
   // Per mount, so a press never joins a sealed quote cached by an earlier mount of the sheet.
   const [mount] = useState(newKey);
   const sealed = useTradeQuoteQuery({ read: serverQuote, request: seal === null ? null : request, now: true, held: true, active, scope: `seal:${mount}:${seal?.id ?? 0}` });
+  // An estimate already on its way when the press began must not move the price pressed on.
+  const [pressed, setPressed] = useState<Readonly<{ id: number; estimate: typeof estimate }> | null>(null);
+  if (seal !== null && pressed?.id !== seal.id) setPressed({ id: seal.id, estimate });
+  const held = seal !== null && pressed?.id === seal.id ? pressed.estimate : estimate;
   // Show the sealed answer until the press ends or the amount changes.
-  const live = seal !== null && (sealed.quote !== null || sealed.error !== null) ? sealed : estimate;
+  const live = seal !== null && (sealed.quote !== null || sealed.error !== null) ? sealed : held;
   return { estimate, sealed, live };
 }
 
@@ -455,8 +460,11 @@ export function useSwapFormControls({
   dock,
   draftSurface,
   slippageBps,
+  ordering = false,
 }: Readonly<{
   active: boolean;
+  /** Limit or DCA stands in the market trade's place, so its estimate is not kept fresh. */
+  ordering?: boolean;
   persistent?: boolean;
   dock?: Readonly<{ applied: RefObject<TradeSideRequest | null>; restore: (side: TradeSideRequest["side"]) => void }>;
   inCoin: WalletCoinView;
@@ -502,7 +510,7 @@ export function useSwapFormControls({
     if (pressedOn(form, lost)) setFailure({ key: form, message: PRESS_AGAIN });
   });
   const locked = successful || busy || lastTrade?.now === "checking";
-  const { estimate, sealed, live } = useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading });
+  const { estimate, sealed, live } = useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, ordering, trading });
   const { nowMs } = live;
   const snapshot = confirmedSnapshot(live, confirmedQuote);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -720,7 +728,8 @@ function swapMessage({ quoteError, cancelled }: SwapControls): Readonly<{ error:
 
 export function SwapForm(props: SwapFormProps) {
   const { payLabel, flipWord, direction } = swapDirection(props.inCoin, props.outCoin, props.focus ?? null, props.persistent);
-  const controls = useSwapFormControls(props);
+  const [ordering, setOrdering] = useState(false);
+  const controls = useSwapFormControls({ ...props, ordering });
   const { inCoin, outCoin, field, detail, onDetail, onField, onPick, id, locked, inputRef, scope, panels, flip, rows, reading,
     warning, review, balanceKnown, balancePending, inBalanceShown, outReading, usesExactBalance } = controls;
   const phone = usePhoneLayout();
@@ -741,7 +750,7 @@ export function SwapForm(props: SwapFormProps) {
   </>;
   if (direction !== null) {
     // A coin page's ticket: the same card as every other coin page (CoinTradeCard), side, then order type.
-    return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} coin={direction === "sell" ? inCoin : outCoin} busy={controls.busy} onOrder={controls.leave}
+    return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} coin={direction === "sell" ? inCoin : outCoin} busy={controls.busy} onOrder={controls.leave} onOrdering={setOrdering}
       walletCoins={balanceKnown ? props.walletCoins ?? [inCoin, outCoin] : null}>
       <div ref={scope} data-inline-direction={direction} id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
         {form(<CoinPagePair controls={controls} payLabel={payLabel} onPreset={pickPreset} />, (end) => <TradeDock docked={phone}>{end}</TradeDock>)}
@@ -810,12 +819,14 @@ function AmountInput({ id, field, inCoin, inputRef, invalid, locked, onField }: 
  * page publishes the coin's live cap. Limit and DCA replace the market ticket (`children`) and trade
  * against the pool's quote coin (owner rule 2026-12-17), whatever coin Market pays with.
  */
-function InlineOrders({ id, direction, flip, locked, busy, coin, onOrder, walletCoins, children }: Readonly<{
+function InlineOrders({ id, direction, flip, locked, busy, coin, onOrder, onOrdering, walletCoins, children }: Readonly<{
   id: string; direction: "buy" | "sell"; flip: () => void; locked: boolean; coin: WalletCoinView;
   /** The market trade is being signed or sent. */
   busy: boolean;
   /** Limit or DCA took the place of the market trade. */
   onOrder: () => void;
+  /** Whether it still has it. */
+  onOrdering: (ordering: boolean) => void;
   /** Null while the wallet's balances are read. */
   walletCoins: readonly WalletCoinView[] | null; children: ReactNode;
 }>) {
@@ -825,8 +836,11 @@ function InlineOrders({ id, direction, flip, locked, busy, coin, onOrder, wallet
   const market = orders.mode === "market";
   const left = useEffectEvent(onOrder);
   useEffect(() => {
-    if (!market) left();
-  }, [market]);
+    if (market) return;
+    left();
+    onOrdering(true);
+    return () => onOrdering(false);
+  }, [market, onOrdering]);
   const phone = usePhoneLayout();
   // The order's own pair coin, which outlasts the page's live one while the wallet signs.
   const balances = walletCoins && orders.market && listedBalances(walletCoins, orders.market.quoteType, coin.coinType);

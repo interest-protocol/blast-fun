@@ -205,7 +205,10 @@ export function TradeRail<Input extends TradeInput>({
   estimate,
   payment,
   coin,
+  live,
 }: Readonly<{
+  /** What keeps the price current, mounted while the market ticket is the one shown. */
+  live?: ReactNode;
   /** The traded coin as the page knows it, so its mark and ticker show before the route read. */
   coin?: KnownCoin | null;
   payment: CurvePayment;
@@ -264,6 +267,7 @@ export function TradeRail<Input extends TradeInput>({
         role="tabpanel"
         aria-labelledby={`${id}-tab-${direction}`}
       >
+        {live}
         <TransactionForm aria-label={direction === "buy" ? "Buy" : "Sell"} inputs={<TradePair>
           <CurvePay id={id} inputRef={amountRef} amount={amount} amountAsset={amountAsset} state={state} controller={controller} ready={ready}
             coin={payment.control ?? <FixedCoin coin={units.pay} />} usd={usd.pay} />

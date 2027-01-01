@@ -15,7 +15,7 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
-const { busyQuoteWaitMs, quoteGaveUp, tradeQuoteDueInMs, DEFAULT_TRADE_QUOTE_POLICY } = await import("./trade-quotes");
+const { busyQuoteWaitMs, quoteGaveUp, TRADE_QUOTE_SERVER_REFRESH_MS, tradeQuoteDueInMs, DEFAULT_TRADE_QUOTE_POLICY } = await import("./trade-quotes");
 type TradeQuoteAnswer = import("./trade-quotes").TradeQuoteAnswer;
 const { useTradeQuoteQuery } = await import("./trade-quote-query");
 type TradeQuoteState = import("./trade-quote-query").TradeQuoteState;
@@ -27,7 +27,7 @@ const flush = async () => {
   for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 1)));
 };
 
-type Props = Readonly<{ request: SocialTradeQuoteRequest | null; viewer: string | null; held?: boolean; now?: boolean }>;
+type Props = Readonly<{ request: SocialTradeQuoteRequest | null; viewer: string | null; held?: boolean; now?: boolean; policy?: Partial<import("./trade-quotes").TradeQuotePolicy> }>;
 
 async function harness(t: TestContext, client = createTestQueryClient({ queries: { gcTime: 60_000, retryDelay: 0 } })) {
   t.mock.timers.enable({ apis: ["Date"], now: 1_791_000_000_000 });
@@ -55,7 +55,7 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
   let latest: TradeQuoteState | null = null;
   let renders = 0;
   function Probe({ props }: Readonly<{ props: Props }>) {
-    latest = useTradeQuoteQuery({ read, request: props.request, held: props.held === true, now: props.now === true, timers: clock });
+    latest = useTradeQuoteQuery({ read, request: props.request, held: props.held === true, now: props.now === true, timers: clock, policy: props.policy });
     renders += 1;
     return null;
   }
@@ -108,6 +108,12 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
       assert.ok(out, "a quote is out");
       const quote = fixtureTradeQuote(out.request, offered ? { signedIn: true, nowMs: now, wallet: fixtureWallet() } : { signedIn: false, nowMs: now });
       await act(async () => out.resolve({ status: "ok", quote }));
+      await flush();
+    },
+    async refuse(answer: TradeQuoteAnswer) {
+      const out = pending.shift();
+      assert.ok(out, "a quote is out");
+      await act(async () => out.resolve(answer));
       await flush();
     },
     async close() {
@@ -264,4 +270,40 @@ test("another amount, and coming back to the first, each start the waits over", 
   assert.equal(h.peek().error?.waitMs, 1_000);
   await h.show({ request: sell("1000"), viewer: "kai", now: true });
   assert.equal(h.peek().error?.waitMs, 1_000);
+});
+
+test("a price on screen is asked again at its own pace, goes once the full server is no longer asked, and never comes back", async (t) => {
+  const h = await harness(t);
+  t.mock.method(Math, "random", () => 0);
+  t.after(() => h.close());
+  await h.show({ request: sell("1000"), viewer: "kai", now: true, policy: { serverRefreshMs: TRADE_QUOTE_SERVER_REFRESH_MS } });
+  await h.answer(false);
+  const old = h.peek().quote;
+  assert.ok(old);
+  h.answerAtOnce(full());
+  await h.advance(TRADE_QUOTE_SERVER_REFRESH_MS);
+  assert.equal(h.peek().error?.waitMs, 1_000, "busy has its own pace, not the 60 seconds");
+  await h.advance(15_000);
+  assert.equal(quoteGaveUp(h.peek()), false);
+  assert.equal(h.peek().quote, old, "it stays while the page says that it checks again");
+  await h.advance(15_000);
+  const gone = (when: string) => assert.deepEqual([h.peek().quote, h.peek().shown], [null, null], when);
+  assert.equal(quoteGaveUp(h.peek()), true);
+  gone("after the last busy answer");
+  const { length } = h.asked;
+  await h.advance(600_000);
+  assert.equal(h.asked.length, length, "neither pace asks any more");
+  gone("ten minutes later");
+  h.answerAtOnce(null);
+  await act(async () => h.peek().refresh({ cancel: true }));
+  await flush();
+  assert.equal(h.peek().loading, true);
+  gone("while Retry asks");
+  await h.refuse(full());
+  assert.equal(h.peek().error?.waitMs, 1_000);
+  gone("when Retry is refused as busy too");
+  await h.advance(1_000);
+  await h.answer(false);
+  assert.ok(h.peek().quote);
+  assert.equal(h.peek().error, null);
 });
