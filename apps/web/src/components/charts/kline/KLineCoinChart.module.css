@@ -76,7 +76,7 @@
   :global([data-coin-page]) .chart { position: relative; grid-template-rows: minmax(0, 1fr); }
   :global([data-coin-page]) .readoutRegion { position: absolute; inset: 0 0 auto; z-index: 2; min-block-size: 0; padding-block: .125rem 0; pointer-events: none; }
   /* Two lines and no more. The volume gives way on the narrowest screens. */
-  :global([data-coin-page]) .readout { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); grid-template-rows: repeat(2, 1rem); gap: 0 .5rem; font-size: .6875rem; line-height: 1rem; }
+  :global([data-coin-page]) .readout { display: grid; grid-template-columns: minmax(0, auto) minmax(max-content, 1fr); grid-template-rows: repeat(2, 1rem); gap: 0 .5rem; font-size: .6875rem; line-height: 1rem; }
   :global([data-coin-page]) .readoutPrices { display: flex; grid-column: 1 / -1; gap: 0 .5rem; }
   :global([data-coin-page]) :is(.readoutStats, .readoutMeta) { display: flex; gap: 0 .5rem; min-inline-size: 0; }
   :global([data-coin-page]) .readoutMeta { grid-column: 2; min-inline-size: max-content; }
