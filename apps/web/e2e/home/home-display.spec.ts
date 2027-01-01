@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import type { Locator } from "playwright-core";
 import { APP_HOME_PREFS_COOKIE, type AppHomePrefs } from "../../src/components/social/app-home/app-home-model.ts";
 
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
-import { eventually, openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
+import { alive, BASE_URL, eventually, openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 import { COINS, poolOf } from "../stub/board.ts";
+
+const SIX = ["new", "graduating", "graduated", "positions", "live", "movers"] as const;
+
+/** Drawn for the eye: Copy, follow and the links can stand in a row for the keyboard alone, cut away whole. */
+const drawn = (control: Locator) => control.evaluate((node) => {
+  for (let part: Element | null = node; part && !part.matches(".k-qb"); part = part.parentElement) if (getComputedStyle(part).clipPath !== "none") return false;
+  return node.checkVisibility();
+});
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and opens Top 10 on desktop`, async (t) => {
@@ -580,8 +589,6 @@ test("desktop: up to six columns are added, moved and removed, and the next visi
   await layouts.waitFor({ state: "detached" });
 });
 
-const SIX = ["new", "graduating", "graduated", "positions", "live", "movers"] as const;
-
 test("desktop: six columns stand in one row that scrolls, in two rows, or all side by side, and the choice is kept", async (t) => {
   const { page, lanes, column } = await openColumns(t, { columns: SIX, top: false }, { width: 1470, height: 650 });
   const layout = (name: string) => page.getByRole("radio", { name }).or(page.getByRole("tab", { name }));
@@ -658,7 +665,7 @@ test("desktop: Focus starts with one quiet line, its columns take the graph or l
   const { page, column } = await openColumns(t, { focus: true, top: false, hidden: { new: ["cap"] } }, { width: 1470 });
   const coin = (name: string) => column(name).locator("[data-list-row]").first();
   const facts = async (name: string) => { const row = coin(name); return {
-    graph: await row.locator("[data-signals]").isVisible(), line: await row.locator(".k-row-sub").isVisible(), cap: await row.locator(".lr-mc").isVisible(), copy: await row.getByRole("button", { name: /^Copy/ }).first().isVisible(), height: (await row.boundingBox())!.height,
+    graph: await row.locator("[data-signals]").isVisible(), line: await row.locator(".k-row-sub").isVisible(), cap: await row.locator(".lr-mc").isVisible(), copy: await drawn(row.getByRole("button", { name: /^Copy/, includeHidden: true }).first()), height: (await row.boundingBox())!.height,
   }; };
   await coin("New").waitFor();
   const start = { graph: false, line: true, cap: true, copy: false, height: 92 };
@@ -666,7 +673,7 @@ test("desktop: Focus starts with one quiet line, its columns take the graph or l
   // Copy, follow and the links come back on the coin that is pointed at, and nothing in the row moves.
   const cap = await coin("New").locator(".lr-mc").boundingBox();
   await coin("New").hover();
-  await coin("New").getByRole("button", { name: /^Copy/ }).first().waitFor();
+  await eventually(() => drawn(coin("New").getByRole("button", { name: /^Copy/ }).first()), "Copy is there");
   assert.deepEqual(await coin("New").locator(".lr-mc").boundingBox(), cap);
 
   await column("New").getByRole("button", { name: /filter/i }).first().click();
@@ -690,6 +697,101 @@ test("desktop: Focus starts with one quiet line, its columns take the graph or l
   await page.keyboard.press("Escape");
   await eventually(async () => (await facts("New")).height === 72, "Standard is back");
   assert.deepEqual([await facts("New"), await facts("Graduated")], [{ graph: true, line: true, cap: false, copy: true, height: 72 }, { graph: true, line: true, cap: true, copy: true, height: 72 }]);
+});
+
+/** Astra on #1964: with six columns, and in Focus without a mouse, no key reached them. */
+for (const [name, prefs, options] of [
+  ["six narrow columns", { columns: SIX, layout: "fit", top: false }, {}],
+  ["six narrow columns in Focus", { focus: true, columns: SIX, layout: "fit", top: false }, {}],
+  ["Focus", { focus: true, top: false }, {}],
+  ["Focus on a wide touch screen", { focus: true, top: false }, { frame: "phone" }],
+] as const) {
+  test(`desktop: the keyboard reaches Copy, follow and the links in ${name}, and each is seen with its ring`, async (t) => {
+    const { page, column } = await openColumns(t, prefs, { width: 1470, height: 650, ...options });
+    const row = column("New").locator("[data-list-row], .k-qb").first();
+    await row.waitFor();
+    const controls = row.locator(".lr2-l1").locator("button, a");
+    await alive(controls.first());
+    const height = (await row.boundingBox())!.height;
+    assert.equal(await drawn(row.locator("[data-links]")), false, "at rest the row is quiet");
+    const at = () => row.evaluate((node) => {
+      const active = document.activeElement!;
+      if (!node.contains(active)) return null;
+      let cut = false;
+      for (let part: Element | null = active; part && part !== node; part = part.parentElement) cut ||= getComputedStyle(part).clipPath !== "none";
+      const [box, room] = [active.getBoundingClientRect(), node.getBoundingClientRect()];
+      const style = getComputedStyle(active);
+      const ring = Number.parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== "none";
+      return { name: active.getAttribute("aria-label") ?? "", seen: ring && !cut && box.width > 0 && box.left >= room.left && box.right <= room.right && box.top >= room.top && box.bottom <= room.bottom, height: room.height };
+    });
+    const walk = async (key: string) => {
+      const names: string[] = [];
+      for (let step = 0; step < 12; step += 1) {
+        await page.keyboard.press(key);
+        const stop = await at();
+        if (!stop) break;
+        assert.ok(stop.seen, `${stop.name} shows its ring`);
+        assert.equal(stop.height, height, `${stop.name}: the row keeps its height`);
+        names.push(stop.name);
+      }
+      return names;
+    };
+    await row.locator("a").first().focus();
+    const there = await walk("Tab");
+    const coarse = "frame" in options;
+    for (const control of [...coarse ? [] : [/^Copy /], /^Follow /, /^Links for | on X$/]) assert.ok(there.some((label) => control.test(label)), `${control} among ${there.join(", ")}`);
+    const back = await walk("Shift+Tab");
+    assert.deepEqual(back.slice(0, -1).filter((label) => !/^(Quick buy|Sell)/.test(label)).toReversed(), there.filter((label) => !/^(Quick buy|Sell)/.test(label)), "the same way back");
+  });
+}
+
+/** What the page's rows are before any of its code runs is what they stay. */
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: the first paint leaves out what this screen's reader left out, and nothing the other's did`, async (t) => {
+    const prefs = { top: false, hidden: { new: ["graph", "buy"] }, phoneHidden: { new: ["links"] } };
+    const { page, context } = await openHome(t, { frame, signedIn: true, reducedMotion: true, autoTicker: false, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify(prefs)) } });
+    const rows = frame === "phone" ? "[data-phone-home] [data-list-row]" : ".lane-col .k-qb";
+    const facts = (on: typeof page) => on.evaluate((selector) => {
+      const row = [...document.querySelectorAll(selector)].find((node) => node.checkVisibility())!;
+      const box = (part: string) => { const found = row.querySelector(part); return found?.checkVisibility() ? found.getBoundingClientRect().width > 0 : false; };
+      return { hide: row.closest("[data-hide]")?.getAttribute("data-hide"), height: row.getBoundingClientRect().height, graph: box("[data-signals]"), copy: box('button[aria-label^="Copy"]') };
+    }, rows);
+    await page.locator(rows).first().waitFor();
+    await alive(page.getByRole("tab", { name: "Trending", exact: true }));
+    const running = await facts(page);
+    assert.equal(running.hide, frame === "phone" ? "links" : "graph buy");
+
+    const first = await context.newPage();
+    await first.route(/\/_next\/.*\.js/, (route) => route.abort());
+    await first.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await first.locator(rows).first().waitFor();
+    assert.deepEqual(await facts(first), running);
+    await first.close();
+  });
+}
+
+/** Astra on #1964: the place of a Sell that had gone with Buy still took the tap meant for the coin. */
+test("phone: with Buy hidden, a tap where Sell stood opens the coin", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true, autoTicker: false });
+  const sell = row("MOON").getByRole("button", { name: "Sell Paper Moon", exact: true });
+  await sell.waitFor();
+  await page.getByRole("button", { name: /^New filters/ }).tap();
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Quick buy", exact: true }).tap();
+  await page.getByRole("button", { name: "Apply", exact: true }).tap();
+  await row("MOON").locator(".m-qb").waitFor({ state: "detached" });
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  const place = (await row("MOON").boundingBox())!;
+  const hit = await page.evaluate(({ x, y, width, height }) => {
+    const misses = [];
+    for (let left = x + width * .4; left < x + width - 4; left += 8) for (const top of [y + 6, y + height / 2, y + height - 6]) {
+      const found = document.elementFromPoint(left, top);
+      if (!found?.closest("a[href], button")) misses.push(`${found?.className} at ${Math.round(left - x)}`);
+    }
+    return misses;
+  }, place);
+  assert.deepEqual(hit, [], "everything right of the name opens the coin");
+  await page.touchscreen.tap(place.x + place.width - 40, place.y + place.height - 14);
+  await page.waitForURL(/\/coin\//);
 });
 
 test("phone: what a list shows is picked in its Filters, for one list or all, and it is kept", async (t) => {

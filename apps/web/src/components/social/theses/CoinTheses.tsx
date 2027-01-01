@@ -14,7 +14,7 @@ import { useDevProfile } from "../bonding/use-dev-profile.ts";
 import { LiveTheses } from "./LiveTheses.tsx";
 import { ThesesUnavailable, type OlderPlace } from "./ThesisPages.tsx";
 import { ThesisWriter } from "./ThesisWriter.tsx";
-import { stillIn } from "./thesis-view.ts";
+import { emptyWords, stillIn } from "./thesis-view.ts";
 import { useHeldTheses, useThesisFeed, type ThesesRead, type ThesisOrder } from "./use-theses.ts";
 import styles from "./theses.module.css";
 
@@ -38,7 +38,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
 }>) {
   const { signedIn } = useSocialViewer();
   const { order, pick, read, theses: listed, late } = useOrderedTheses(coinType, signedIn);
-  const { theses, shown, observe, unread, holding, setHolding } = useStillHolding(listed, read);
+  const { theses, shown, observe, unread, checked, holding, setHolding } = useStillHolding(listed, read);
   const author = useDevProfile(dev);
   if (!theses && order === "top") {
     return hasOlder && hasFailed(read) ? older() : <Unread read={read} />;
@@ -49,7 +49,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   return <>
     {!none && <ThesesFilter order={order} onOrder={pick} following={signedIn} holding={holding} onHolding={setHolding} />}
     <ThesisWriter coinType={coinType} symbol={symbol} />
-    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} observe={observe} empty={emptyWords(order, symbol, holding)} /> : <Unread read={unread} />)}
+    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} observe={observe} empty={emptyWords(order, symbol, holding, checked)} /> : <Unread read={unread} />)}
     {theses && !filtered && <div className={none ? undefined : styles.after}>{older({ after: !none })}</div>}
   </>;
 }
@@ -71,19 +71,19 @@ function useOrderedTheses(coin: string, signedIn: boolean) {
 
 /**
  * The list with what its authors still have, and whether only those who still hold are `shown`: undefined until `unread`
- * is read, because nobody is said to have sold before it is known.
+ * is read, because nobody is said to have sold before it is known. On a long list that is known of the `checked` ones; undefined where it is of all.
  */
 function useStillHolding(listed: readonly ThesisCard[] | undefined, list: ThesesRead) {
   const [holding, setHolding] = useState(false);
-  const { theses, read, observe, listOld, known } = useHeldTheses(listed, list.data?.readAtMs, true, holding);
+  const { theses, read, observe, listOld, checked, enough } = useHeldTheses(listed, list.data?.readAtMs, true, holding);
   const { isFetching, isError, refetch } = list;
   // A list the reader took further is not read again by itself, and an older server's word on who holds is as old as it.
   const readAgain = holding && listOld && !isFetching && !isError;
   useEffect(() => { if (readAgain) void refetch(); }, [readAgain, refetch]);
   const unread = listOld || !theses ? list : read;
   const still = holding ? theses?.filter(stillIn) : theses;
-  const shown = holding && !known && theses?.length && !still?.length ? undefined : still;
-  return { theses, shown, observe, unread, holding, setHolding };
+  const shown = holding && !enough && theses?.length && !still?.length ? undefined : still;
+  return { theses, shown, observe, unread, checked: theses && checked < theses.length ? checked : undefined, holding, setHolding };
 }
 
 /** No list yet: it is on its way, or could not be read. */
@@ -101,6 +101,3 @@ function ThesesFilter({ order, onOrder, following, holding, onHolding }: Readonl
     <Chip pressed={holding} onClick={() => onHolding(!holding)}>Still holding</Chip>
   </FilterRow>;
 }
-
-const emptyWords = (order: ThesisOrder, symbol: string, holding: boolean) =>
-  order === "following" ? `No theses on $${symbol} from people you follow` : holding ? "No author here still holds" : "No theses in the last 30 days";

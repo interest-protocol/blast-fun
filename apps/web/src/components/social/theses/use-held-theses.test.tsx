@@ -19,11 +19,11 @@ environmentManager.setIsServer(() => false);
 const MANY = Array.from({ length: 400 }, (_, at) => ({ ...thesisCard(at + 1, `author${at + 1}`), position: { state: "holds" as const } }));
 const idOf = (at: number) => MANY[at]!.thesis_id;
 
-/** What the list says of each thesis, and whether all of them are known. */
+/** What the list says of each thesis, and of how many that is known. */
 function List({ count, all }: Readonly<{ count: number; all: boolean }>) {
   const listed = MANY.slice(0, count);
-  const { theses, observe, known } = useHeldTheses(listed, 0, true, all);
-  return <ol data-known={known}>{theses?.map(({ thesis_id: id, position }) => <li data-stat={id} key={id} ref={observe}>{position?.state}</li>)}</ol>;
+  const { theses, observe, checked, enough } = useHeldTheses(listed, 0, true, all);
+  return <ol data-checked={checked} data-enough={enough}>{theses?.map(({ thesis_id: id, position }) => <li data-stat={id} key={id} ref={observe}>{position?.state}</li>)}</ol>;
 }
 
 /** A list on a page whose screen and clock the test moves. */
@@ -62,8 +62,8 @@ function openList(t: TestContext) {
     await pass(0);
   };
   const row = (at: number) => container.querySelectorAll("li")[at]!;
-  const see = async (at: number, isIntersecting: boolean) => {
-    cross([{ target: row(at), isIntersecting }]);
+  const see = async (at: number, isIntersecting: boolean, rows = 1) => {
+    cross(Array.from({ length: rows }, (_, more) => ({ target: row(at + more), isIntersecting })));
     await pass(200);
     await pass(100);
   };
@@ -97,7 +97,7 @@ test("a long list is asked about fifty at a time, then only the theses on screen
   // Still holding has to know of them all.
   await show(120, true);
   for (let question = 0; question < 3; question += 1) await pass(100);
-  assert.equal(container.querySelector("ol")!.dataset.known, "true", "every one of them");
+  assert.equal(container.querySelector("ol")!.dataset.checked, "120", "every one of them");
   assert.ok(questions.length <= 5 && questions.every((ids) => ids.length <= 50), "in as few questions as it takes");
 });
 
@@ -107,17 +107,48 @@ test("Still holding asks about what is on screen first and at most three times a
   await show(400);
   await see(320, true);
   questions.length = 0;
-  await pass(80_000);
+  // A refresh, then long enough for it to want the next one.
+  await pass(75_000);
+  await pass(35_000);
   questions.length = 0;
   await show(400, true);
   for (let wait = 0; wait < 10; wait += 1) await pass(100);
   assert.ok(questions.length <= 3, `${questions.length} questions`);
   assert.equal(questions[0]?.[0], idOf(320), "what is on screen first");
-  assert.equal(container.querySelector("ol")!.dataset.known, "false");
+  const { checked, enough } = container.querySelector("ol")!.dataset;
+  assert.ok(Number(checked) >= 150 && Number(checked) < 400, `${checked} checked`);
+  assert.equal(enough, "true", "enough to say who of these still holds");
   const before = questions.length;
   await again();
   for (let wait = 0; wait < 10; wait += 1) await pass(100);
   assert.equal(questions.length, before + 1, "one refresh, one question");
+});
+
+// Fails if the rows on screen, asked about a moment ago, go out again with every question and the others never do.
+test("with a screen full of theses Still holding gets to the others", async (t) => {
+  const { container, questions, pass, show, see } = openList(t);
+  await show(400);
+  await see(0, true, 60);
+  questions.length = 0;
+  await pass(80_000);
+  await show(400, true);
+  for (let wait = 0; wait < 20; wait += 1) await pass(100);
+  assert.ok(questions.length <= 6, `${questions.length} questions`);
+  const { checked, enough } = container.querySelector("ol")!.dataset;
+  assert.ok(Number(checked) >= 150, `${checked} checked`);
+  assert.equal(enough, "true");
+});
+
+// Fails if anything can be missing for so long that the questions go on without end.
+test("no more than five questions go out early in one minute, however many rows wait", async (t) => {
+  const { questions, pass, show, see } = openList(t);
+  await show(400);
+  await see(0, true, 400);
+  await pass(50_000);
+  questions.length = 0;
+  await pass(30_000);
+  for (let wait = 0; wait < 50; wait += 1) await pass(100);
+  assert.ok(questions.length >= 3 && questions.length <= 6, `${questions.length} questions`);
 });
 
 // Fails if a thesis that missed its refresh off screen keeps its old position until six minutes have passed.

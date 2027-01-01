@@ -3,9 +3,15 @@ import test from "node:test";
 
 import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { THESES_NOW, thesisCard } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
-import { holdOf, postedThesisView, resultOf, stillIn, withOwn, type HeldThesis } from "./thesis-view.ts";
+import { emptyWords, holdOf, postedThesisView, resultOf, stillIn, withOwn, type HeldThesis } from "./thesis-view.ts";
 
 const HOUR = 3_600_000;
+
+test("Still holding says nobody does only of the theses that were looked at", () => {
+  assert.equal(emptyWords("top", "HALO", true), "No author here still holds");
+  assert.equal(emptyWords("top", "HALO", true, 150), "No author still holds in the 150 theses checked so far");
+  assert.equal(emptyWords("top", "HALO", false, 150), "No theses in the last 30 days");
+});
 
 test("the result is the live price against the price at the post, a loss as plain as a win", () => {
   assert.deepEqual(resultOf("0.000084", "0.000286"), { text: "3.4×", tone: "up" });

@@ -486,7 +486,7 @@ export function LaunchesPanel({ streaming, latest, portfolio, signIn, personal: 
     const lane = shown[column] ?? rows;
     const figures = lane.map((row) => figuresOf(row));
     const standout = laneStandouts(lane, figures);
-    const noBuy = as === "list" && home.leftOut(column).includes("buy");
+    const noBuy = as === "list" && home.leftOut(column, false).includes("buy");
     return rows.map((row, index) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);

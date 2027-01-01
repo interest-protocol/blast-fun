@@ -88,9 +88,11 @@ export type AppHomePrefs = Readonly<{
   columns?: readonly LaunchColumn[];
   /** How four columns or more are laid out; one row that scrolls sideways when it is left out. */
   layout?: Exclude<ColumnLayout, "row">;
-  /** What the lists' rows leave out in Standard, and in Focus, which starts with less. */
+  /** What a computer's lists leave out of their rows in Standard, and in Focus, which starts with less. A phone has its own. */
   hidden?: HiddenParts;
   focusHidden?: HiddenParts;
+  phoneHidden?: HiddenParts;
+  phoneFocusHidden?: HiddenParts;
   /** The desktop's Trending table, once the reader changed its columns; left out, Blast's own. */
   table?: OwnColumns;
   view: AppHomeView;
@@ -258,6 +260,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     ...layoutPref(prefs.layout),
     ...hiddenPref("hidden", savedParts(prefs.hidden)),
     ...hiddenPref("focusHidden", savedParts(prefs.focusHidden, startParts(true))),
+    ...hiddenPref("phoneHidden", savedParts(prefs.phoneHidden)),
+    ...hiddenPref("phoneFocusHidden", savedParts(prefs.phoneFocusHidden, startParts(true))),
     ...tablePref(savedTable(prefs.table)),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
@@ -277,7 +281,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
 }
 
 /** How Home is set up, whatever its lists show. */
-const SETUP = ["focus", "top", "live", "columns", "layout", "hidden", "focusHidden", "table"] as const;
+const SETUP = ["focus", "top", "live", "columns", "layout", "hidden", "focusHidden", "phoneHidden", "phoneFocusHidden", "table"] as const;
 
 /** A return in the browser's history brings back what the lists showed there. How Home is set up stays as it is now: another account can have changed it since. */
 export const returnedPrefs = (saved: AppHomePrefs, now: AppHomePrefs): AppHomePrefs =>
@@ -299,7 +303,11 @@ export function layoutPref(value: unknown): Pick<AppHomePrefs, "layout"> {
   return layout === "row" ? {} : { layout };
 }
 
-const hiddenPref = (density: "hidden" | "focusHidden", hidden: HiddenParts | null): Pick<AppHomePrefs, "hidden" | "focusHidden"> => hidden ? { [density]: hidden } : {};
+/** Which of them a screen reads and writes. */
+export const partsPref = (phone: boolean, focus = false) => phone ? focus ? "phoneFocusHidden" : "phoneHidden" : focus ? "focusHidden" : "hidden";
+type PartsPref = ReturnType<typeof partsPref>;
+
+const hiddenPref = (pref: PartsPref, hidden: HiddenParts | null): Pick<AppHomePrefs, PartsPref> => hidden ? { [pref]: hidden } : {};
 
 const tablePref = (table: OwnColumns | null): Pick<AppHomePrefs, "table"> => table ? { table } : {};
 
@@ -350,6 +358,8 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     ...layoutPref(prefs.layout),
     ...(prefs.hidden && { hidden: partsText(prefs.hidden) }),
     ...(prefs.focusHidden && { focusHidden: partsText(prefs.focusHidden) }),
+    ...(prefs.phoneHidden && { phoneHidden: partsText(prefs.phoneHidden) }),
+    ...(prefs.phoneFocusHidden && { phoneFocusHidden: partsText(prefs.phoneFocusHidden) }),
     ...(prefs.table && { table: columnsText(prefs.table) }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,

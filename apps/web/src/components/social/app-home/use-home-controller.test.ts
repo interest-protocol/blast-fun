@@ -97,7 +97,7 @@ test("the Top 10 opens in its own order and with every coin, whatever Trending w
   assert.equal(saved.positions, false);
 });
 
-test("what a list shows is remembered for Focus and for Standard, each on its own", () => {
+test("what a list shows is remembered for Focus and for Standard, and for a computer and a phone, each on its own", () => {
   const press = (saved: AppHomePrefs, act: (home: ReturnType<typeof useHomeController>) => void) => {
     let next = saved;
     function Probe() {
@@ -107,15 +107,18 @@ test("what a list shows is remembered for Focus and for Standard, each on its ow
     renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
     return next;
   };
-  const leftOut = (saved: AppHomePrefs, list: "new" | "trending") => {
+  const leftOut = (saved: AppHomePrefs, list: "new" | "trending", phone = false) => {
     let left: readonly string[] = [];
-    press(saved, (home) => { left = home.leftOut(list); });
+    press(saved, (home) => { left = home.leftOut(list, phone); });
     return left;
   };
-  const standard = press(APP_HOME_DEFAULT_PREFS, (home) => home.hideParts(["new"], ["buy"]));
+  const standard = press(APP_HOME_DEFAULT_PREFS, (home) => home.hideParts(["new"], ["buy"], false));
+  assert.deepEqual([leftOut(standard, "new", true), leftOut({ ...standard, focus: true }, "new", true)], [[], ["graph", "links"]], "a phone still shows everything its density starts with");
+  const both = press(standard, (home) => home.hideParts(["new"], ["graph"], true));
+  assert.deepEqual([leftOut(both, "new"), leftOut(both, "new", true)], [["buy"], ["graph"]]);
   const focus = { ...standard, focus: true };
   assert.deepEqual([leftOut(standard, "new"), leftOut(focus, "new"), leftOut(standard, "trending")], [["buy"], ["graph", "links"], []]);
-  const own = press(focus, (home) => home.hideParts(["new"], []));
+  const own = press(focus, (home) => home.hideParts(["new"], [], false));
   assert.deepEqual([leftOut(own, "new"), leftOut(own, "trending"), leftOut({ ...own, focus: undefined }, "new")], [[], ["graph", "links"], ["buy"]]);
-  assert.equal(press(own, (home) => home.hideParts(["new"], ["links", "graph"])).focusHidden, undefined, "as it starts, nothing is kept");
+  assert.equal(press(own, (home) => home.hideParts(["new"], ["links", "graph"], false)).focusHidden, undefined, "as it starts, nothing is kept");
 });

@@ -10,7 +10,7 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import { layoutPref, NO_TAB_FILTERS } from "./app-home-model";
+import { layoutPref, NO_TAB_FILTERS, partsPref } from "./app-home-model";
 import type { LiveBy, AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
@@ -116,8 +116,6 @@ export function useQuickPreset(): QuickBuy {
 
 const ROW: ColumnLayout = "row";
 const UNTOUCHED: HiddenParts = {};
-/** Focus and Standard each remember their own. */
-const partsPref = (focus = false) => focus ? "focusHidden" : "hidden";
 
 /** The tabs share the page's one scroll, so a tab opens at its top and not where the last one was left. */
 const toPageTop = () => window.scrollTo({ top: 0, behavior: "instant" });
@@ -160,10 +158,10 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     /** How four columns or more are laid out. */
     layout: prefs.layout ?? ROW,
     setLayout: (layout: ColumnLayout) => update((now) => ({ ...now, layout: undefined, ...layoutPref(layout) })),
-    /** What a list's rows leave out, in the density on screen. */
-    leftOut: (list: RowList): readonly ColumnPart[] => prefs[partsPref(prefs.focus)]?.[list] ?? startParts(Boolean(prefs.focus)),
-    hideParts: (lists: readonly RowList[], parts: readonly ColumnPart[]) => update((now) => {
-      const key = partsPref(now.focus);
+    /** What a list's rows leave out, in the density on screen. A phone and a computer each remember their own, and so do Focus and Standard. */
+    leftOut: (list: RowList, phone: boolean): readonly ColumnPart[] => prefs[partsPref(phone, prefs.focus)]?.[list] ?? startParts(Boolean(prefs.focus)),
+    hideParts: (lists: readonly RowList[], parts: readonly ColumnPart[], phone: boolean) => update((now) => {
+      const key = partsPref(phone, now.focus);
       const hidden = hideParts(now[key] ?? UNTOUCHED, lists, parts, startParts(Boolean(now.focus)));
       return { ...now, [key]: Object.keys(hidden).length ? hidden : undefined };
     }),

@@ -56,4 +56,7 @@ test("Focus starts with less, and a list set to show everything stays that way",
   assert.deepEqual(savedParts(own, start), own);
   assert.deepEqual(hideParts(own, ["new"], ["links", "graph"], start), { trending: [] }, "back at the start it is no choice");
   assert.equal(savedParts({ new: "04" }, start), null);
+  for (const odd of ["x", "9", "0x", "00", "40", "0 4", ["graph", "graph"], ["nothing"], ["links", "graph"]]) {
+    assert.equal(savedParts({ new: odd }, start), null, `${JSON.stringify(odd)} is not a choice to show everything`);
+  }
 });
