@@ -86,14 +86,18 @@
   :global([data-coin-page]) .readout[data-latest-bar] { display: flex; flex-wrap: wrap; block-size: var(--readout-prices, 1rem); overflow: hidden; margin-inline-end: 4rem; }
   :global([data-coin-page]) .readout[data-latest-bar] .readoutMeta { order: -1; }
   :global([data-coin-page]) .readout[data-latest-bar] .readoutMeta:not(:has(.styleShort)) { display: none; }
-  :global([data-coin-page]) .readout[data-latest-bar] :is(time, .styleName, .readoutStats > :last-child:not(:first-child)) { display: none; }
-  :global([data-coin-page]) .readout[data-latest-bar] .styleShort { display: inline; }
+  :global([data-coin-page]) .readout[data-latest-bar] :is(time, .readoutStats > :last-child:not(:first-child)) { display: none; }
+  /* The whole name pushes the time of a candle being read over the price scale. */
+  :global([data-coin-page]) .styleName { display: none; }
+  :global([data-coin-page]) .styleShort { display: inline; }
 }
 
 /* Four precise caps on the narrowest phones: the low and the close go under the open and the high, so none is cut. */
 @container (width < 22rem) {
   :global([data-coin-page]) .readout { --readout-prices: 2rem; grid-template-rows: 2rem 1rem; font-size: .75rem; }
   :global([data-coin-page]) .readoutPrices { display: grid; grid-template: repeat(2, 1rem) / repeat(2, max-content); }
+  /* When it was and that it is old take the whole line. */
+  :global([data-coin-page]) .readout[data-last-known] .readoutStats { display: none; }
 }
 
 /* Back to the newest bar, floating over the plot's newest corner above the time axis. */
