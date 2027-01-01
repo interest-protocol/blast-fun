@@ -463,7 +463,7 @@ async function randomRun(t: test.TestContext, run: number, seen: typeof nothingS
 
 const allSeen = { ...nothingSeen };
 for (const part of [0, 1, 2, 3]) test(`random orders of presses, edits, order types, reloads, another tab, refusals, expiry and late answers: one trade a press, and the one on screen (${part + 1} of 4)`, async (t) => {
-  for (let run = part; run < 32; run += 4) await randomRun(t, run, allSeen);
+  for (let run = part; run < 40; run += 4) await randomRun(t, run, allSeen);
 });
 test("the random orders came by everything they are for", (t) => {
   for (const [what, times] of Object.entries(allSeen)) assert.ok(times > 2, `${what}: ${times}`);
