@@ -120,4 +120,13 @@ test("every refusal of the followed people's list ends what the reader was told"
     refused = false;
     await read();
   }
+  // One that was asked for the reader before.
+  const answer = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", () => answer.promise);
+  const late = assert.rejects(read);
+  setPageReader(client, "another session");
+  ended = 0;
+  answer.resolve(Response.json({ error: { code: "unauthorized", message: "" } }, { status: 401 }));
+  await late;
+  assert.equal(ended, 0, "a late refusal is not the new reader's");
 });

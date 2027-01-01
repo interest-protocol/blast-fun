@@ -6,7 +6,9 @@ import type { AccessTokenSource } from "./social-fetch.ts";
  * A page without a session of its own is a visitor's.
  */
 let source: AccessTokenSource | undefined, known = Promise.resolve(), settle: (() => void) | undefined;
-const onChange = new Set<(client: QueryClient) => void>();
+/** `refused`: it is the same reader, whose session the server no longer takes. */
+type Forget = (client: QueryClient, refused: boolean) => void;
+const onChange = new Set<Forget>();
 let last: string | null | undefined, page: QueryClient | undefined, refused = false, turn = 0;
 
 /** Which reader this is: another number once they change or the server refuses them. An answer asked for under an older one is not kept. */
@@ -30,7 +32,7 @@ export function setPageReader(client: QueryClient, identity: string | null | und
   last = identity;
   if (!changed) return;
   refused = false;
-  for (const tell of onChange) tell(client);
+  for (const tell of onChange) tell(client, false);
 }
 
 /** Whether the server took the reader's session with its last answer. One that it refuses ends what that reader was told, once: a read that merely fails does not. */
@@ -39,11 +41,11 @@ export function readerAnswered(taken: boolean): void {
   refused = !taken;
   if (!ended) return;
   turn++;
-  if (page) for (const tell of onChange) tell(page);
+  if (page) for (const tell of onChange) tell(page, true);
 }
 
 /** Runs `forget` when another reader, or nobody, takes this one's place, or their session is refused. Returns how to stop. */
-export function whenReaderChanges(forget: (client: QueryClient) => void): () => void {
+export function whenReaderChanges(forget: Forget): () => void {
   onChange.add(forget);
   return () => { onChange.delete(forget); };
 }

@@ -27,6 +27,7 @@ import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
 import { walletPageQuery } from "#web/components/social/profile/wallet-page-client.ts";
+import { whenReaderChanges } from "#web/components/social/page-reader.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -251,13 +252,17 @@ function useStillNamed(rows: readonly PersonRow[], byName: boolean, find: string
   return { ...names, rows: byName ? rows.filter(({ wallet }) => wallet && (owns(wallet) || goesBy(nameIn(names, wallet)?.callsign, find))) : rows };
 }
 
-/** While too few of a list's rows are picked, each page that lands asks for the next, up to a budget. `further` gives it another. */
+/**
+ * While too few of a list's rows are picked, each page that lands asks for the next, up to a budget. `further` gives it
+ * another. Not by itself once the server refused the reader: with a first page that it still answers, that would never end.
+ */
 function useFill({ more, loadingMore, moreFailed, rows }: List, on: boolean) {
-  const [budget, setBudget] = useState(FILL_BUDGET);
-  const fill = on && !!more && !loadingMore && !moreFailed && rows.length < budget;
+  const [budget, setBudget] = useState(FILL_BUDGET), [refused, setRefused] = useState(false);
+  useEffect(() => whenReaderChanges((_, refused) => setRefused(refused)), []);
+  const fill = on && !refused && !!more && !loadingMore && !moreFailed && rows.length < budget;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (fill) more?.(); }, [fill, rows.length]);
-  return { fill, further: more && (() => { setBudget(rows.length + FILL_BUDGET); more(); }) };
+  return { fill, further: more && (() => { setBudget(rows.length + FILL_BUDGET); setRefused(false); more(); }) };
 }
 
 /** The server looks a name or a whole address up; anything else is found in the list itself. */

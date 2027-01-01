@@ -81,9 +81,11 @@ async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema
 /** The same lists with only the people the viewer follows, by the viewer's own read. Everybody's list never stands in for it. */
 async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page> {
   const turn = readerTurn(), answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
-  if (answer.status !== "ok") throw followedFailure(answer);
+  // An answer to the reader before this one says nothing about theirs.
+  const late = readerTurn() !== turn;
+  if (answer.status !== "ok") throw late ? new Error("Could not load") : followedFailure(answer);
   // A session that works again can be refused again, and that ends what it was told once more.
-  if (readerTurn() === turn) readerAnswered(true);
+  if (!late) readerAnswered(true);
   return answer.body;
 }
 export const readFollowedHolders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padHoldersSchema, signal, getAccessToken);

@@ -8,6 +8,7 @@ const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { CoinHolders, CoinTraders } = await import("#web/components/social/bonding/CoinPeople.tsx");
 const { askAgain } = await import("#web/components/social/bonding/coin-people.ts");
+const { setPageReader } = await import("#web/components/social/page-reader.ts");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { TradeFilters } = await import("./TradeFilters.tsx");
@@ -143,6 +144,32 @@ for (const list of ["holders", "traders"] as const) {
     await act(async () => settleQueries(client));
     assert.equal(place.querySelectorAll("ol li").length, 0);
     assert.match(text(), /Nobody found/);
+  });
+}
+
+for (const list of ["holders", "traders"] as const) {
+  // Fails if a search that goes on by itself starts again at every refusal: the first page answers, the second refuses the
+  // session, and that forgets the first.
+  test(`${list}: a session refused on a later page does not start the search again and again`, async t => {
+    const { press, place, client, asked } = await open(t, list, () => asked.at(-1)!.includes("offset=")
+      ? refusal(401, "unauthorized") : Response.json({ [list]: [], total: 200, next_offset: 50 }));
+    setPageReader(client, "one session");
+    t.after(() => setPageReader(client, null));
+    await press("Following");
+    await act(async () => place.querySelector<HTMLElement>('button[aria-label^="Find a wallet"]')!.click());
+    const before = asked.length;
+    await act(async () => {
+      const field = place.querySelector<HTMLInputElement>('input[type="search"]')!;
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, "0x7777777");
+      field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    await waitFor(() => asked.slice(before).some(path => path.includes("offset=")), "the next page");
+    await act(async () => settleQueries(client));
+    const rest = asked.length;
+    await act(async () => { await new Promise(done => { setTimeout(done, 100); }); });
+    assert.equal(asked.length, rest, "nothing more is asked by itself");
+    await press("Look further");
+    assert.ok(asked.length > rest, "a press goes on");
   });
 }
 

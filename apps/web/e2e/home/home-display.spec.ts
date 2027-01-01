@@ -800,6 +800,10 @@ for (const [name, prefs] of [
     assert.equal(await drawn(copy), true, "in sight at rest");
     const [box, room] = [(await copy.boundingBox())!, (await row.boundingBox())!];
     assert.ok(box.x >= room.x && box.x + box.width <= room.x + room.width && box.y >= room.y && box.y + box.height <= room.y + room.height, "within its row");
+    const url = page.url();
+    await copy.tap();
+    await row.getByRole("button", { name: "Address copied" }).waitFor();
+    assert.equal(page.url(), url, "and opens nothing");
   });
 }
 
