@@ -35,3 +35,16 @@ for (const [before, status] of [[[], "refused"], [["busy"], "refused"], [["servi
     assert.deepEqual([sent.status, count], [status, before.length]);
   });
 }
+
+test("a request that is cut off at the caller's limit may have arrived, and one whose sign-in is still read by then never leaves", async () => {
+  for (const [tokenMs, status, requests] of [[0, "executed", 1], [60, "refused", 0]] as const) {
+    let count = 0;
+    const fetch = ((_url: string, init: RequestInit) => new Promise((_, reject) => {
+      count += 1;
+      init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
+    })) as typeof globalThis.fetch;
+    const getAccessToken = () => new Promise<string>((resolve) => setTimeout(resolve, tokenMs, "t"));
+    const sent = await sendSponsored({ getAccessToken, fetch, withinMs: 30 }, "r".repeat(8), "sig");
+    assert.deepEqual([sent, count], [status === "executed" ? { status, executed: "unknown" } : { status, refusal: { status, code: "request_cancelled", retryAfterSeconds: null } }, requests]);
+  }
+});

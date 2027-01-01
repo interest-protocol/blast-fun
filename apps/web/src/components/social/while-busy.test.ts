@@ -98,3 +98,21 @@ test("an action is sent again with the same body, and a read is left to its own 
   assert.equal(read.status === "refused" && read.code, "busy");
   assert.equal(sent.length, 1);
 });
+
+test("no repeat begins after the caller's time: a phone that slept through the wait, or a wait that lasts longer", async (t) => {
+  for (const [sleptMs, withinMs, waits] of [[16_000, 15_000, 1], [0, 15_000, 2], [0, 900, 0]] as const) {
+    let now = 0;
+    let waited = 0;
+    t.mock.method(Date, "now", () => now);
+    t.mock.method(globalThis, "setTimeout", (end: () => void, ms: number) => {
+      waited += 1;
+      now += Math.max(ms, sleptMs);
+      queueMicrotask(end);
+      return 0;
+    });
+    const call = answers(BUSY);
+    assert.equal(await whileBusy(call, { withinMs }), BUSY);
+    assert.deepEqual([call.count, waited], [sleptMs ? 1 : waits + 1, waits]);
+    t.mock.restoreAll();
+  }
+});

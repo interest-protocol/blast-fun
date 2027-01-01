@@ -5,9 +5,6 @@ const BUSY_WAITS_MS = [1_000, 2_000] as const;
 /** People refused in the same second must not all come back in the same one. */
 const BUSY_JITTER_MS = 1_000;
 
-/** How long a server without room takes to say so: a trade stands in line there for up to 3 seconds. */
-const BUSY_ANSWER_MS = 4_000;
-
 /** What a client of a signed-in route answered, as far as this helper reads it. */
 type Answer = Readonly<{ status: string; code?: string; httpStatus?: number; retryAfterSeconds?: number | null }>;
 
@@ -27,7 +24,7 @@ export type BusyOptions<Result extends Answer = Answer> = Readonly<{
   onRepeat?: () => void;
   /** One wait per repeat, for an action that is worth a longer line than the usual two. */
   busyWaitsMs?: readonly number[];
-  /** How long the caller waits for an answer. No repeat begins that would still be out by then, so a clear no is never lost to it. */
+  /** How long the caller waits for an answer. No repeat begins after that, and a wait that would last longer doesn't either. */
   withinMs?: number;
   /** Another answer that is worth asking again. It takes its repeats from the same waits, and `onBusy` doesn't hear of it. */
   alsoAgain?: (answer: Result) => boolean;
@@ -40,21 +37,20 @@ export async function whileBusy<Result extends Answer>(
 ): Promise<Result> {
   const session = documentVersion();
   const end = Date.now() + (options.withinMs ?? Infinity);
-  let asked = Date.now();
   let answer = await call();
   for (const wait of options.busyWaitsMs ?? BUSY_WAITS_MS) {
     if (options.signal?.aborted) break;
     const busy = isBusy(answer);
     if (!busy && !options.alsoAgain?.(answer)) break;
     const waitMs = Math.round(Math.max(wait, (answer.retryAfterSeconds ?? 0) * 1_000) + Math.random() * BUSY_JITTER_MS);
-    // The next answer can take as long as this one did.
-    if (Date.now() + waitMs + Math.max(BUSY_ANSWER_MS, Date.now() - asked) > end) break;
+    if (Date.now() + waitMs >= end) break;
     if (busy) options.onBusy?.(waitMs);
     await pause(waitMs, options.signal);
     // Someone who signed out or switched accounts meanwhile must not have it done by the other account.
     if (options.signal?.aborted || documentVersion() !== session) break;
+    // No timer runs while a phone sleeps.
+    if (Date.now() >= end) break;
     options.onRepeat?.();
-    asked = Date.now();
     answer = await call();
   }
   return answer;
