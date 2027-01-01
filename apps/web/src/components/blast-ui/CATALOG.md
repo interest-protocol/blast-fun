@@ -2008,7 +2008,7 @@ The frozen position a thesis was posted from, on the thesis's right edge: the si
 
 [blocks/coin/PositionWell.tsx](blocks/coin/PositionWell.tsx) · examples [blocks/coin/PositionWell.example.tsx](blocks/coin/PositionWell.example.tsx) · `/dev/ui#blocks/coin/PositionWell`
 
-A thesis's well: what the position or coin is on the left, up to three figures in columns of one width on the right, so the figures of every thesis line up.
+A thesis's well: what the position or coin is on the left, up to four figures in columns of one width on the right, so the figures of every thesis line up.
 
 | Example | Title | Frame |
 | --- | --- | --- |

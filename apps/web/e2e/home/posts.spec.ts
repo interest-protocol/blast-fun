@@ -49,9 +49,10 @@ for (const frame of FRAMES) {
   test(`${frame}: theses and trades are one feed: Top by rank with the newest trades between, New by time`, async (t) => {
     const { panel, theses, trades, order, sort } = await openTheses(t, frame, { signedIn: true });
     await eventually(async () => (await order()).join(" ") === "3 Mika 3 Aleksandra 2 Dizzy Reserved Rho", async () => (await order()).join(" "));
-    // What became of a position is asked for by itself, after the list.
-    await theses.first().getByText("still holds").waitFor();
-    assert.match(await words(theses.first()), /Mika.*still holds.*3\.4×.*\$MOON.*\$2\.\d+K.*\$9\.\d+K/i);
+    // Their position and profit come after the list, each into its own column.
+    await theses.first().getByText("Position", { exact: true }).waitFor();
+    assert.match(await words(theses.first()), /Mika.*still holds.*3\.4×.*\$MOON.*Position \$\d.*Profit \+\$812\.50.*Posted at \$2\.\d+K.*Now \$9\.\d+K/i);
+    assert.doesNotMatch(await words(theses.filter({ hasText: "Reserved" })), /Position|Profit/, "a private one shows neither");
     assert.match(await words(trades.first()), /^r?\s*rho bought \$42.*MOON.*2m ago at \$9\.4K/);
     assert.equal(await panel.getByRole("heading", { name: "Latest trades" }).count(), 0);
 

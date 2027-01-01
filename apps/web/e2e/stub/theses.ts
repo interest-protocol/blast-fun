@@ -13,8 +13,8 @@ const HOUR = 3_600_000;
 /** Who, which coin, hours ago, the result since the post, likes, and what became of the position (null: private). */
 type Seed = Readonly<{ callsign: string; name: string; symbol: string; hours: number; times: number; likes: number; text: string; position: ThesisPosition | null; /** In coins, then the profit in dollars and in basis points, as their own request answers. */ bag?: readonly [number, string | null, number | null] }>;
 const SEEDS: readonly Seed[] = [
-  { callsign: "mika", name: "Mika", symbol: "MOON", hours: 72, times: 3.4, likes: 41, text: "Fees keep climbing while the price goes nowhere. That gap closes.", position: { state: "holds" } },
-  { callsign: "aleks_whitfield", name: "Aleksandra Konstantinopoulou-Whitfield", symbol: "SNOW", hours: 26, times: 1.18, likes: 12, text: "Volume comes back on every dip and the team shipped staking on time. Holding until the pool doubles, then I take half off and let the rest ride for a year.", position: { state: "added", pct: 38 } },
+  { callsign: "mika", name: "Mika", symbol: "MOON", hours: 72, times: 3.4, likes: 41, text: "Fees keep climbing while the price goes nowhere. That gap closes.", position: { state: "holds" }, bag: [12_000_000, "812.50", 7_800] },
+  { callsign: "aleks_whitfield", name: "Aleksandra Konstantinopoulou-Whitfield", symbol: "SNOW", hours: 26, times: 1.18, likes: 12, text: "Volume comes back on every dip and the team shipped staking on time. Holding until the pool doubles, then I take half off and let the rest ride for a year.", position: { state: "added", pct: 38 }, bag: [3_100_000, "-4.20", -610] },
   { callsign: "dizzy", name: "Dizzy", symbol: "AUG", hours: 9, times: 0.38, likes: 3, text: "Great team, quiet month.", position: { state: "sold", sold_at_ms: null }, bag: [0, "-31.40", -1_240] },
   { callsign: "reserved", name: "Reserved", symbol: "NIGHT", hours: 5, times: 0.97, likes: 0, text: "Not sharing my size on this one.", position: null },
   { callsign: "rho", name: "Rho", symbol: "MOON", hours: 2, times: 1.05, likes: 1, text: "Early.", position: { state: "moved" } },

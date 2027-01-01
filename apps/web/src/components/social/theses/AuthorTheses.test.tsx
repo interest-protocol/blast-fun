@@ -14,7 +14,7 @@ import AuthorTheses from "./AuthorTheses.tsx";
 function words(feed: ThesisFeed, answer?: ThesisHoldings) {
   const client = createTestQueryClient();
   const ids = feed.theses.map(({ thesis_id }) => thesis_id).toSorted();
-  if (answer) client.setQueryData(queryKeys.me.thesisHoldings("", false, ids), {
+  if (answer) client.setQueryData(queryKeys.me.thesisHoldings("", ids), {
     said: new Map(ids.map((id) => [id, { position: answer.positions?.[id], holding: answer.holdings[id], atMs: Date.now() }])), byList: false, atMs: Date.now(),
   });
   client.setQueryData(queryKeys.home.theses("new", { author: "mika" }), { pages: [feed], pageParams: [null] });
@@ -33,5 +33,9 @@ test("an author's list says how all their theses did, the deleted ones too, and 
 test("an author's list says what became of a position only from the viewer's own answer", () => {
   const list = { ...thesisFeed(), theses: [...THESES] };
   assert.doesNotMatch(words(list), /still holds|added|sold/i, "the list everybody shares says it, and nobody told this viewer");
-  assert.match(words(list, thesisHoldings([THESES[0]!])), /still holds/);
+  const [first] = THESES;
+  assert.match(words(list, thesisHoldings([first!])), /still holds/);
+  const told = words(list, thesisHoldings([first!], { [first!.thesis_id]: { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 } }));
+  assert.equal(told.match(/Position\$/g)?.length, 1, "what the one who shares it has");
+  assert.match(told, /Position\$41\.2KProfit\+\$812\.50Posted at/);
 });

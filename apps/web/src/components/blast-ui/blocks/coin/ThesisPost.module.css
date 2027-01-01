@@ -213,7 +213,7 @@
   .stampedRow:not(:has(.wellSlot)) .tail { margin-inline-start: 0; }
 }
 
-/* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
+/* The position that backs the words: what it is on the left, up to four figures in fixed columns on the right. */
 .well {
   display: flex;
   flex-direction: column;
@@ -421,16 +421,16 @@
 /* With them there is no room for both trades beside: Sell and the buy go to the next line together. */
 .tiles :global(.hp-x) .footer:has(:global([data-rare])):has(> :nth-child(3)) > .actions { flex-basis: 100%; }
 
-/* A narrow card's words need a third line, so every card is one line taller. */
-@container (max-width: 22.5rem) {
-  .tiles .main { min-block-size: 14.75rem; }
+/* A narrow card's words need a third line and its figures stand under the coin, so every card is that much taller. */
+@container (max-width: 25rem) {
+  .tiles .main { min-block-size: 16.75rem; }
   .tiles .clamp { -webkit-line-clamp: 3; }
 }
 
 /* A finger's buttons are 8px taller. */
 @media (pointer: coarse) {
   .tiles .main { min-block-size: 13.75rem; }
-  @container (max-width: 22.5rem) { .tiles .main { min-block-size: 15.25rem; } }
+  @container (max-width: 25rem) { .tiles .main { min-block-size: 17.25rem; } }
 }
 
 /* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
@@ -450,6 +450,17 @@
   }
   .row[data-stats="3"] > .lead { grid-column: 1 / -1; }
   .row[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
+}
+
+/* Beside four figures a phone's row or a card would cut the coin's name: there they stand under it, on every thesis. */
+@container (max-width: 25rem) {
+  .row[data-stats="4"] {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  }
+  .row[data-stats="4"] > .lead { grid-column: 1 / -1; }
+  /* Their line stands there before the first figure is known. */
+  .row[data-stats="4"] > .stat { align-items: flex-start; min-block-size: 2.25rem; text-align: left; }
 }
 
 /* A compact well keeps two figures beside the coin down to 16rem, then stacks them in two fixed columns. */
