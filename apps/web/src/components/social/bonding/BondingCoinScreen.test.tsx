@@ -532,6 +532,31 @@ test("missing USD conversion leaves FDV waiting without relabeling quote amounts
   assert.match(doc.body.textContent!, /Market cap—.*Price .*24h volume.*SUI.*Chart fixture/);
 });
 
+// This fails if FDV's place stays in the row, as a wait or a dash, once Home has answered without the figure or its read has failed.
+test("FDV leaves the row once Home has no figure for it", () => {
+  const page = coinScreenFixture();
+  assert.ok(page.venue?.state === "available" && page.curve.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const unpriced = { ...page, venue: { ...page.venue, data: { ...page.venue.data, fdvUsd: null } } };
+  const query = coinsByIdsQuery([coinType], "24h", undefined, "row");
+  const row = (client: ReturnType<typeof createTestQueryClient>) => {
+    const labels = [...new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(unpriced)))).window.document.querySelectorAll('[aria-label="Market overview"] dt')].map(({ textContent }) => textContent);
+    client.clear();
+    return labels;
+  };
+  const answer = (coins: HomeCoin[], missing: string[]) => {
+    const client = createTestQueryClient();
+    client.setQueryData(query.queryKey, { coins, missing, clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} });
+    return row(client);
+  };
+  const failed = createTestQueryClient();
+  failed.getQueryCache().build(failed, { queryKey: query.queryKey }).setState({ status: "error", error: new Error("down"), errorUpdateCount: 1, errorUpdatedAt: Date.now() });
+  const waiting = row(createTestQueryClient());
+  assert.ok(waiting.some(label => label?.startsWith("FDV")), waiting.join());
+  const without = { unpriced: answer([{ ...fixtureMarket(), presale_id: null, coin_type: coinType, fdv_usd: null }], []), missing: answer([], [coinType]), failed: row(failed) };
+  for (const [what, labels] of Object.entries(without)) assert.ok(labels.length > 0 && !labels.some(label => label?.startsWith("FDV")), `${what}: ${labels.join()}`);
+});
+
 test("stale venue data says it is reconnecting without losing the graduated view", () => {
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
