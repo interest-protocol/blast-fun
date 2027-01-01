@@ -9,25 +9,25 @@ const ACCOUNT = "**/api/social/me";
 
 type Frame = "desktop" | "phone";
 
-/** The page's answer about the account waits for `known`, each time it is asked. */
+/** Each answer about the account waits for `answer`. */
 async function holdAccount(page: Page, answer: () => Promise<"fail" | "pass">) {
-  const asked = Promise.withResolvers<void>();
   await page.route(ACCOUNT, async (route) => {
-    asked.resolve();
     if (await answer() === "fail") await route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
     else await route.fallback();
   });
-  return asked.promise;
 }
 
-/** Sell 1.5 AUG, typed while nobody knows who is signed in. */
+/** Sell 1.5 AUG, typed on a page that asked who is signed in and has no answer. */
 async function typeEarly(page: Page, frame: Frame) {
   await page.reload({ waitUntil: "commit" });
+  // Listened for once the old page is gone, so a request of that one does not count.
+  const asked = page.waitForRequest(ACCOUNT, { timeout: 60_000 });
   if (frame === "phone") await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Sell", exact: true }).tap({ timeout: 60_000 });
   const form = frame === "phone" ? page.getByRole("dialog").last() : page.locator('section[aria-label="Trade"]');
   if (frame === "desktop") await form.getByRole("tab", { name: "Sell", exact: true }).click({ timeout: 60_000 });
   const amount = form.getByRole("textbox").first();
   await amount.fill("1.5");
+  await asked;
   return { form, amount };
 }
 
@@ -39,12 +39,11 @@ for (const frame of ["desktop", "phone"] as const) for (const how of ["arrives",
     let failing = how !== "arrives";
     // Only a failure this page got counts: one for the page before the reload goes nowhere.
     page.on("response", (response) => { if (response.status() === 503 && new URL(response.url()).pathname === "/api/social/me") failing = false; });
-    const asked = await holdAccount(page, async () => {
+    await holdAccount(page, async () => {
       await known.promise;
       return failing ? "fail" : "pass";
     });
     const { form, amount } = await typeEarly(page, frame);
-    await asked;
     assert.equal(await form.locator("[data-trade]").filter({ visible: true }).getAttribute("aria-disabled"), "true", "nothing can be pressed yet");
     // The account's answer, and then the wallet read that only an account with a name asks for.
     let named = false;

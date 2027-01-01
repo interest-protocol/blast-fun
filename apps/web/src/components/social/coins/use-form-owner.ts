@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { SIGN_IN_GIVEN_UP_EVENT } from "../sign-in-draft.ts";
 
 /** Who the page says is signed in. `name` is null while the account could not be read: only its session is known. */
 type Owner = Readonly<{ session: string; name: string | null }>;
 type Viewer = Readonly<{ signedIn: boolean; sessionPending?: boolean; sessionIdentity?: string; callsign: string | null }>;
-/** `owner`: null for a visitor, undefined until the page knows. `asked`: the visitor pressed this form's own sign-in. */
+/** `owner`: null for a visitor, undefined until the page knows. `asked`: the visitor pressed this form's own sign-in, and its sheet has not closed without an account since. */
 type Form = Readonly<{ owner: Owner | null | undefined; count: number; asked: boolean }>;
 
 /** Whether the form someone filled goes on for `owner`. */
@@ -33,6 +35,11 @@ function formOf(form: Form, viewer: Viewer): Form {
  */
 export function useFormOwner(viewer: Viewer) {
   const [held, setForm] = useState<Form>({ owner: undefined, count: 0, asked: false });
+  useEffect(() => {
+    const giveUp = () => setForm((current) => current.asked ? { ...current, asked: false } : current);
+    document.addEventListener(SIGN_IN_GIVEN_UP_EVENT, giveUp);
+    return () => document.removeEventListener(SIGN_IN_GIVEN_UP_EVENT, giveUp);
+  }, []);
   const form = formOf(held, viewer);
   if (form !== held) setForm(form);
   return { owner: String(form.count), signInAsked: form.asked, askSignIn: () => setForm((current) => ({ ...current, asked: current.owner === null })) };

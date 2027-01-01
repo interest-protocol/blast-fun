@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 
 export const SIGN_IN_DRAFT_EVENT = "blast:before-oauth";
+/** The sign-in sheet closed without an account. */
+export const SIGN_IN_GIVEN_UP_EVENT = "blast:sign-in-given-up";
 type Fields = Readonly<Record<string, string>>;
 const PREFIX = "blast:sign-in-draft:";
 
@@ -30,6 +32,22 @@ export function takeSignInDraft(storage: Pick<Storage, "getItem" | "removeItem">
   } catch {
     return null;
   }
+}
+
+/** Nobody comes back for what was saved: the next person in this tab must not get it. */
+export function dropSignInDrafts(): void {
+  try {
+    const storage = window.sessionStorage;
+    for (const key of Object.keys(storage)) if (key.startsWith(PREFIX)) storage.removeItem(key);
+  } catch {
+    // Blocked storage holds nothing to drop.
+  }
+}
+
+/** The sign-in sheet closed without an account: a form that waited for that sign-in waits no more. */
+export function giveUpSignIn(): void {
+  dropSignInDrafts();
+  document.dispatchEvent(new Event(SIGN_IN_GIVEN_UP_EVENT));
 }
 
 /** Save at the OAuth boundary, and restore once when the same route returns. */
