@@ -109,3 +109,27 @@ test("desktop: the dock keeps the header's edges on every wide screen", async (t
     assert.deepEqual(dock, header, `at ${width}px`);
   }
 });
+
+// Fails if the Claim button, which comes once the page knows the reader's wallet, moves anything in the row it joins.
+test("a vesting is the same size with its arrow as with Claim", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
+  const widths = [320, 375, 393, 768, 1024, 1440];
+  const places = async (id: string) => {
+    await page.goto(`/dev/ui/frame/${id}`, { waitUntil: "load" });
+    await page.locator("article").first().waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const seen = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
+      seen.push(await page.locator("article").evaluateAll(rows => rows.map(row => [row, ...row.children].map(part => {
+        const { x, y, width, height } = part.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round).join(" ");
+      }))));
+    }
+    return seen;
+  };
+  const arrows = await places("vesting-explore");
+  const claims = await places("vesting-explore-claim");
+  assert.equal(await page.getByRole("link", { name: "Claim" }).count(), arrows[0]!.length);
+  for (const [index, width] of widths.entries()) assert.deepEqual(claims[index], arrows[index], `${width}px`);
+});
