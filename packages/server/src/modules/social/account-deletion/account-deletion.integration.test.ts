@@ -182,6 +182,8 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
     ($1::uuid, 'account', $2::uuid::text, 'user'), ($2::uuid, 'account', $1::uuid::text, 'user')`, [ada, friend]);
   await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2), ($2, $1)", [ada, friend]);
   await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [ada, hex("1")]);
+  await admin.query(`INSERT INTO social_price_alerts (alert_id, account_id, coin_type, unit, direction, level, coin_count, armed_ms)
+    SELECT gen_random_uuid(), id, '0x2::sui::SUI', 'price_usd', 'above', 1, 1, 1 FROM unnest($1::uuid[]) id`, [[ada, friend]]);
   await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($2, $1, 'slush', now())", [ada, hex("51")]);
   await admin.query("INSERT INTO social_creator_commitments (account_id, commitment) VALUES ($1, decode(repeat('ab', 32), 'hex'))", [ada]);
   await admin.query(`INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, idempotency_key, created_at_ms, settled_at_ms)
@@ -197,6 +199,7 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   const count = async (sql: string) => (await admin.query(sql)).rowCount;
   assert.equal(await count("SELECT 1 FROM social_follows"), 0);
   assert.equal(await count("SELECT 1 FROM social_watchlist"), 0);
+  assert.deepEqual((await admin.query("SELECT account_id FROM social_price_alerts")).rows, [{ account_id: friend }]);
   assert.equal(await count("SELECT 1 FROM social_account_wallets"), 0);
   assert.deepEqual((await admin.query("SELECT blocker_account_id FROM social_account_blocks")).rows, [{ blocker_account_id: friend }]);
   assert.deepEqual((await admin.query("SELECT message_id, dismissed_at IS NOT NULL AS hidden FROM social_coin_messages")).rows, [{ message_id: reported, hidden: true }]);

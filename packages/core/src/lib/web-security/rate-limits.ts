@@ -107,6 +107,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_create",
   "social_create_logo",
   "social_watchlist",
+  "social_price_alert",
   "social_message",
   "social_transfer",
   "social_trade_quote",
@@ -570,6 +571,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // Watchlist stars (UI-12): adding and removing, per account. A star is a
   // tap like a follow, so the follow budget.
   social_watchlist: socialPolicy("social_watchlist", "account", 120, 60),
+  // Price alerts: setting, moving, removing and marking one seen, per account.
+  social_price_alert: socialPolicy("social_price_alert", "account", 120, 60),
   // Direct messages and blocks. Sends have their own daily limits in the store.
   social_message: socialPolicy("social_message", "account", 120, 60),
   // Coins (UI-14): recording and settling withdrawals, per account. One

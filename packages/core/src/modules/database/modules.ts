@@ -243,6 +243,9 @@ export const TABLE_OWNERSHIP = {
     // 0072 (UI-12 search and watchlist): each account's starred presales.
     "social_history",
     "social_watchlist",
+    // 0246: each account's price alerts and when each was reached, and what was read of the coins they wait on.
+    "social_price_alerts",
+    "social_price_alert_coins",
     // 0240: a coin with a short note from one account to another, who blocked whom, and reports.
     "social_coin_messages",
     "social_account_blocks",
