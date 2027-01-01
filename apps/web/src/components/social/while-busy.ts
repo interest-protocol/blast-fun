@@ -24,6 +24,8 @@ export type BusyOptions<Result extends Answer = Answer> = Readonly<{
   onRepeat?: () => void;
   /** One wait per repeat, for an action that is worth a longer line than the usual two. */
   busyWaitsMs?: readonly number[];
+  /** How long the caller waits for an answer. No repeat begins after that, and a wait that would last longer doesn't either. */
+  withinMs?: number;
   /** Another answer that is worth asking again. It takes its repeats from the same waits, and `onBusy` doesn't hear of it. */
   alsoAgain?: (answer: Result) => boolean;
 }>;
@@ -34,16 +36,20 @@ export async function whileBusy<Result extends Answer>(
   options: BusyOptions<Result> = {},
 ): Promise<Result> {
   const session = documentVersion();
+  const end = Date.now() + (options.withinMs ?? Infinity);
   let answer = await call();
   for (const wait of options.busyWaitsMs ?? BUSY_WAITS_MS) {
     if (options.signal?.aborted) break;
     const busy = isBusy(answer);
     if (!busy && !options.alsoAgain?.(answer)) break;
     const waitMs = Math.round(Math.max(wait, (answer.retryAfterSeconds ?? 0) * 1_000) + Math.random() * BUSY_JITTER_MS);
+    if (Date.now() + waitMs >= end) break;
     if (busy) options.onBusy?.(waitMs);
     await pause(waitMs, options.signal);
     // Someone who signed out or switched accounts meanwhile must not have it done by the other account.
     if (options.signal?.aborted || documentVersion() !== session || sessionChanged()) break;
+    // No timer runs while a phone sleeps.
+    if (Date.now() >= end) break;
     options.onRepeat?.();
     answer = await call();
   }

@@ -14,6 +14,7 @@ import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { callSocialApi, isUnsent, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import { whileBusy } from "#web/components/social/while-busy.ts";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
 
@@ -186,6 +187,12 @@ const isUnavailable = (answer: ApiResult<unknown>) =>
 const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
   httpStatus < 500 ? code !== "execution_unconfirmed" : httpStatus === 503 && (code === "busy" || code === "identity_unavailable");
 
+/** The refusal, if the call sent nothing: it never left the page, or the server says so. */
+function unsentRefusal(answer: ApiResult<unknown>): SponsorRefusal | null {
+  if (isUnsent(answer)) return { status: "refused", code: answer.code, retryAfterSeconds: null };
+  return answer.status === "refused" && provesUnsent(answer) ? answer : null;
+}
+
 /**
  * Executes through the sponsor. A refusal before submission (no free place on
  * the server, an expired reservation, a refused signature) is final: nothing
@@ -202,30 +209,35 @@ const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
  * reservation whose first request is still on its way. So `onBusy`, whose
  * callers say that nothing was sent, isn't called any more either.
  *
+ * `api.withinMs` ends the request that is out by then. It may have arrived, so that is `unknown`.
+ *
  * `api.leave` ends it while nothing has gone out, also between two `busy` answers: `refused`. Once an answer was
  * unclear it ends nothing.
  */
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
   let unsure = false;
   let repeats = 0;
+  const limit = api.withinMs === undefined ? null : anyAbort(api.signal ? [api.signal] : [], api.withinMs);
+  const signal = limit ? limit.signal : api.signal;
+  const untilMs = api.withinMs === undefined ? undefined : Date.now() + api.withinMs;
   const answer = await whileBusy(async () => {
-    const answered = await executeSponsored({ ...api, busyWaitsMs: [], leave: unsure ? undefined : api.leave }, reservationId, signature);
+    const answered = await executeSponsored({ ...api, signal, untilMs, busyWaitsMs: [], leave: unsure ? undefined : api.leave }, reservationId, signature);
     unsure ||= isUnavailable(answered);
     return answered;
   }, {
-    signal: api.signal,
+    signal,
     busyWaitsMs: api.busyWaitsMs,
+    withinMs: api.withinMs,
     onBusy: (waitMs) => { if (!unsure) api.onBusy?.(waitMs); },
     onRepeat: api.onRepeat,
     alsoAgain: (answered) => isUnavailable(answered) && ++repeats <= UNAVAILABLE_REPEATS,
-  });
+  }).finally(() => limit?.release());
   if (answer.status === "ok") {
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }
 
-  if (!unsure && answer.status === "refused" && (isUnsent(answer) || provesUnsent(answer))) {
-    return { status: "refused", refusal: answer };
-  }
+  const refusal = unsure ? null : unsentRefusal(answer);
+  if (refusal) return { status: "refused", refusal };
 
   return { status: "executed", executed: "unknown", ...(answer.requestId ? { requestId: answer.requestId } : {}) };
 }

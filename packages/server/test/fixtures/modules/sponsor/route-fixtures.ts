@@ -216,11 +216,12 @@ export function fixtureKit(
   limiter: RateLimitPort,
   deployment = createPresaleDeploymentGate({ environment: identity(), node: async () => fixtureChainNode(SUI_MAINNET_CHAIN_IDENTIFIER) }),
   walletSessions?: Parameters<typeof createPresaleRouteKit>[0]["walletSessions"],
+  verifyAccessToken: Parameters<typeof createPresaleRouteKit>[0]["verifyAccessToken"] = createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
 ) {
   let requestId = 0;
   return createPresaleRouteKit({
     expectedOrigin: ORIGIN,
-    verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
+    verifyAccessToken,
     limiter,
     deployment,
     createRequestId: () => `req-${++requestId}`,

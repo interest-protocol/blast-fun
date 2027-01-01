@@ -167,6 +167,7 @@ export const PRESALE_ROUTES = {
       "reservation_expired",
       "payment_pending",
       "execution_unconfirmed",
+      "identity_unavailable",
       "busy",
       "invalid_parameter",
       ...KIT,

@@ -215,7 +215,7 @@ export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wal
     throw noRoom();
   }
   const client = deps.client();
-  const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored(deps.api, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);
+  const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored({ ...deps.api, withinMs: STEP_MS }, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);
   // One that nobody answers may be on Sui.
   const answer = await inTime(send, STEP_MS, () => new Error("no answer")).catch((): Sent => ({ status: "executed", executed: "unknown" }));
   if (answer.status === "refused") {
