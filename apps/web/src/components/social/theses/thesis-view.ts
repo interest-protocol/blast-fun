@@ -7,6 +7,7 @@ import { dollars, profitText } from "#web/components/blast-ui/blocks/coin/people
 import { numberDecimal } from "#web/lib/market-format.ts";
 import { changeText } from "../app-home/app-home-model.ts";
 import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
+import type { ThesisOrder } from "./use-theses.ts";
 
 /** A coin's live price and market cap, in dollars. */
 export type CoinFigures = Readonly<{ priceUsd: string | null; marketCapUsd: string | null }>;
@@ -63,6 +64,13 @@ export function holdOf(card: HeldThesis, hidden = false): ThesisHold | null {
 /** Whether the author still has any of it, as far as they share: the word decides, so a crumb left after a sale is not held. Somebody who sold a part and sent the rest away has none. */
 export const stillIn = ({ position, holding }: HeldThesis): boolean =>
   holding?.balance_atoms !== "0" && (position?.state === "holds" || position?.state === "added" || position?.state === "sold_part");
+
+/** Why a list shows nobody. `checked`: of how many of them that is known, where it is not all. */
+export function emptyWords(order: ThesisOrder, symbol: string, holding: boolean, checked?: number) {
+  if (order === "following") return `No theses on $${symbol} from people you follow`;
+  if (!holding) return "No theses in the last 30 days";
+  return checked === undefined ? "No author here still holds" : `No author still holds in the ${checked} theses checked so far`;
+}
 
 /** What the author has in the coin at its live price, and what they made on it; null when private or when the coins went somewhere unknown. */
 function bagOf(card: HeldThesis, priceUsd: string | null, hidden: boolean): ThesisBag | null {

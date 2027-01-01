@@ -354,7 +354,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const list = home.view === "list";
   const page = (column: AppHomeColumn, index: number) => {
-    const hidden = list ? home.leftOut(column) : NONE_HIDDEN;
+    const hidden = list ? home.leftOut(column, true) : NONE_HIDDEN;
     const noBuy = hidden.includes("buy");
     if (!moved && lane === firstLane && Math.abs(index - laneIndex) > (prepareNeighbors ? 1 : 0)) {
       return { key: column, hidden, label: LANE_WORD[column], rows: null };
@@ -428,7 +428,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
       notApplied={status.notApplied}
-      parts={list ? { column: lane, ...partsOf(home, lane, PART_LISTS) } : null}
+      parts={list ? { column: lane, ...partsOf(home, lane, PART_LISTS, true) } : null}
       verified={{ on: choice.known, onChange: (known) => choose({ ...choice, known }) }}
     />}
     ticker={ticker}
@@ -473,7 +473,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
   const filtersOn = trendingFiltersOn(filter, shown, setFilter);
   const on = sorted || filtersOn.length > 0;
   const shownList = trendingList(personal ? own : null, ranked);
-  const list = { home, nowMs, trading, tap, balances, quickSell, tradeHistory, window: shown, sort, hidden: home.leftOut(shownList) };
+  const list = { home, nowMs, trading, tap, balances, quickSell, tradeHistory, window: shown, sort, hidden: home.leftOut(shownList, true) };
   return <PhoneScreen
     tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ handle, "aria-label": filterLabel({ sorted: sorted ? orderLabel(TRENDING_SORTS, trendingSortOf(sort)) : undefined, rangeOn: filtersOn.length > 0 }), on, open: sheet }}
@@ -488,7 +488,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
       onRow={(_, age) => setFilter(withAge(filter, age))}
       ranges={{ list: trendingRanges(shown), values: filter.ranges, onChange: (id, end, text) => setFilter(withRange(filter, id, end, text)) }}
       // Movers and Most holders have one order each.
-      open={sheet} parts={{ column: shownList, ...partsOf(home, shownList, PART_LISTS) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
+      open={sheet} parts={{ column: shownList, ...partsOf(home, shownList, PART_LISTS, true) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
     {personal ? <PersonalCoins key={JSON.stringify(own)} {...list} holdings={holdings} onAll={onAll} own={own} />

@@ -15,7 +15,7 @@ function words(feed: ThesisFeed, answer?: ThesisHoldings) {
   const client = createTestQueryClient();
   const ids = feed.theses.map(({ thesis_id }) => thesis_id).toSorted();
   if (answer) client.setQueryData(queryKeys.me.thesisHoldings("", ids), {
-    said: new Map(ids.map((id) => [id, { position: answer.positions?.[id], holding: answer.holdings[id], atMs: Date.now() }])), byList: false, atMs: Date.now(),
+    said: new Map(ids.map((id) => [id, { position: answer.positions?.[id], holding: answer.holdings[id], atMs: Date.now() }])), byList: false, atMs: Date.now(), asks: [],
   });
   client.setQueryData(queryKeys.home.theses("new", { author: "mika" }), { pages: [feed], pageParams: [null] });
   return renderToStaticMarkup(withQueryClient(client,

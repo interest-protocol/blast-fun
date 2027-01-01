@@ -118,13 +118,14 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
  * its answers are the only ones: a refusal from an older one beside it is a failure like any other (`answering`), or the
  * list would show what the viewer was just not told.
  *
- * `known`: who still holds can be told now. If not, `listOld` says that the list has to be read again for it.
+ * `checked`: of how many it is known now what their author did since; `enough`: of enough to say that none of those still
+ * holds. `listOld`: the list has to be read again for it.
  */
 type Said = Readonly<{ position?: HeldThesis["position"]; holding?: HeldThesis["holding"]; atMs: number }>;
-/** What was said of each thesis, and when: every answer adds to the ones before. `byList`: the server refused the question. */
-type Told = Readonly<{ said: ReadonlyMap<string, Said>; byList: boolean; atMs: number }>;
+/** What was said of each thesis, and when: every answer adds to the ones before. `byList`: the server refused the question. `asks`: when the last questions went out. */
+type Told = Readonly<{ said: ReadonlyMap<string, Said>; byList: boolean; atMs: number; asks: readonly number[] }>;
 const NOTHING_ASKED: ThesisHoldings = { positions: {}, holdings: {} };
-const NOTHING_TOLD: Told = { said: new Map(), byList: false, atMs: 0 };
+const NOTHING_TOLD: Told = { said: new Map(), byList: false, atMs: 0, asks: [] };
 /** A row the reader only scrolls past is not asked about. */
 const SEEN_MS = 200;
 /** Soon, and not in a tight loop while the answer is on its way. */
@@ -133,22 +134,26 @@ const ASK_NOW_MS = 100;
 const OVERDUE = 1.25;
 /** For `all`, no more than this many are asked about at once, three questions. The refreshes bring the rest, and keep twice as many known. */
 const AT_ONCE = 3 * THESIS_HOLDINGS_MAX;
+/** The ceiling: whatever is missing, no question goes out early while this many did within one refresh's time. */
+const MOST_ASKS = 5;
 
 /** The theses a list shows in its order, the ones of them on screen (null until the page has said so: any can be), and whether `all` have to be known. */
 type Listed = Readonly<{ ids: readonly string[]; seen: ReadonlySet<string> | null; all: boolean }>;
 
-/** What the next question asks about: the ones on screen and the ones not spoken of yet, or `all`. On screen first, then those not spoken of for longest. */
-function askedOf({ ids, seen, all }: Listed, said: Told["said"]): readonly string[] {
+/** What the next question asks about: the ones on screen and the ones not spoken of yet, or `all`. First the ones on screen that this refresh has not had yet, then those not spoken of for longest. */
+function askedOf({ ids, seen, all }: Listed, said: Told["said"], everyMs: number): readonly string[] {
+  const nowMs = Date.now();
   const saidMs = (id: string) => said.get(id)?.atMs ?? 0;
   const onScreen = (id: string) => !seen || seen.has(id);
+  const first = (id: string) => onScreen(id) && nowMs - saidMs(id) >= everyMs / 2;
   return ids.filter((id) => all || onScreen(id) || !said.has(id))
-    .toSorted((a, b) => Number(onScreen(b)) - Number(onScreen(a)) || saidMs(a) - saidMs(b))
+    .toSorted((a, b) => Number(first(b)) - Number(first(a)) || saidMs(a) - saidMs(b))
     .slice(0, THESIS_HOLDINGS_MAX);
 }
 
 /** Whether the next question can't wait for its turn: one on screen has missed its refresh, or `all` have to be known and too few are. */
-function waits({ ids, seen, all }: Listed, { byList, said }: Told, everyMs: number): boolean {
-  if (byList) return false;
+function waits({ ids, seen, all }: Listed, { byList, said, asks }: Told, everyMs: number): boolean {
+  if (byList || asks.filter((atMs) => Date.now() - atMs < everyMs).length >= MOST_ASKS) return false;
   const ago = (id: string) => Date.now() - (said.get(id)?.atMs ?? 0);
   return ids.some((id) => seen?.has(id) && ago(id) >= everyMs * OVERDUE)
     || (all && ids.filter((id) => ago(id) < SURE_MS).length < Math.min(ids.length, AT_ONCE));
@@ -171,6 +176,7 @@ function useTold(listed: Listed, eachMinute: boolean) {
   const viewer = useSocialViewer();
   const scope = scopeOf(viewer);
   const client = useAppQueryClient();
+  const everyMs = eachMinute ? FEED_FRESH_MS : NAME_MS;
   // In one order, so a list that only moved is not a new question.
   const queryKey = queryKeys.me.thesisHoldings(scope, useMemo(() => ids.toSorted(), [ids]));
   // As they are when the question goes out: the query can be told to ask again long after the render it came from.
@@ -180,7 +186,8 @@ function useTold(listed: Listed, eachMinute: boolean) {
     queryFn: async ({ signal }): Promise<Told> => {
       const { told, ...list } = now.current;
       const said = new Map(told?.said);
-      const asked = askedOf(list, said);
+      const asked = askedOf(list, said, everyMs);
+      const asks = [...told?.asks ?? [], Date.now()].slice(-MOST_ASKS);
       try {
         const answer = asked.length ? await askHoldings(client, viewer.getAccessToken ?? signedOut, asked, signal) : NOTHING_ASKED;
         const atMs = Date.now();
@@ -188,7 +195,7 @@ function useTold(listed: Listed, eachMinute: boolean) {
         const posted = client.getQueryData<OwnTheses>(queryKeys.me.ownTheses(scope))?.posted?.card.thesis_id;
         if (posted && answer.positions?.[posted]) dropPostedPosition(client, scope);
         for (const id of asked) said.set(id, { position: answer.positions?.[id], holding: answer.holdings[id], atMs });
-        return { said, byList: false, atMs };
+        return { said, byList: false, atMs, asks };
       } catch (error) {
         // Whatever its body said, or could not say.
         if (error instanceof PublicError && error.httpStatus === 401) {
@@ -205,7 +212,7 @@ function useTold(listed: Listed, eachMinute: boolean) {
     gcTime: 0,
     refetchInterval: (query) => {
       const { data, error } = query.state;
-      if (data && !error && waits(listed, data, eachMinute ? FEED_FRESH_MS : NAME_MS)) return ASK_NOW_MS;
+      if (data && !error && waits(listed, data, everyMs)) return ASK_NOW_MS;
       return eachMinute && !data?.byList ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query);
     },
     refetchOnWindowFocus: true,
@@ -237,8 +244,9 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
     const position = answer?.position ?? (own === card ? card.position : null);
     return { ...card, position, holding: position ? answer?.holding : undefined };
   }), [said, byList, stands, signingOut, lasts, own, theses]);
-  const known = byList ? stands : read.data !== undefined && ids.every((id) => sure(said.get(id)?.atMs ?? 0));
-  return { theses: held, read, observe, listOld, known };
+  const ofAll = stands ? ids.length : 0;
+  const checked = byList ? ofAll : ids.filter((id) => sure(said.get(id)?.atMs ?? 0)).length;
+  return { theses: held, read, observe, listOld, checked, enough: checked >= Math.min(ids.length, AT_ONCE) };
 }
 
 /** What this viewer did to their theses on this visit. */

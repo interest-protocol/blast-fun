@@ -75,14 +75,21 @@ export function hideParts(hidden: HiddenParts, columns: readonly RowList[], part
 export const partsText = (hidden: HiddenParts): Record<string, string> =>
   Object.fromEntries(Object.entries(hidden).map(([column, parts]) => [column, parts.map((part) => COLUMN_PARTS.indexOf(part)).join("")]));
 
+/** One list's parts as `partsText` writes them, or as the browser history keeps them; null for anything else. */
+function partsIn(left: unknown): readonly ColumnPart[] | null {
+  if (typeof left !== "string" && !Array.isArray(left)) return null;
+  const parts = COLUMN_PARTS.filter((part, at) => left.includes(typeof left === "string" ? String(at) : part));
+  const own = typeof left === "string" ? parts.map((part) => COLUMN_PARTS.indexOf(part)) : parts;
+  return own.join() === [...left].join() ? parts : null;
+}
+
 /** Those parts back, from the cookie's text or the browser history's lists; null when nothing readable differs from `start`. */
 export function savedParts(value: unknown, start: readonly ColumnPart[] = NO_PARTS): HiddenParts | null {
   if (typeof value !== "object" || value === null) return null;
   const saved = value as Record<string, unknown>;
   const hidden = ROW_LISTS.reduce<HiddenParts>((all, column) => {
-    const left = saved[column];
-    if (typeof left !== "string" && !Array.isArray(left)) return all;
-    return hideParts(all, [column], COLUMN_PARTS.filter((part, at) => left.includes(typeof left === "string" ? String(at) : part)), start);
+    const left = partsIn(saved[column]);
+    return left ? hideParts(all, [column], left, start) : all;
   }, {});
   return Object.keys(hidden).length ? hidden : null;
 }

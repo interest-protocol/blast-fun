@@ -320,6 +320,8 @@
 /* Only the buttons take a press. The box around them, and Sell's place before the trader owns the coin, let it through. */
 [data-phone-home] .wrap .actions { pointer-events:none; }
 [data-phone-home] .wrap .actions > * { pointer-events:auto; }
+/* So does the place a Sell has left, while it is kept: after the sale, or once the reader hid Buy. */
+[data-phone-home] .wrap .actions > .sell:has(> [inert]) { pointer-events:none; }
 /* A first buy can execute a trade. Keep the whole target beside both lines, and off the price line. */
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
   position:relative;
