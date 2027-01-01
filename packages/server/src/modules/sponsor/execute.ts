@@ -5,14 +5,14 @@ import type { Release } from "@blast/server/lib/concurrency.ts";
 import type { AfterResponseReservation } from "@blast/server/lib/request-work.ts";
 
 import { errorLabel } from "@blast/core/lib/metrics.ts";
-import type { RateLimitPort } from "@blast/core/lib/web-security/rate-limits.ts";
+import type { PresaleRateBucket, RateLimitPort } from "@blast/core/lib/web-security/rate-limits.ts";
 import { executeSubmissionSchema } from "@blast/core/modules/presale/contracts/execute-request.ts";
 import type { ExecuteResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import type { PresaleOutcomeRecorder } from "../presale/outcomes/recorder.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { PresaleRouteError, toPresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { sponsorFailureReason, type SponsorFailure } from "@blast/core/modules/sponsor/failures.ts";
-import { hasDailySponsorshipLimit, recordsCommit } from "@blast/core/modules/sponsor/intents.ts";
+import { hasDailySponsorshipLimit, recordsCommit, type SponsorIntent } from "@blast/core/modules/sponsor/intents.ts";
 import {
   readJsonBody,
   type PresaleRequestContext,
@@ -115,6 +115,22 @@ function unsent(error: unknown): PresaleRouteError {
   return new PresaleRouteError("busy");
 }
 
+async function countCall(context: Pick<PresaleRequestContext, "consume">, bucket: PresaleRateBucket): Promise<void> {
+  const { allowed, retryAfterSeconds } = await context.consume(bucket);
+  if (!allowed) throw new PresaleRouteError("rate_limited", { retryAfterSeconds });
+}
+
+/**
+ * One send on Blast's gas: the person first, so that someone at their own limit uses up none of their network's. It is
+ * counted before the signature is checked and the reservation won, so it only ever counts too many: the same request
+ * twice at once, a wrong signature, an expired reservation and a retry of one that never went out each take one.
+ */
+async function countSend(context: Pick<PresaleRequestContext, "consume">, intent: SponsorIntent): Promise<void> {
+  const trade = intent === "trade";
+  await countCall(context, trade ? "presale_sponsor_trade_person" : "presale_sponsor_exec_person");
+  await countCall(context, trade ? "presale_sponsor_trade_ip" : "presale_sponsor_exec_ip");
+}
+
 /** How far one request has come. `done` gives back its place among the sends (`presaleSends`), if it holds one. */
 type Progress = { maySend: boolean; done?: Release };
 
@@ -140,6 +156,9 @@ const unconfirmed = (digest: string) =>
  *    `invalid_signature`; nothing is submitted. Each wrong signature counts
  *    in `presale_sponsor_bad_signature` for this reservation; the third
  *    expires it, so one reservation cannot be replayed with junk forever.
+ * 4a. Before the signature, one send counts for the person, then for their network
+ *    (`SPONSORED_SENDS_PER_HOUR`; trades apart from the rest). A presale buy counts once it has its turn,
+ *    so being asked to come back costs nobody a send.
  * 4b. For capped intents, the platform daily limit (`presale_sponsor_exec_global`), counted only
  *    now (review H2): an expired reservation or a wrong signature never
  *    spends it. Full is `rate_limited`.
@@ -556,11 +575,7 @@ export function createPresaleSponsorExecuteRoute(
         if (!did) throw new PresaleRouteError("unauthorized");
         const id = reservationIdOf(context.request);
         // Per client IP on top of the account (WP3), once the path is a reservation id.
-        const perIp = await context.consume("presale_sponsor_exec_ip");
-        if (!perIp.allowed)
-          throw new PresaleRouteError("rate_limited", {
-            retryAfterSeconds: perIp.retryAfterSeconds,
-          });
+        await countCall(context, "presale_sponsor_exec_calls_ip");
         const userSignature = userSignatureOf(
           await readJsonBody(context.request, { maxBytes: BODY_LIMIT_BYTES }),
         );
@@ -574,6 +589,7 @@ export function createPresaleSponsorExecuteRoute(
         }
         // A presale buy waits its turn. Anything else goes at once.
         if (recordsCommit(row.intent)) progress.done = await dependencies.presaleSends.turn(context.request.signal);
+        await countSend(context, row.intent);
         return await submit(context, row, userSignature, progress);
       } catch (error) {
         throw progress.maySend ? error : unsent(error);

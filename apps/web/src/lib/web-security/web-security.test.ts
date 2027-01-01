@@ -242,6 +242,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       },
       // Review L3: the client IP alone, beside `wallet`.
       wallet_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
+      wallet_sign_in_ip: { scope: "ip", version: 1, windows: [{ limit: 100, windowSeconds: 600 }] },
       callsign: {
         scope: "attempt",
         version: 1,
@@ -348,7 +349,12 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       // WP3: unlimited presale reads, and the sponsor routes' per-IP and platform-wide daily layers.
       presale_allowlist_read: { scope: "account_or_api_key", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       presale_sponsor_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
-      presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 3_600 }] },
+      presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 180, windowSeconds: 3_600 }] },
+      presale_sponsor_exec_person: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 3_600 }] },
+      presale_sponsor_exec_calls_ip: { scope: "ip", version: 1, windows: [{ limit: 2_760, windowSeconds: 3_600 }] },
+      presale_sponsor_trade_ip: { scope: "ip", version: 1, windows: [{ limit: 1_200, windowSeconds: 3_600 }] },
+      presale_sponsor_trade_person: { scope: "account", version: 1, windows: [{ limit: 300, windowSeconds: 3_600 }] },
+      presale_sponsor_trade_prepare_ip: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 600 }] },
       presale_sponsor_global: { scope: "global", version: 1, windows: [{ limit: 20_000, windowSeconds: 86_400 }] },
       presale_sponsor_exec_global: { scope: "global", version: 1, windows: [{ limit: 5_000, windowSeconds: 86_400 }] },
       // Review H1/H2: one account's share of the daily sponsor cap; wrong signatures per reservation.
@@ -359,7 +365,8 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       // Review M2: agent API key lookups per client IP (in memory).
       presale_api_key_ip: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },
       // Social routes (social-feed T-002): account buckets are keyed by Privy DID.
-      social_account_create: { scope: "ip_and_account", version: 1, windows: [{ limit: 5, windowSeconds: 3_600 }] },
+      social_account_create: { scope: "account", version: 1, windows: [{ limit: 5, windowSeconds: 3_600 }] },
+      social_account_create_ip: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 3_600 }] },
       social_follow: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_reaction: { scope: "account", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       social_why: { scope: "account", version: 1, windows: [{ limit: 20, windowSeconds: 3_600 }] },
@@ -369,7 +376,8 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_workspace_save: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 60 }] },
       social_account_update: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_read: { scope: "ip", version: 1, windows: [{ limit: 600, windowSeconds: 60 }] },
-      social_wallet_sign_in: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
+      social_wallet_sign_in: { scope: "ip", version: 2, windows: [{ limit: 100, windowSeconds: 600 }] },
+      social_wallet_sign_out: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
       social_notification: { scope: "account", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       social_picture_upload: { scope: "account", version: 1, windows: [{ limit: 10, windowSeconds: 3_600 }] },
       social_pnl_card_publish: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 3_600 }] },
@@ -430,8 +438,8 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
   );
   assert.equal(
     RATE_POLICY_REGISTRY_VERSION,
-    33,
-    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), the reverse Bridge buckets (31), the iPhone app wallet and session buckets (32), and its perps market buckets (33) bump the registry version",
+    34,
+    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), the reverse Bridge buckets (31), the iPhone app wallet and session buckets (32), its perps market buckets (33), and the per-IP account, wallet sign-in and sign-out buckets with the sponsored trades' own (34) bump the registry version",
   );
   // A wrong-signature count is keyed by the reservation alone.
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.presale_sponsor_bad_signature, { attemptId: "r-1", ip: "203.0.113.7" }), "attempt:r-1");
@@ -446,12 +454,6 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
   for (const bad of ["0", "-5", "1e3", "ten", "100000000"]) {
     assert.throws(() => ratePolicyOptionsFromEnvironment({ PRESALE_SPONSOR_DAILY_CAP: bad }), /PRESALE_SPONSOR_DAILY_CAP/, bad);
   }
-  // `ip_and_account` counts each part on its own: one part per subject.
-  const create = DEFAULT_RATE_POLICIES.social_account_create;
-  assert.equal(rateLimitSubjectKey(create, { ip: "203.0.113.7" }), "ip:203.0.113.7");
-  assert.equal(rateLimitSubjectKey(create, { accountId: "did:privy:social-a" }), "account:did:privy:social-a");
-  assert.throws(() => rateLimitSubjectKey(create, { accountId: "did:privy:social-a", ip: "203.0.113.7" }), /Missing ip_and_account/);
-  assert.throws(() => rateLimitSubjectKey(create, {}), /Missing ip_and_account/);
   const did = "did:privy:presale-account";
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.presale_sponsor, { accountId: did, ip: "203.0.113.7" }), `account:${did}`);
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.presale_allowlist, { accountId: did }), `account:${did}`);
@@ -772,6 +774,15 @@ test("review L3: a full per-IP wallet budget refuses before the address bucket c
   const subject = { ip: "203.0.113.7", address: `0x${"1".repeat(64)}` };
   assert.deepEqual(await limiter.consume({ operation: "issue", subject }), { allowed: false, retryAfterSeconds: 77 });
   assert.deepEqual(calls, ["wallet_ip"]);
+  // Signing in has its own count, so linking wallets on a shared network never uses it up.
+  const signIn: string[] = [];
+  await walletChallengeRateLimiter({
+    async consume(bucket) {
+      signIn.push(bucket);
+      return { allowed: true, bucket, policyVersion: 1, retryAfterSeconds: 0 };
+    },
+  }, "wallet_sign_in_ip").consume({ operation: "issue", subject });
+  assert.deepEqual(signIn, ["wallet_sign_in_ip", "wallet"]);
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.wallet_ip, { ip: "203.0.113.7", address: "0xabc", operation: "issue" }), "ip:203.0.113.7");
 });
 

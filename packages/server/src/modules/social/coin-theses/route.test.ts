@@ -106,7 +106,7 @@ function routes(chain: Chain = {}, options: Readonly<{ callsign?: string; blocke
       walletsForAccounts: async (ids) => { statements.push("authors_wallets"); return new Map(ids.map((id) => [id, [{ address: A, kind: "embedded" as const, linked_at_ms: 0 }]])); },
     },
     findBlockedTerm: async (text) => (options.blocked && text.includes("rug") ? "rug" : null),
-    perCoinHour: 60,
+    perCoinHour: 200,
     cache: createReadCache<CoinThesesPage>(10_000, 16, () => NOW),
     now: () => NOW,
   });

@@ -558,9 +558,9 @@ test("T-014-AC-5 (AC-011, AC-126): display name bounds, blocked terms in either 
     assert.ok(Number.isSafeInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 3_600, String(retryAfter));
     assert.equal(await stored(admin, busy), null);
 
-    // Per IP: five callers from one address, then a sixth caller from it is limited too.
+    // Per IP: twenty callers from one address, then one more from it is limited too.
     const ip = "203.0.113.77";
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 20; index += 1) {
       await refusal(await routes.create.POST(...create(did(`ip-${index}`), { callsign: "k", display_name: "Kai" }, ip)), 422, "invalid_callsign");
     }
     const fromIp = await routes.create.POST(...create(did("ip-fresh"), { callsign: "ip_fresh", display_name: "Kai" }, ip));

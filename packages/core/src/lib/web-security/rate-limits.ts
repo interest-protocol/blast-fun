@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 33;
+export const RATE_POLICY_REGISTRY_VERSION = 34;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -21,6 +21,7 @@ export type RateBucket =
   | "code"
   | "wallet"
   | "wallet_ip"
+  | "wallet_sign_in_ip"
   | "callsign"
   | "completion"
   | "telemetry"
@@ -79,6 +80,11 @@ export const PRESALE_RATE_BUCKETS = [
   "presale_sponsor_ip",
   "presale_sponsor_global",
   "presale_sponsor_exec_ip",
+  "presale_sponsor_exec_person",
+  "presale_sponsor_exec_calls_ip",
+  "presale_sponsor_trade_ip",
+  "presale_sponsor_trade_person",
+  "presale_sponsor_trade_prepare_ip",
   "presale_sponsor_exec_global",
   "presale_sponsor_account_daily",
   "presale_sponsor_bad_signature",
@@ -91,6 +97,7 @@ export type PresaleRateBucket = (typeof PRESALE_RATE_BUCKETS)[number];
 /** The social routes' buckets (social-feed T-002); the social route kit counts them. */
 export const SOCIAL_RATE_BUCKETS = [
   "social_account_create",
+  "social_account_create_ip",
   "social_follow",
   "social_reaction",
   "social_why",
@@ -101,6 +108,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_workspace_save",
   "social_read",
   "social_wallet_sign_in",
+  "social_wallet_sign_out",
   "social_notification",
   "social_picture_upload",
   "social_pnl_card_publish",
@@ -181,7 +189,6 @@ export type RateSubjectScope =
    * subject that holds only that part, and a request is refused when either
    * is full.
    */
-  | "ip_and_account"
   /** Everyone at once (`global`): a platform-wide budget, such as sponsored gas per UTC day. */
   | "global";
 
@@ -209,6 +216,18 @@ export interface RatePolicyRegistryOptions {
 export const DEFAULT_PRESALE_SPONSOR_DAILY_CAP = 20_000;
 export const DEFAULT_PRESALE_SPONSOR_EXEC_DAILY_CAP = 5_000;
 const MAX_DAILY_CAP = 10_000_000;
+
+/**
+ * How many transactions Blast pays the gas for in an hour, by what is sent. Change the numbers here; what an
+ * address may prepare and ask follows from them. A trade pays Blast a fee, which covers its gas from about half
+ * a dollar on, so its limits only stop a machine. Nothing pays for the rest (withdrawals, bridging out, claims,
+ * launches, presale buys). An office or a phone carrier is one network. Neither trades, withdrawals nor bridging
+ * out have a daily limit (`dailyLimit` in `sponsor/intents.ts`), so these are what bounds their gas.
+ */
+export const SPONSORED_SENDS_PER_HOUR = {
+  trade: { person: 300, network: 1_200 },
+  other: { person: 60, network: 180 },
+} as const;
 
 function dailyCap(value: number | undefined, fallback: number): number {
   const cap = value ?? fallback;
@@ -293,13 +312,21 @@ export function createRatePolicyRegistry(
     }),
     // Review L3: `wallet` is keyed by the client IP and an address the client
     // chooses, so rotating addresses multiplied it. This counts the client IP
-    // alone, beside it: about a dozen wallet sign-ins (an issue and a verify
-    // each) per ten minutes per address.
+    // alone, beside it, when a wallet is linked: about fifteen (an issue and
+    // a verify each) per ten minutes per address.
     wallet_ip: Object.freeze({
       bucket: "wallet_ip",
       version: 1,
       subjectScope: "ip",
       windows: Object.freeze([Object.freeze({ limit: 30, windowSeconds: 600 })]),
+    }),
+    // The same count for signing in, which people on one office or phone
+    // network share: about fifty sign-ins, as `social_wallet_sign_in` allows.
+    wallet_sign_in_ip: Object.freeze({
+      bucket: "wallet_sign_in_ip",
+      version: 1,
+      subjectScope: "ip",
+      windows: Object.freeze([Object.freeze({ limit: 100, windowSeconds: 600 })]),
     }),
     callsign: Object.freeze({
       bucket: "callsign",
@@ -511,9 +538,17 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   presale_allowlist_read: presalePolicy("presale_allowlist_read", "account_or_api_key", 120, 60),
   // Sponsored gas, per client IP on top of per account: free Privy accounts
   // would otherwise multiply the account budget. Four accounts' worth of
-  // reservations per ten minutes; executions an hour at a time.
+  // reservations per ten minutes, and for trades half as many again as may be
+  // sent in that time; executions an hour at a time.
   presale_sponsor_ip: presalePolicy("presale_sponsor_ip", "ip", 120, 600),
-  presale_sponsor_exec_ip: presalePolicy("presale_sponsor_exec_ip", "ip", 60, 3_600),
+  presale_sponsor_trade_prepare_ip: presalePolicy("presale_sponsor_trade_prepare_ip", "ip", SPONSORED_SENDS_PER_HOUR.trade.network / 4, 600),
+  presale_sponsor_exec_ip: presalePolicy("presale_sponsor_exec_ip", "ip", SPONSORED_SENDS_PER_HOUR.other.network, 3_600),
+  presale_sponsor_exec_person: presalePolicy("presale_sponsor_exec_person", "account", SPONSORED_SENDS_PER_HOUR.other.person, 3_600),
+  presale_sponsor_trade_ip: presalePolicy("presale_sponsor_trade_ip", "ip", SPONSORED_SENDS_PER_HOUR.trade.network, 3_600),
+  presale_sponsor_trade_person: presalePolicy("presale_sponsor_trade_person", "account", SPONSORED_SENDS_PER_HOUR.trade.person, 3_600),
+  // Every call to the execute route, counted before anything is read: repeats after `busy` and looks at a sent
+  // one cost no gas, so they don't count as sends.
+  presale_sponsor_exec_calls_ip: presalePolicy("presale_sponsor_exec_calls_ip", "ip", 2 * (SPONSORED_SENDS_PER_HOUR.trade.network + SPONSORED_SENDS_PER_HOUR.other.network), 3_600),
   // One account's share of the platform's daily sponsor cap, counted with it
   // after the dry run for capped intents, including abandoned reservations.
   presale_sponsor_account_daily: presalePolicy("presale_sponsor_account_daily", "account", 100, 86_400),
@@ -537,10 +572,13 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
  * The social routes' limits (social-feed T-002). Route-spec account buckets
  * count the verified sign-in before account resolution. Workspace saves use
  * the resolved stable Blast Account instead, sharing its budget across linked
- * sign-ins. `social_account_create` counts IP and sign-in apart (`ip_and_account`).
+ * sign-ins. A new account counts twice: per IP, which a whole network shares, and per sign-in.
  */
 const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Object.freeze({
-  social_account_create: socialPolicy("social_account_create", "ip_and_account", 5, 3_600),
+  social_account_create: socialPolicy("social_account_create", "account", 5, 3_600),
+  // Counted under the name servers before policy registry 34 count it by, so old and new
+  // servers share one budget while a release rolls out, and never allow 5 + 20.
+  social_account_create_ip: socialPolicy("social_account_create", "ip", 20, 3_600),
   social_follow: socialPolicy("social_follow", "account", 120, 60),
   social_reaction: socialPolicy("social_reaction", "account", 240, 60),
   social_why: socialPolicy("social_why", "account", 20, 3_600),
@@ -552,9 +590,13 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_read: socialPolicy("social_read", "ip", 600, 60),
   // Wallet sign-in (UI-08), before any account exists: per client IP. A
   // challenge and a proof each count; every proof may cost a fullnode call
-  // (zkLogin), so the budget is a few full sign-ins per ten minutes. Sign-out
-  // counts here too.
-  social_wallet_sign_in: socialPolicy("social_wallet_sign_in", "ip", 20, 600),
+  // (zkLogin), so the budget is about fifty full sign-ins per ten minutes: people on
+  // one office or phone network share it.
+  // Sign-out used to count in this one too. It keeps that counter (version 1),
+  // so old and new servers together never allow more than its 20; signing in
+  // starts a new one (version 2).
+  social_wallet_sign_in: socialPolicy("social_wallet_sign_in", "ip", 100, 600, 2),
+  social_wallet_sign_out: socialPolicy("social_wallet_sign_in", "ip", 20, 600),
   // Notifications (UI-13): reading a page and marking read, per account. A
   // row click marks one read, so the budget is a busy reader's clicks.
   social_notification: socialPolicy("social_notification", "account", 240, 60),
@@ -695,10 +737,11 @@ function socialPolicy(
   subjectScope: RateSubjectScope,
   limit: number,
   windowSeconds: number,
+  version = 1,
 ): RatePolicy {
   return Object.freeze({
     bucket,
-    version: 1,
+    version,
     subjectScope,
     windows: Object.freeze([Object.freeze({ limit, windowSeconds })]),
   });
@@ -750,8 +793,6 @@ export function rateLimitSubjectKey(
     account: subjectPart("account", account),
     account_or_api_key: subjectPart("account", account) ?? subjectPart("api_key", apiKey),
     api_key: subjectPart("api_key", apiKey),
-    // One part per count: a subject with both would hide which one is full.
-    ip_and_account: ip && !account ? `ip:${ip}` : account && !ip ? `account:${account}` : null,
     global: "global",
   };
   const key = keys[policy.subjectScope];
@@ -832,12 +873,12 @@ export interface WalletChallengeRateLimiter {
   }): Promise<Readonly<{ allowed: boolean; retryAfterSeconds: number }>>;
 }
 
-/** Takes `wallet_ip` first, so rotating addresses cannot multiply `wallet` (review L3). */
-export function walletChallengeRateLimiter(limiter: RateLimitPort): WalletChallengeRateLimiter {
+/** Takes `perIpBucket` first, so rotating addresses cannot multiply `wallet` (review L3). */
+export function walletChallengeRateLimiter(limiter: RateLimitPort, perIpBucket: "wallet_ip" | "wallet_sign_in_ip" = "wallet_ip"): WalletChallengeRateLimiter {
   const perAddress = walletAddressRateLimiter(limiter);
   return {
     async consume(input) {
-      const perIp = await limiter.consume("wallet_ip", { ip: input.subject.ip });
+      const perIp = await limiter.consume(perIpBucket, { ip: input.subject.ip });
       if (!perIp.allowed) return { allowed: false, retryAfterSeconds: perIp.retryAfterSeconds };
       return perAddress.consume(input);
     },

@@ -782,6 +782,11 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["presale_sponsor_ip", "modules/sponsor/service.ts"],
   ["presale_sponsor_global", "modules/sponsor/service.ts"],
   ["presale_sponsor_exec_ip", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_exec_person", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_exec_calls_ip", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_trade_ip", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_trade_person", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_trade_prepare_ip", "modules/sponsor/service.ts"],
   ["presale_sponsor_exec_global", "modules/sponsor/execute.ts"],
   // Review H1, H2: counted after the dry run and per reservation.
   ["presale_sponsor_account_daily", "modules/sponsor/service.ts"],
@@ -795,6 +800,9 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ],
   // Review L3 to L6: the lows' buckets.
   ["wallet_ip", "lib/web-security/rate-limits.ts"],
+  ["wallet_sign_in_ip", "modules/social/wallet-sign-in/runtime.ts"],
+  ["social_wallet_sign_out", "modules/social/wallet-sign-in/routes.ts"],
+  ["social_account_create_ip", "modules/social/accounts/creation-routes.ts"],
   ["social_auth_failure", "modules/social/route-kit/route.ts"],
   ["social_read_search", "modules/social/search/route.ts"],
   ["social_read_presales", "modules/social/presales/route.ts"],
