@@ -136,6 +136,27 @@ test("desktop: Launches reserves three columns from the first visible frame on r
   assert.ok(widths.every(width => Math.abs(width - settled) <= 8), `New changed width on reload: ${widths} → ${settled}`);
 });
 
+test("desktop: the page's first list takes a third of the board before the other two arrive", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop" });
+  await row("MOON").waitFor();
+  const lists = await page.locator("[data-scrolls=board]").evaluate((board) => {
+    const box = (list: Element) => { const { left, width } = list.getBoundingClientRect(); return [Math.round(left), Math.round(width)]; };
+    const whole = [...board.children].map(box);
+    // As the browser draws a page whose HTML has only come this far.
+    const early = board.cloneNode(true) as Element;
+    board.after(early);
+    early.lastElementChild!.remove();
+    const two = [...early.children].map(box);
+    early.lastElementChild!.remove();
+    const one = [...early.children].map(box);
+    early.remove();
+    return { whole, two, one };
+  });
+  assert.equal(lists.whole.length, 3);
+  assert.deepEqual(lists.two, lists.whole.slice(0, 2));
+  assert.deepEqual(lists.one, lists.whole.slice(0, 1));
+});
+
 test("desktop: Launches keeps readable lanes from compact windows to ultrawide", async (t) => {
   // Signed in, because a guest has no dock to measure.
   const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true, theme: "light" });
