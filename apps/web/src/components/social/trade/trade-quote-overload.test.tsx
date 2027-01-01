@@ -27,7 +27,7 @@ const flush = async () => {
   for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 1)));
 };
 
-type Props = Readonly<{ request: SocialTradeQuoteRequest | null; viewer: string | null; held?: boolean; now?: boolean; policy?: Partial<import("./trade-quotes").TradeQuotePolicy> }>;
+type Props = Readonly<{ request: SocialTradeQuoteRequest | null; viewer: string | null; held?: boolean; now?: boolean; tickets?: number; policy?: Partial<import("./trade-quotes").TradeQuotePolicy> }>;
 
 async function harness(t: TestContext, client = createTestQueryClient({ queries: { gcTime: 60_000, retryDelay: 0 } })) {
   t.mock.timers.enable({ apis: ["Date"], now: 1_791_000_000_000 });
@@ -38,9 +38,15 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
   const pending: { request: SocialTradeQuoteRequest; resolve: (answer: TradeQuoteAnswer) => void }[] = [];
   // A kit that answers in the same turn it is asked (as Blast mode's test kit does), or null: answered by hand.
   let atOnce: TradeQuoteAnswer | null = null;
-  const read = (request: SocialTradeQuoteRequest) =>
+  const read = (request: SocialTradeQuoteRequest, signal?: AbortSignal) =>
     new Promise<TradeQuoteAnswer>((resolve) => {
       asked.push(request);
+      // A read that is cancelled answers nothing (`request_cancelled`).
+      signal?.addEventListener("abort", () => {
+        const at = pending.findIndex((out) => out.resolve === resolve);
+        if (at >= 0) pending.splice(at, 1);
+        resolve({ status: "error" });
+      });
       if (atOnce !== null) resolve(atOnce);
       else pending.push({ request, resolve });
     });
@@ -66,7 +72,7 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
     withQueryClient(
       client,
       <SocialViewerProvider callsign={props.viewer} getAccessToken={async () => null} signedIn={props.viewer !== null}>
-        <Probe props={props} />
+        {Array.from({ length: props.tickets ?? 1 }, (_, ticket) => <Probe key={ticket} props={props} />)}
       </SocialViewerProvider>,
     );
   return {
@@ -88,11 +94,13 @@ async function harness(t: TestContext, client = createTestQueryClient({ queries:
       for (;;) {
         const due = [...timers.entries()].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
         if (due === undefined) break;
-        timers.delete(due[0]);
+        // Two tickets' timers for one moment both run before React draws.
+        const together = [...timers.entries()].filter(([, timer]) => timer.at === due[1].at);
+        for (const [id] of together) timers.delete(id);
         t.mock.timers.tick(due[1].at - now);
         now = due[1].at;
         await act(async () => {
-          due[1].run();
+          for (const [, timer] of together) timer.run();
           // A kit that answers at once has answered before React draws what the timer set (as outside a test,
           // where that draw waits for the scheduler): let its answer land first.
           if (atOnce !== null) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -306,4 +314,50 @@ test("a price on screen is asked again at its own pace, goes once the full serve
   await h.answer(false);
   assert.ok(h.peek().quote);
   assert.equal(h.peek().error, null);
+});
+
+test("two tickets with the same question ask a full server as often as one, and stop together", async (t) => {
+  const h = await harness(t);
+  t.mock.method(Math, "random", () => 0);
+  t.after(() => h.close());
+  const props = { request: sell("1000"), viewer: "kai", now: true, tickets: 2, policy: { serverRefreshMs: TRADE_QUOTE_SERVER_REFRESH_MS } };
+  await h.show(props);
+  await h.answer(false);
+  assert.equal(h.asked.length, 1);
+  await h.advance(TRADE_QUOTE_SERVER_REFRESH_MS);
+  for (const [at, wait] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) {
+    assert.equal(h.asked.length, at + 2, "one question out for both");
+    await h.refuse(full());
+    assert.equal(h.peek().error?.waitMs, wait);
+    await h.advance(wait);
+  }
+  assert.equal(h.asked.length, 7);
+  await h.refuse(full());
+  assert.equal(quoteGaveUp(h.peek()), true);
+  await h.advance(600_000);
+  assert.equal(h.asked.length, 7, "nothing more on its own");
+});
+
+test("the price of another amount doesn't come back while a question that failed is asked again", async (t) => {
+  const h = await harness(t);
+  t.mock.method(Math, "random", () => 0);
+  t.after(() => h.close());
+  await h.show({ request: sell("1000"), viewer: "kai", now: true });
+  await h.answer(false);
+  await h.show({ request: sell("2000"), viewer: "kai", now: true });
+  assert.ok(h.peek().shown, "it stays, faint, while the new amount is asked for the first time");
+  for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
+    await h.refuse(full());
+    await h.advance(wait);
+    assert.equal(h.peek().loading, true);
+    assert.equal(h.peek().shown, null, `after ${wait} ms`);
+  }
+  await h.refuse(full());
+  assert.equal(quoteGaveUp(h.peek()), true);
+  await act(async () => h.peek().refresh({ cancel: true }));
+  await flush();
+  assert.equal(h.peek().loading, true);
+  assert.equal(h.peek().shown, null, "while Retry asks");
+  await h.answer(false);
+  assert.equal(h.peek().quote?.amount_in, "2000");
 });
