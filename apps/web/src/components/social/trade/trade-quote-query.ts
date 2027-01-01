@@ -2,7 +2,7 @@
 
 import { PublicError } from "#web/lib/errors.ts";
 
-import { keepPreviousData, useQuery, type Query, type UseQueryResult, type QueryClient } from "@tanstack/react-query";
+import { hashKey, keepPreviousData, useQuery, type Query, type UseQueryResult, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
@@ -101,12 +101,38 @@ class BusyRefusal extends QueryRefusal {
   }
 }
 
-/** How many `busy` answers in a row each question got. A press of Retry, or coming back to the question, starts over. */
-const busyAnswers = new WeakMap<object, number>();
+/**
+ * The tickets that ask a question now, and how many `busy` answers in a row it got while any did. They share that count: a
+ * ticket that joins or leaves changes nothing. A press of Retry, or coming back once nobody asks it, starts over.
+ */
+type Asked = { readonly tickets: Set<string>; busy: number };
+const askedNow = new WeakMap<QueryClient, Map<string, Asked>>();
+const askedOf = (client: QueryClient, hash: string) => askedNow.get(client)?.get(hash);
 const questionOf = (client: QueryClient, queryKey: readonly unknown[]) => client.getQueryCache().find({ queryKey, exact: true });
+
+function joinQuestion(client: QueryClient, hash: string, ticket: string): void {
+  const questions = askedNow.get(client) ?? new Map<string, Asked>();
+  askedNow.set(client, questions);
+  const asked = questions.get(hash) ?? { tickets: new Set(), busy: 0 };
+  questions.set(hash, asked);
+  asked.tickets.add(ticket);
+}
+
+function leaveQuestion(client: QueryClient, hash: string, ticket: string): void {
+  const asked = askedOf(client, hash);
+  asked?.tickets.delete(ticket);
+  if (asked?.tickets.size === 0) askedNow.get(client)?.delete(hash);
+}
+
 function forgetBusy(client: QueryClient, queryKey: readonly unknown[]): void {
-  const question = questionOf(client, queryKey);
-  if (question) busyAnswers.delete(question);
+  const asked = askedOf(client, hashKey(queryKey));
+  if (asked) asked.busy = 0;
+}
+
+/** Another ticket got a `busy` answer to this question: its wait, or its Retry, is everybody's. */
+function waitsWithOthers(client: QueryClient, queryKey: readonly unknown[], ticket: string | null): boolean {
+  const tickets = [...(askedOf(client, hashKey(queryKey))?.tickets ?? [])];
+  return tickets.some((other) => other !== ticket) && questionOf(client, queryKey)?.state.error instanceof BusyRefusal;
 }
 
 /**
@@ -156,7 +182,7 @@ export function useTradeQuoteQuery(options: TradeQuoteOptions): TradeQuoteState 
 
   const quoteRead = quoteQueryOptions(request, read, scope, viewerKey, policy);
 
-  const asked = useSettledTradeRequest(client, quoteRead, key, options.now === true, policy.debounceMs, timers);
+  const asked = useSettledTradeRequest(client, quoteRead, key, mountId, options.now === true, policy.debounceMs, timers);
   const prefetchRead = options.prefetchRead ?? read;
   useTradeQuotePrefetch(client, active && !held ? (options.prefetch ?? []) : [], (ahead) => quoteQueryOptions(ahead, prefetchRead, scope, viewerKey, policy));
 
@@ -178,7 +204,7 @@ export function useTradeQuoteQuery(options: TradeQuoteOptions): TradeQuoteState 
   );
 
   const { answered, failure, ...snapshot } = quoteQuerySnapshot(query, key, asked);
-  const liveness = useTradeQuoteLiveness(query, answered, failure, JSON.stringify(quoteRead.queryKey), asked, held, policy, timers);
+  const liveness = useTradeQuoteLiveness(client, query, answered, failure, hashKey(quoteRead.queryKey), asked, held, policy, timers);
   const { refetch } = query;
   return {
     ...snapshot,
@@ -203,14 +229,12 @@ function quoteQueryOptions(request: SocialTradeQuoteRequest | null, read: TradeQ
       // Nobody waits for it any more: it counts for nothing, and doesn't start the count over either.
       signal.throwIfAborted();
       if (answer.status === "refused" && answer.code === "busy") {
-        const question = questionOf(client, queryKey);
-        const answers = (question ? busyAnswers.get(question) ?? 0 : 0) + 1;
+        const asked = askedOf(client, hashKey(queryKey));
+        const answers = (asked?.busy ?? 0) + 1;
+        if (asked) asked.busy = answers;
         const refusal = new BusyRefusal(answers, answer);
-        if (question) {
-          busyAnswers.set(question, answers);
-          // Nobody asks for the next price now but the trader, so the last one goes: left on screen it would pass for today's.
-          if (refusal.waitMs === null) question.setState({ data: undefined, dataUpdatedAt: 0 });
-        }
+        // Nobody asks for the next price now but the trader, so the last one goes: left on screen it would pass for today's.
+        if (refusal.waitMs === null) questionOf(client, queryKey)?.setState({ data: undefined, dataUpdatedAt: 0 });
         throw refusal;
       }
       forgetBusy(client, queryKey);
@@ -233,7 +257,7 @@ function quoteQueryOptions(request: SocialTradeQuoteRequest | null, read: TradeQ
 }
 
 function useTradeQuoteLiveness(
-  query: UseQueryResult<Answered, Error>, answered: Answered | undefined, failure: TradeQuoteFailure | null, queryIdentity: string, asked: boolean, held: boolean, policy: TradeQuotePolicy, timers: RefObject<TradeQuoteTimers>,
+  client: QueryClient, query: UseQueryResult<Answered, Error>, answered: Answered | undefined, failure: TradeQuoteFailure | null, queryHash: string, asked: boolean, held: boolean, policy: TradeQuotePolicy, timers: RefObject<TradeQuoteTimers>,
 ) {
   const { refetch, isFetching, dataUpdatedAt, errorUpdatedAt, error } = query;
 
@@ -271,7 +295,11 @@ function useTradeQuoteLiveness(
           handle = clock.after(retry, deadline - Date.now());
           return;
         }
-        // Another ticket with the same question may have asked already: its answer serves both.
+        // Another ticket with the same question may have its next answer already, which React has yet to draw here.
+        // That answer has its own due time.
+        const state = client.getQueryCache().get(queryHash)?.state;
+        if (state && (state.error !== error || state.dataUpdatedAt !== dataUpdatedAt || state.errorUpdatedAt !== errorUpdatedAt)) return;
+        // Or it has asked and waits: one answer serves both.
         void refetch({ cancelRefetch: false });
       };
       handle = clock.after(retry, Math.max(0, deadline - Date.now()));
@@ -288,7 +316,7 @@ function useTradeQuoteLiveness(
       cancel();
       document.removeEventListener("visibilitychange", visibilityChanged);
     };
-  }, [asked, held, isFetching, queryIdentity, dataUpdatedAt, errorUpdatedAt, error, refetch, timers]);
+  }, [client, asked, held, isFetching, queryHash, dataUpdatedAt, errorUpdatedAt, error, refetch, timers]);
 
   // The moment an offered quote expires, the surface draws again (its button reads the quote as stale).
   const expiresAt = answered?.quote.expires_at_ms ?? null;
@@ -323,6 +351,7 @@ function useTradeQuotePrefetch(client: QueryClient, requests: readonly SocialTra
     const { requests: ahead, options: read } = latest.current;
     for (const request of ahead) {
       const options = read(request);
+      if (waitsWithOthers(client, options.queryKey, null)) continue;
       void client.prefetchQuery(options).then(() => {
         const cached = client.getQueryCache().find({ queryKey: options.queryKey, exact: true });
         if (cached?.state.status === "error" && cached.state.data === undefined && cached.getObserversCount() === 0) client.removeQueries({ queryKey: options.queryKey, exact: true });
@@ -331,14 +360,15 @@ function useTradeQuotePrefetch(client: QueryClient, requests: readonly SocialTra
   }, [client, identity]);
 }
 
-function useSettledTradeRequest(client: QueryClient, quoteRead: ReturnType<typeof quoteQueryOptions>, key: string | null, immediate: boolean, debounceMs: number, timers: RefObject<TradeQuoteTimers>) {
+function useSettledTradeRequest(client: QueryClient, quoteRead: ReturnType<typeof quoteQueryOptions>, key: string | null, ticket: string, immediate: boolean, debounceMs: number, timers: RefObject<TradeQuoteTimers>) {
   // The pause: a request is asked once it has stood still for `debounceMs` — the read leaves from the timer
   // itself, as the surface's own engines did (`prefetchQuery`: nothing when a fresh answer is cached, the read
   // in flight when one is out); `settled` then enables the query, which joins that read.
   const askSettled = useRef<() => void>(() => undefined);
   useEffect(() => {
     askSettled.current = () => {
-      forgetBusy(client, quoteRead.queryKey);
+      joinQuestion(client, hashKey(quoteRead.queryKey), ticket);
+      if (waitsWithOthers(client, quoteRead.queryKey, ticket)) return;
       void client.prefetchQuery(quoteRead);
     };
   });
@@ -353,6 +383,11 @@ function useSettledTradeRequest(client: QueryClient, quoteRead: ReturnType<typeo
   const cached = key === null ? undefined : client.getQueryCache().find<Answered, Error, Answered>({ queryKey: quoteRead.queryKey, exact: true });
   const fresh = cached?.state.status === "success" && !cached.isStaleByTime(quoteRead.staleTime(cached));
   const asked = key !== null && (immediate || fresh || settled === key);
+  const queryHash = hashKey(quoteRead.queryKey);
+  useEffect(() => {
+    if (asked) joinQuestion(client, queryHash, ticket);
+  }, [client, queryHash, ticket, asked]);
+  useEffect(() => () => leaveQuestion(client, queryHash, ticket), [client, queryHash, ticket]);
   useEffect(() => {
     if (key === null || key === settled) return undefined;
     // Asked at once (`now`): the read leaves here, before the query is enabled, which joins it. A question that
