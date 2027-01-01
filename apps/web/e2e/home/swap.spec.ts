@@ -477,6 +477,8 @@ for (const [frame, before] of [["desktop", "a pool out for a moment"], ["desktop
     if (frame === "phone") await page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy", exact: true }).tap({ timeout: 30_000 });
     const amount = page.locator("[data-coin-focus]").filter({ visible: true });
     await amount.waitFor({ timeout: 30_000 });
+    // The form starts over once the page knows who is signed in. What is typed before that is lost.
+    await page.getByText("Balance 25 USDC").filter({ visible: true }).waitFor({ timeout: 30_000 });
     await page.clock.install();
     // A browser's clock counts whole milliseconds. This one doesn't while a timer with a random wait fires, and
     // `BigInt(Date.now())` in the vesting notices then throws.
