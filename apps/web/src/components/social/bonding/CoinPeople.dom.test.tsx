@@ -327,6 +327,32 @@ for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] 
   assert.deepEqual(rows().map(row => Number(/0x(\d+)/.exec((row as HTMLElement).dataset.stat ?? "")?.[1])), ranking);
 });
 
+// Fails if Blast's own count is read again after its prices have ended, two minutes after they were taken: a page that works would show dashes.
+test("a long list of Blast's own count is read again before its prices end", async t => {
+  allInView(t);
+  const PAGES = 5, SIZE = 6;
+  const { client, asked, press, readLists, rows, text } = await open(t, <CoinHolders coin={{ ...coin, launchId: null }} />, url => {
+    const after = Number(url.searchParams.get("after_rank") ?? 0);
+    return Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: "1", price_as_of_ms: Date.now(), next_rank: after + SIZE < PAGES * SIZE ? after + SIZE : null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 },
+      holders: Array.from({ length: SIZE }, (_, i) => ({ actor: { type: "address", address: "0x" + String(after + i).padStart(64, "0"), short: "0x0000…0000" }, balance: "5000000", share_bps: 5, value_usd: "7.00", basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, average_buy_usd: null, why: null })) });
+  });
+  const [list] = client.getQueryCache().findAll({ predicate: ({ queryKey }) => queryKey.includes("coin-people") && queryKey.includes("holders") });
+  const wait = () => (list!.observers[0]!.options.refetchInterval as (query: unknown) => number)(list);
+  for (let page = 1; page < PAGES; page++) {
+    if (rows().length < (page + 1) * SIZE) await press("Show more");
+    await waitFor(() => rows().length >= (page + 1) * SIZE, "another page");
+  }
+  for (let round = 0; round < 3; round++) {
+    const due = Date.now() + wait();
+    assert.ok(wait() <= 72_000, String(wait()));
+    t.mock.method(Date, "now", () => due);
+    asked.length = 0;
+    await readLists();
+    assert.equal(asked.length, PAGES);
+    assert.match(text(), /\$7/);
+  }
+});
+
 // Fails if the list rests while a search of it found nobody: whoever it looks for may be there by now.
 test("a list whose search found nobody is still read again", async t => {
   t.mock.property(globalThis, "IntersectionObserver", class extends IntersectionObserver {

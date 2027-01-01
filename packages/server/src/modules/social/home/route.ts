@@ -507,14 +507,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());
       if (!traders) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "traders" } });
       const db = database();
-      const read = readTradersFor(db, traders, ctx.account && { accountId: ctx.account.account_id, primary: ledgerDatabase() });
-      if (!traders.some((trader) => trader.position)) return ctx.json((await read).profiles);
-      const [{ profiles, blocked }, returns] = await Promise.all([
-        read,
-        ctx.hiddenKinds.includes("trade_sell") ? {} : readSellReturns(db, traders),
-      ]);
-      const told = traders.flatMap((trader) => trader.position && !blocked.has(traderProfileKey(trader)) ? [trader.position] : []);
-      return ctx.json({ profiles, sellReturns: Object.fromEntries(Object.entries(returns).filter(([position]) => told.includes(position))) });
+      const { profiles, blocked } = await readTradersFor(db, traders, ctx.account && { accountId: ctx.account.account_id, primary: ledgerDatabase() });
+      if (!traders.some((trader) => trader.position)) return ctx.json(profiles);
+      // Left out before the read, not after it: the returns go by trade alone, and a request can name one trade twice.
+      const asked = ctx.hiddenKinds.includes("trade_sell") ? [] : traders.filter((trader) => !blocked.has(traderProfileKey(trader)));
+      return ctx.json({ profiles, sellReturns: await readSellReturns(db, asked) });
     }),
     // One trade, one URL: the live tape asks from every tab at once, so the answer is shared for 10 s
     // at the edge and the origin reads it once (`contracts/trader-profiles.ts`). The trade carries

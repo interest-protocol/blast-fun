@@ -30,7 +30,7 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 
 /** The coin launched at 500 and the wallet traded at 1000 and at 3000. It is nova's now: `since` says from when. */
 const LAUNCHED = 500, wallet = "0x" + "2".repeat(64), launch = "0x" + "1".repeat(64), coin = launch + "::pico::PICO";
-const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: true, /** Nobody can say who made one trade, though a search by name still can. */ mute: false, /** The names wait for this. */ wait: null as Promise<void> | null };
+const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: true, /** The wallet’s owner and the reader: one blocked the other. Only the answer that a shared cache keeps, which knows no reader, still says the name. */ blocked: false, /** Nobody can say who made one trade, though a search by name still can. */ mute: false, /** The names wait for this. */ wait: null as Promise<void> | null };
 const cafe = "0x" + "cafe".padStart(64, "1");
 const WHALE: readonly TradeRowFacts[] = [{
   position: "3000", side: "buy", timestampMs: 3_000, value: "$50", usd: "50", at: null, did: null, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
@@ -67,7 +67,7 @@ function answer(url: URL): object | null | undefined {
   if (url.pathname === TRADER_PROFILES_PATH) {
     if (server.down) return undefined;
     const asked = JSON.parse(url.searchParams.get("traders")!) as { address: string; timestampMs: number }[];
-    return Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, whose(address, timestampMs)]));
+    return Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, server.blocked ? null : whose(address, timestampMs)]));
   }
   // A curve trade is asked about by its own place.
   const [, at] = /^\/api\/social\/home\/trade\/(\d+):1:0:0\/trader$/.exec(url.pathname) ?? [];
@@ -82,7 +82,7 @@ function answer(url: URL): object | null | undefined {
 }
 
 async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof server> = {}, around: (page: React.ReactNode) => React.ReactNode = page => page) {
-  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, mute: false, wait: null }, state);
+  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, blocked: false, mute: false, wait: null }, state);
   trades.splice(0, Infinity, 3_000, 1_000);
   askTradesAgain();
   askFacesAgain();
@@ -234,6 +234,35 @@ test("a named trade says what they hold only while they show their portfolio", a
   await again(client, names);
   await waitFor(() => theirs().every(row => !row.includes("holds")) && /Bought/.test(details()) && !/holds/.test(details()), "what they hold to go, from the open trade too");
   assert.equal(theirs().length, 2, "the trades are still theirs");
+});
+
+// Fails if anything on the page tells somebody that a wallet is a person's whom they blocked, or who blocked them: it is shown as any wallet that is nobody's.
+test("a blocked person's wallet looks like any that is nobody's, in the list, the trade in full and the panel", async t => {
+  allInView(t);
+  const { page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: 0, blocked: true });
+  const rows = () => [...page.querySelectorAll<HTMLElement>("ol li")];
+  await waitFor(() => rows().length === 3 && rows().every(row => /holds/.test(row.textContent!)), "what each wallet holds");
+  assert.doesNotMatch(dom.document.body.innerHTML, /nova/);
+  /** What is drawn, without what differs between any two wallets or trades: the address, its colour and the time. */
+  const plain = (node: Element, address: string) => node.outerHTML.replaceAll(address, "WALLET").replaceAll(`${address.slice(0, 6)}…${address.slice(-4)}`, "SHORT")
+    .replace(/ style="[^"]*"| (?:id|for|aria-labelledby|aria-describedby|data-tone|data-stat|datetime|title|data-position)="[^"]*"/g, "").replace(/<time.*?<\/time>/g, "TIME").replace(/<svg.*?<\/svg>/g, "");
+  const [theirs, nobodys] = rows();
+  assert.equal(plain(theirs!, wallet), plain(nobodys!, cafe));
+  const full = async (row: HTMLElement) => {
+    await act(async () => row.querySelector<HTMLElement>('button[aria-haspopup="dialog"]')!.click());
+    await waitFor(() => /Bought/.test(dom.document.querySelector("[role=dialog]")?.textContent ?? ""), "the trade in full");
+    const dialog = dom.document.querySelector("[role=dialog]")!;
+    assert.equal(dialog.querySelector('a[href*="/@"], img'), null);
+    return dialog;
+  };
+  const details = await full(theirs!);
+  await waitFor(() => /holds/.test(details.textContent!), "the wallet's public figures, as for any wallet");
+});
+
+test("a blocked person's wallet opened from the page is an address, with no name, picture or link to them", async t => {
+  const { page, text } = await open(t, <><TraderName trader={{ address: wallet, name: "0x2222…2222" }} /><TraderBody trader={{ address: wallet, name: "0x2222…2222" }} /></>, { since: 0, blocked: true });
+  await waitFor(() => /\$120/.test(text()), "what the wallet holds");
+  assert.doesNotMatch(page.innerHTML, /nova|href="[^"]*\/@|<img/);
 });
 
 // Fails if a wallet that was nobody's keeps its figures, in the list or in a trade opened from it, while nobody can say whose it is by now.

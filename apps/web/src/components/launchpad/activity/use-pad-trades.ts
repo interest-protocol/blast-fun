@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import { readerTurn } from "#web/components/social/page-reader.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
@@ -61,10 +62,13 @@ export function useTradePages(launchId: string | null | undefined, { sources, as
   }, client);
   const next = read.data?.next ?? null, scope = JSON.stringify(queryKey);
   const older = useMutation({
-    mutationFn: ({ before }: { before: string; scope: string }) =>
-      readTradePage({ launchId: launchId!, signal: AbortSignal.timeout(15_000), getAccessToken }, { sources, asked }, before, limit),
+    mutationFn: async ({ before }: { before: string; scope: string }) => {
+      const turn = readerTurn(), page = await readTradePage({ launchId: launchId!, signal: AbortSignal.timeout(15_000), getAccessToken }, { sources, asked }, before, limit);
+      // What the last reader asked for does not come back once the server refused them, or they changed.
+      return readerTurn() === turn ? page : null;
+    },
     onSuccess: (page, { before }) => client.setQueryData<Held>(queryKey, held =>
-      held?.next === before ? { ...held, rows: joinTrades(held.rows, page.rows), next: page.next, pages: held.pages + 1 } : held),
+      page && held?.next === before ? { ...held, rows: joinTrades(held.rows, page.rows), next: page.next, pages: held.pages + 1 } : held),
   }, client);
   const mine = older.variables?.scope === scope;
   return {

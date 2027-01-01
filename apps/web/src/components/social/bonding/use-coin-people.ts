@@ -56,8 +56,9 @@ const PAGE_MS = 30_000, MINUTE_MS = 60_000;
 
 /**
  * The newest answer for the first page. Of a longer list every page is read again, one after another, so all of it is one
- * ranking: once a minute, less often the longer it is, and always before its figures end (`useSure`). It counts from the
- * oldest page, so a page that was added, or a while out of sight, puts nothing off.
+ * ranking: once a minute, less often the longer it is, and always before its figures end (`useSure`). Blast's own count is
+ * read once a minute however long it is, as its prices end after two (`currentAccountRows`). It counts from the oldest
+ * page, so a page that was added, or a while out of sight, puts nothing off.
  */
 function peoplePoll(listening: boolean, seen: boolean) {
   const poll = marketPoll(listening);
@@ -66,7 +67,8 @@ function peoplePoll(listening: boolean, seen: boolean) {
     const { data, error, errorUpdatedAt } = query.state, pages = data?.pages ?? [], first = pages[0];
     if (!seen && (first?.rows.length || first?.counted?.holders.length)) return false;
     // The older ranking goes through every trade of the coin, and is read once a minute as it was.
-    const wait = pages.length < 2 && !first?.ranked ? poll(query) : pollInterval(error ? MINUTE_MS : Math.min(NAME_MS, Math.max(MINUTE_MS, pages.length * PAGE_MS)), query);
+    const rest = error || pages.some(({ counted }) => counted) ? MINUTE_MS : Math.min(NAME_MS, Math.max(MINUTE_MS, pages.length * PAGE_MS));
+    const wait = pages.length < 2 && !first?.ranked ? poll(query) : pollInterval(rest, query);
     return first ? Math.max(1_000, Math.max(Math.min(...pages.map(({ at }) => at)), errorUpdatedAt) + wait - Date.now()) : wait;
   };
 }
