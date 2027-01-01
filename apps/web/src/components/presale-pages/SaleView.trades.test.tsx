@@ -318,7 +318,7 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
   await act(async () => { await client.invalidateQueries(); await settleQueries(client); });
   assert.match(container.querySelector('ol[aria-label="Recent trades"]')?.textContent ?? "", /Sell/);
   assert.equal(enters(), 0, "the background snapshot replaces the tape silently");
-  const socket = live.sockets[0]!;
+  const socket = await waitFor(() => live.sockets[0], "the market socket");
   await act(async () => {
     socket.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
     socket.emit("hint", { type: "pong", presale_checkpoint: 102 });
@@ -355,7 +355,7 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
   await act(async () => root.render(view(0)));
   await selectTrades(container);
   await act(async () => settleQueries(client));
-  const socket = live.sockets[0]!;
+  const socket = await waitFor(() => live.sockets[0], "the market socket");
   await act(async () => {
     socket.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
     socket.emit("hint", { type: "pong", presale_checkpoint: 100 });
