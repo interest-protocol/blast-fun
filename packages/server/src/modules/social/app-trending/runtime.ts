@@ -45,5 +45,6 @@ function lists() {
 }
 
 export const keepAppTrendingReady = () => lists().keepReady();
+export const readLargeCoins = () => lists().largeCoins();
 
 export const appTrendingRoute = () => processSingleton("social.app-trending", () => createTrendingRoute({ kit: sharedSocialRouteKit(), lists }));

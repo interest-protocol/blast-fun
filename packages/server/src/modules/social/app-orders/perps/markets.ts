@@ -81,6 +81,8 @@ type Facts = Readonly<{ extras: Extras; own: readonly MarketOnChain[] | null; ot
 /** Candles, and when the venue was asked for them. */
 export type TimedCandles = Readonly<{ candles: readonly AppPerpCandle[]; readAtMs: number }>;
 type List = Readonly<{ markets: readonly AppPerpMarket[]; missing: readonly AppPerpVenue[] }>;
+/** `readAtMs`: when the older of the venues in it was asked. Null without any. */
+type TimedList = List & Readonly<{ readAtMs: number | null }>;
 type Counted = OpenPositions & Readonly<{ atMs: number }>;
 
 /** What one market shows. A number that makes no sense takes out that market, and not the list. */
@@ -212,6 +214,7 @@ export function createPerpsMarkets({ state, api, openPositions, parchment, setti
       /** Has the next answer read for whoever asks then. Nobody waits. */
       refresh: (): void => void cache.read(venue, kept).catch(() => undefined),
       last: (): Value | null => (last && now() - last.atMs <= LIST_MS + LIST_STALE_MS ? last.value : null),
+      readAtMs: (): number => last?.atMs ?? Number.POSITIVE_INFINITY,
     };
   }
   const own = venueOf("aftermath", state.markets);
@@ -236,9 +239,11 @@ export function createPerpsMarkets({ state, api, openPositions, parchment, setti
     if (!shown || !sameFacts(shown.facts, facts) || nowMs >= shown.untilMs) shown = { facts, untilMs: Math.min(nowMs + LIST_MS, nextExpiry(facts, nowMs)), list: viewOf(facts, nowMs) };
     return shown.list;
   }
-  async function list(): Promise<List> {
+  async function list(): Promise<TimedList> {
     await Promise.all([own.read(), other.read(), stats.first(STATS_WAIT_MS)]);
-    return show();
+    const shown = show();
+    const readAtMs = Math.min(...[own, other].filter((venue) => venue.last() !== null).map((venue) => venue.readAtMs()));
+    return { ...shown, readAtMs: Number.isFinite(readAtMs) ? readAtMs : null };
   }
   /** One market waits for its own venue only. Null while that doesn't answer. */
   async function market(key: string): Promise<AppPerpMarket | null> {

@@ -160,6 +160,8 @@ export type RuntimeConfig = Readonly<{
   homeSocialDataKey: string | null;
   /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 5,000: X profiles the backend processes together may read for Home through SocialData per UTC day ($0.0002 each). */
   homeXFollowerDailyLookups: number;
+  /** `BLAST_HOME_X_WARM_DAILY_LOOKUPS`, else 0: while the backend has read fewer X profiles than this in a UTC day, the background pass may read more of them before anybody looks. They are paid, and count in the number above. */
+  homeXWarmDailyLookups: number;
   /** `BLAST_HOME_HOLDER_HEALTH_READS`, else `HOLDER_HEALTH_READS_DEFAULT` (2): holder health reads one process runs at once for Trending. */
   homeHolderHealthReads: number;
   /** `BLAST_HOME_POOL_SIDES_READS`, else 2: outstanding pool-sides replica reads per process. */
@@ -323,6 +325,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     launchPostQuantum: postQuantumSignerFromEnvironment(environment),
     homeSocialDataKey: environment.SOCIAL_DATA_API_KEY?.trim() || null,
     homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 5_000, 0, 50_000),
+    homeXWarmDailyLookups: boundedInteger(environment, "BLAST_HOME_X_WARM_DAILY_LOOKUPS", 0, 0, 50_000),
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),
     homePoolSidesReads: concurrencyFromEnvironment(environment, "BLAST_HOME_POOL_SIDES_READS", POOL_SIDES_READS_DEFAULT, 16),
     homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),

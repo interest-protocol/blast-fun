@@ -51,6 +51,7 @@ import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { boundedTransactionRead } from "./bounded-read.ts";
 import { createHomeRankPublisher } from "./rank-publisher.ts";
+import { readHomeXIds } from "../outside-data/x-ids.ts";
 import { X_IDS_SQL, creatorLineOf, readAppHomeCreators, readAppHomeMadeFor, readMadeForCounts } from "./creator-facts.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
@@ -3868,6 +3869,13 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     // X lookups are off in tests, so MID has no line at all rather than a raw id.
     assert.deepEqual(coins.map((coin) => devOf(coin, madeFor)), ["none", W.mayaA, W.anon, "none"]);
     assert.deepEqual(coins.map((coin) => devOf(coin, null)), ["unknown", W.mayaA, "unknown", "unknown"], "without the account read, an unclaimed coin says nothing");
+
+    // What the background pass keeps warm is what these two can show: accounts that coins still wait for, and public devs.
+    const warmed = async () => (await readHomeXIds({ replica, primary })).filter((id) => [subject, other, busy, "x-maya"].includes(id)).sort();
+    assert.deepEqual(await warmed(), [subject, other, busy, "x-maya"]);
+    await admin.query("UPDATE coins SET creator = $1 WHERE coin_type = $2", [W.anon, alone.coin_type]);
+    await admin.query("UPDATE social_accounts SET hide_x = true WHERE account_id = $1", [A.maya]);
+    assert.deepEqual(await warmed(), [subject, busy], "a claimed coin and a hidden X are left out");
   }));
 
 test("App Home: Bonding is every curve at 50 % or more by fill, however many low curves trade; New the fullest under it, of any age; rows carry links and the latest trade", { skip }, () =>

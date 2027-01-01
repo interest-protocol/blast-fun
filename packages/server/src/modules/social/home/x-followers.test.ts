@@ -11,13 +11,13 @@ import {
 const profilesOf = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [String(index + 1), { handle: `user_${index + 1}`, followers: (index + 1) * 10 }]));
 
 /** `count` backend processes over one shared store and one SocialData account. */
-function fleet(input: Readonly<{ provider: ReturnType<typeof socialDataFixture>; count?: number; dailyLookups?: number; store?: SocialDataStore }>) {
+function fleet(input: Readonly<{ provider: ReturnType<typeof socialDataFixture>; count?: number; dailyLookups?: number; warmLookups?: number; store?: SocialDataStore }>) {
   const clock = { ms: Date.UTC(2026, 11, 27, 12) };
   const now = () => clock.ms;
   const store = input.store ?? memorySocialDataStore(now);
   input.provider.state.now = now;
   const start = () => createXFollowerCache({
-    client: createSocialDataClient({ token: "fixture-key", store, fetch: input.provider.fetch, now }), dailyLookups: input.dailyLookups ?? 5_000, now,
+    client: createSocialDataClient({ token: "fixture-key", store, fetch: input.provider.fetch, now }), dailyLookups: input.dailyLookups ?? 5_000, warmLookups: input.warmLookups, now,
   });
   return { clock, store, start, workers: Array.from({ length: input.count ?? 1 }, start) as [XFollowerCache, ...XFollowerCache[]] };
 }
@@ -375,4 +375,76 @@ test("the cache logs its hits, misses and held-back requests together, without a
   assert.deepEqual({ fresh, missing, blockedBy }, { fresh: 0, missing: 0, blockedBy: "no_credits" });
   assert.ok(Number(stale) > 0 && Number(blocked) > 0);
   assert.doesNotMatch(JSON.stringify(lines), /user_1|user_2|fixture-key/);
+});
+
+test("warming takes what the fleet has for free, and pays for nothing unless it may", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(5) });
+  const { clock, start, workers } = fleet({ provider, count: 1 });
+  await readAll(workers, ["1", "2"]);
+  const later = start();
+  assert.deepEqual(await later.warm(["1", "2", "3", "not-an-id"]), { unread: 1, stale: 0 });
+  assert.equal(later.read(["1"]).get("1"), 10, "the first reader of this process finds it");
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  assert.deepEqual(await later.warm(["1", "2", "3"]), { unread: 1, stale: 2 });
+  assert.deepEqual(provider.askedIds(), ["1", "2"]);
+
+  // What it could not take is not left for a reader to pay for.
+  later.read(["4"]);
+  await later.settled();
+  assert.deepEqual(provider.askedIds(), ["1", "2", "4"]);
+});
+
+test("a server that stops while it warms buys nothing more", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const stop = new AbortController();
+  const shared = memorySocialDataStore(() => Date.UTC(2026, 11, 27, 12));
+  const store: SocialDataStore = { ...shared, async lease(key, ttlMs) { stop.abort(); return shared.lease(key, ttlMs); } };
+  const { workers: [worker] } = fleet({ provider, store, warmLookups: 20 });
+  await worker.warm(["1", "2"], stop.signal);
+  assert.deepEqual(provider.askedIds(), []);
+  assert.deepEqual(await store.get(["lookups:2026-12-27"]), ["0"]);
+  assert.ok(await shared.lease("refresh", 1), "the turn is given back");
+});
+
+test("warming pays only for what readers left of its part of the day, and never takes theirs", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(40) });
+  const { clock, store, workers } = fleet({ provider, count: 2, warmLookups: 20 });
+  const [one, two] = workers as [XFollowerCache, XFollowerCache];
+  await readAll([one], Object.keys(profilesOf(15)));
+  const all = Object.keys(profilesOf(40));
+  assert.deepEqual(await one.warm(all), { unread: 20, stale: 0 });
+  assert.deepEqual(provider.askedIds().slice(15), ["16", "17", "18", "19", "20"], "twenty in all, in the order they came");
+  assert.deepEqual(await two.warm(all), { unread: 20, stale: 0 });
+  assert.equal(provider.askedIds().length, 20);
+  assert.deepEqual(await store.get(["lookups:2026-12-27"]), ["20"], "what is over was never counted");
+
+  // A reader still gets its own.
+  await readAll([two], ["40"]);
+  assert.equal(two.read(["40"]).get("40"), 400);
+  assert.equal(provider.askedIds().length, 21);
+
+  // The next day: what nobody read first, then the oldest.
+  clock.ms += 24 * 60 * 60 * 1000;
+  await one.warm(all);
+  const next = provider.askedIds().slice(21);
+  assert.equal(next.length, 20);
+  assert.deepEqual(next.slice(0, 19), all.slice(20, 39));
+});
+
+test("an account nobody read, one without a profile and a failed read are told apart", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const { clock, workers: [worker] } = fleet({ provider });
+  await readAll([worker], ["1", "999"]);
+  provider.state.failures.push("timeout");
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  await readAll([worker], ["1", "2"]);
+  const facts = worker.facts(["1", "2", "3", "999"]);
+  const told = [...facts.values()].map(({ state, failed, followers }) => [state, failed, followers]);
+  assert.deepEqual(told, [["known", true, 10], ["unread", true, null], ["unread", false, null], ["none", false, null]]);
+  const asked = provider.calls.length;
+  await worker.settled();
+  assert.equal(provider.calls.length, asked, "looking starts nothing");
+  clock.ms += DISPLAY_WAIT_MS;
+  await readAll([worker], ["1", "2"]);
+  assert.deepEqual([...worker.facts(["1", "2"]).values()].map(({ state, failed }) => [state, failed]), [["known", false], ["known", false]]);
 });
