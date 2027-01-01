@@ -36,6 +36,12 @@ export function pickColumn(columns: readonly LaunchColumn[], at: number, pick: L
 export const addColumn = (columns: readonly LaunchColumn[], column: LaunchColumn): readonly LaunchColumn[] =>
   columns.length < MOST_COLUMNS && !columns.includes(column) ? [...columns, column] : columns;
 
+/** The columns with `column` in place `to`. One that was not there comes in where it is put among them, while there is room. */
+export function placeColumn(columns: readonly LaunchColumn[], column: LaunchColumn, to: number): readonly LaunchColumn[] {
+  if (!columns.includes(column) && (to >= columns.length || columns.length >= MOST_COLUMNS)) return columns;
+  return columns.filter((one) => one !== column).toSpliced(to, 0, column);
+}
+
 /** The columns without `column`. The last one stays. */
 export const removeColumn = (columns: readonly LaunchColumn[], column: LaunchColumn): readonly LaunchColumn[] =>
   columns.length > 1 ? columns.filter((one) => one !== column) : columns;

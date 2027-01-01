@@ -1525,7 +1525,6 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-actions-waiting` | Header actions while the card waits for a price | both |
 | `coin-actions-follow-retry` | Header actions, followed coins failed to load | both |
 | `coin-details` | What a narrow screen keeps in Coin details | both |
-| `coin-follow-row` | Follow on a coin's row: to follow, followed, on its way | desktop |
 
 ### CoinNameForm
 
@@ -2456,17 +2455,6 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 | `bridge-phone-moving` | Phone wallet, Bridge: on the way | phone |
 | `bridge-phone-done` | Phone wallet, Bridge: arrived | phone |
 
-### AddColumn
-
-[blocks/home/desktop/AddColumn.tsx](blocks/home/desktop/AddColumn.tsx) · examples [blocks/home/desktop/AddColumn.example.tsx](blocks/home/desktop/AddColumn.example.tsx) · `/dev/ui#blocks/home/desktop/AddColumn`
-
-Puts one more list on the desktop's Launches board, at its end.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `add-column` | One more column: only the lists that are not on the board | desktop |
-| `add-column-full` | Six columns: no more fit | desktop |
-
 ### BlastModeBar
 
 [blocks/home/desktop/BlastModeBar.tsx](blocks/home/desktop/BlastModeBar.tsx) · examples [blocks/home/desktop/BlastModeBar.example.tsx](blocks/home/desktop/BlastModeBar.example.tsx) · `/dev/ui#blocks/home/desktop/BlastModeBar`
@@ -2490,6 +2478,17 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `blast-mode-bar-round-eight` | Blast mode's bar, eight buys | desktop |
 | `blast-mode-bar-round-sells` | Blast mode's bar, three sells on their way | desktop |
 
+### BoardLayout
+
+[blocks/home/desktop/BoardLayout.tsx](blocks/home/desktop/BoardLayout.tsx) · examples [blocks/home/desktop/BoardLayout.example.tsx](blocks/home/desktop/BoardLayout.example.tsx) · `/dev/ui#blocks/home/desktop/BoardLayout`
+
+Everything about the shape of the desktop's Launches board, behind one button: which lists are columns, their order and how they stand.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `board-layout` | Layout: Blast's three columns | desktop |
+| `board-layout-full` | Layout: six columns, and how they stand | desktop |
+
 ### BuyMode
 
 [blocks/home/desktop/BuyMode.tsx](blocks/home/desktop/BuyMode.tsx) · examples [blocks/home/desktop/BuyMode.example.tsx](blocks/home/desktop/BuyMode.example.tsx) · `/dev/ui#blocks/home/desktop/BuyMode`
@@ -2501,16 +2500,6 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `buy-mode-table` | Blast mode on the Trending table | desktop |
 | `buy-mode-notes` | Blast mode, what a coin answers when nothing is sent | desktop |
 | `buy-mode-parts` | Blast mode, a trade under a coin's name | desktop |
-
-### ColumnLayouts
-
-[blocks/home/desktop/ColumnLayouts.tsx](blocks/home/desktop/ColumnLayouts.tsx) · examples [blocks/home/desktop/ColumnLayouts.example.tsx](blocks/home/desktop/ColumnLayouts.example.tsx) · `/dev/ui#blocks/home/desktop/ColumnLayouts`
-
-How the desktop's Launches columns are laid out, beside the view switch.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `column-layouts` | How more than three columns are laid out: one row, two rows, all in one row | desktop |
 
 ### ColumnParts
 

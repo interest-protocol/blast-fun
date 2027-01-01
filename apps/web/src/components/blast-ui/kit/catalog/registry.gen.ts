@@ -191,10 +191,9 @@ import blocksHomeTickerHintLine from "#web/components/blast-ui/blocks/home/Ticke
 import blocksHomeTradeLine from "#web/components/blast-ui/blocks/home/TradeLine.example.tsx";
 import blocksHomeTrendingBar from "#web/components/blast-ui/blocks/home/TrendingBar.example.tsx";
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
-import blocksHomeDesktopAddColumn from "#web/components/blast-ui/blocks/home/desktop/AddColumn.example.tsx";
 import blocksHomeDesktopBlastModeBar from "#web/components/blast-ui/blocks/home/desktop/BlastModeBar.example.tsx";
+import blocksHomeDesktopBoardLayout from "#web/components/blast-ui/blocks/home/desktop/BoardLayout.example.tsx";
 import blocksHomeDesktopBuyMode from "#web/components/blast-ui/blocks/home/desktop/BuyMode.example.tsx";
-import blocksHomeDesktopColumnLayouts from "#web/components/blast-ui/blocks/home/desktop/ColumnLayouts.example.tsx";
 import blocksHomeDesktopColumnParts from "#web/components/blast-ui/blocks/home/desktop/ColumnParts.example.tsx";
 import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
 import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
@@ -480,10 +479,9 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeTradeLine, { component: "TradeLine", path: "src/components/blast-ui/blocks/home/TradeLine.tsx", layer: 3 }),
   ...withSource(blocksHomeTrendingBar, { component: "TrendingBar", path: "src/components/blast-ui/blocks/home/TrendingBar.tsx", layer: 3 }),
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),
-  ...withSource(blocksHomeDesktopAddColumn, { component: "AddColumn", path: "src/components/blast-ui/blocks/home/desktop/AddColumn.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopBlastModeBar, { component: "BlastModeBar", path: "src/components/blast-ui/blocks/home/desktop/BlastModeBar.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopBoardLayout, { component: "BoardLayout", path: "src/components/blast-ui/blocks/home/desktop/BoardLayout.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopBuyMode, { component: "BuyMode", path: "src/components/blast-ui/blocks/home/desktop/BuyMode.tsx", layer: 3 }),
-  ...withSource(blocksHomeDesktopColumnLayouts, { component: "ColumnLayouts", path: "src/components/blast-ui/blocks/home/desktop/ColumnLayouts.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopColumnParts, { component: "ColumnParts", path: "src/components/blast-ui/blocks/home/desktop/ColumnParts.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),

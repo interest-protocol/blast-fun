@@ -9,7 +9,6 @@ import type { ReactNode, Ref } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { PaidPlaces } from "../PaidMark.tsx";
-import { ExampleFollows } from "../RowFollow.example.client.tsx";
 import { EXAMPLE_LEADERS } from "./example-phone-coins.ts";
 import { PhoneTicker } from "./PhoneTicker.tsx";
 import { PhoneHeader } from "./PhoneHeader.tsx";
@@ -26,7 +25,7 @@ export function PhoneStage({ children, over, frameRef }: Readonly<{ children: Re
       <div className={clsx("nosb", styles.scroll)}>
         <div className={styles.fill}>
           <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTopTen />} wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
-          <ExampleFollows>{children}</ExampleFollows>
+          {children}
         </div>
       </div>
       {over && <div className={styles.over}>{over}</div>}

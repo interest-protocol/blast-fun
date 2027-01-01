@@ -4,7 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
-import { addColumn, hideParts, pickColumn, removeColumn, savedColumns, startParts, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn, type RowList } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { hideParts, pickColumn, removeColumn, savedColumns, startParts, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn, type RowList } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -153,7 +153,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     ownColumns: prefs.columns !== undefined,
     /** Puts another list in the column at `at`. */
     pickColumn: (at: number, pick: LaunchColumn) => arrange((columns) => pickColumn(columns, at, pick)),
-    addColumn: (column: LaunchColumn) => arrange((columns) => addColumn(columns, column)),
+    setColumns: (columns: readonly LaunchColumn[]) => arrange(() => columns),
     removeColumn: (column: LaunchColumn) => arrange((columns) => removeColumn(columns, column)),
     resetColumns: () => update((now) => ({ ...now, columns: undefined })),
     /** How four columns or more are laid out. */

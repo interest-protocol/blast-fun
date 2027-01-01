@@ -239,15 +239,6 @@
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
 
-/* The follow button stands before the place, over the row's own link. */
-.follow { z-index: 2; }
-[data-blast-ui] .place { justify-content: space-between; }
-.withStats :global(.tr-h0) { text-align: end; }
-@media (pointer: coarse) {
-  :global([data-blast-ui]) .withStats.withStats { --t-no: 4.25rem; }
-  [data-blast-ui] button.follow { inline-size: 2.75rem; block-size: 2.75rem; margin: 0 0 0 -.5rem; }
-}
-
 /* A launch's cap stands over its stage; an outside coin's stands on the row's own line.
    A line's period is drawn only where it differs from the column head's. */
 :global([data-blast-ui]) .withStats :global(.tr-cap) {
@@ -281,7 +272,6 @@
    price, liquidity, trades and three trader stats. Give extra width to the
    line and figures as well as the name. Empty variables remove a whole track.
    Net is the widest stat: it holds an amount to the cent, as in +$156.65. */
-:global([data-blast-ui]) .withStats { --t-no: 3.25rem; }
 :global([data-blast-ui]) .auto {
   /* The follow button's 1.25rem comes out of the line, never out of the coin's name. */
   --t-sp: minmax(5.25rem, 1.2fr);
@@ -295,7 +285,7 @@
 
 @container (width > 740px) {
   .auto.auto.auto.auto {
-    --tr: var(--t-no) minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
+    --tr: 2rem minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
       minmax(5.25rem, 1fr) var(--t-hold) var(--t-price) var(--t-liq) minmax(4rem, .8fr) var(--t-st);
   }
   :global([data-blast-ui]) .auto.auto :global(.tr-hd) :global(.tr-tx) { display: flex; }
@@ -348,10 +338,10 @@
 }
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {
-  .auto.auto.auto { --tr: var(--t-no) minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
+  .auto.auto.auto { --tr: 2rem minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
 }
 @container (width <= 640px) {
-  .auto.auto.auto { --tr: var(--t-no) minmax(0, 1fr) 6rem 4.25rem; }
+  .auto.auto.auto { --tr: 2rem minmax(0, 1fr) 6rem 4.25rem; }
   :global([data-blast-ui]) .auto :global(.tr-sp) { display: none; }
 }
 @container (width <= 740px) {
@@ -367,7 +357,7 @@
 /* The reader's own columns: one track each, in their order. The last ones leave first, one at a time, wherever
    another 5.5rem would come out of the coin's name (below). */
 :global([data-blast-ui]) .own.own.own :is(:global(.tr-hd), :global(.tr-r)) {
-  grid-template-columns: var(--t-no) minmax(0, 2.5fr);
+  grid-template-columns: 2rem minmax(0, 2.5fr);
   grid-auto-columns: minmax(5rem, 1fr);
   grid-auto-flow: column;
 }

@@ -508,6 +508,13 @@ async function openColumns(t: TestContext, prefs: Partial<AppHomePrefs>, { width
   await page.setViewportSize({ width, height });
   await waitForDesktopToolbar(page);
   const lanes = page.getByRole("tabpanel", { name: "Launches" });
+  const layout = async (change: (panel: Locator) => Promise<void>) => {
+    await page.getByRole("button", { name: "Layout", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Layout" });
+    await change(panel);
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached" });
+  };
   return {
     ...home, lanes,
     column: (name: string) => lanes.locator(".lane-col").filter({ has: page.getByRole("button", { name: `${name}, change this column` }) }),
@@ -519,10 +526,11 @@ async function openColumns(t: TestContext, prefs: Partial<AppHomePrefs>, { width
       await page.getByRole("menu").waitFor({ state: "detached" });
     },
     add: async (name: string) => {
-      await page.getByRole("button", { name: "Add a column" }).click();
-      await page.getByRole("menuitem", { name, exact: true }).click();
+      await layout(async (panel) => panel.getByRole("switch", { name, exact: true }).click());
       await lanes.getByRole("button", { name: `${name}, change this column` }).waitFor();
     },
+    /** What is changed behind the one Layout button. */
+    layout,
   };
 }
 
@@ -570,12 +578,23 @@ test("desktop: a visitor's Live shows everybody's trades, and Following asks the
 });
 
 test("desktop: up to six columns are added, moved and removed, and the next visit has them in that order", async (t) => {
-  const { page, names, menu, add } = await openColumns(t, {});
-  const layouts = page.getByRole("radiogroup", { name: "Column layout" }).or(page.getByRole("tablist", { name: "Column layout" }));
-  assert.equal(await layouts.count(), 0, "three columns look the same in every layout");
+  const { page, names, menu, add, layout } = await openColumns(t, {});
+  const arrange = page.getByRole("radiogroup", { name: "Arrange" });
+  await layout(async (panel) => {
+    await panel.getByRole("switch", { name: "New", exact: true }).waitFor();
+    assert.equal(await arrange.count(), 0, "three columns look the same however they stand");
+  });
   for (const name of ["Positions", "Movers", "Most holders"]) await add(name);
-  await layouts.waitFor();
-  assert.equal(await page.getByRole("button", { name: "Add a column, 6 is the most" }).getAttribute("aria-disabled"), "true");
+  await layout(async (panel) => {
+    await arrange.waitFor();
+    for (const name of ["Live", "Following"]) assert.equal(await panel.getByRole("switch", { name, exact: true }).isDisabled(), true, `${name}: six is the most`);
+    // Their order, with the keyboard as by dragging.
+    await panel.getByRole("button", { name: /^Move Most holders, / }).focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    await eventually(async () => (await names()).at(-1) === "Movers", "Most holders has moved one place up");
+    await page.keyboard.press("Alt+ArrowDown");
+    await eventually(async () => (await names()).at(-1) === "Most holders", "and back");
+  });
   await menu("Positions", "Move left");
   await menu("New", "Move right");
   await menu("Movers", "Remove column");
@@ -586,12 +605,11 @@ test("desktop: up to six columns are added, moved and removed, and the next visi
   assert.deepEqual(await names(), left);
   await menu("Bonding", "Back to Blast’s columns");
   assert.deepEqual(await names(), ["New", "Bonding", "Graduated"]);
-  await layouts.waitFor({ state: "detached" });
 });
 
 test("desktop: six columns stand in one row that scrolls, in two rows, or all side by side, and the choice is kept", async (t) => {
-  const { page, lanes, column } = await openColumns(t, { columns: SIX, top: false }, { width: 1470, height: 650 });
-  const layout = (name: string) => page.getByRole("radio", { name }).or(page.getByRole("tab", { name }));
+  const { page, lanes, column, layout } = await openColumns(t, { columns: SIX, top: false }, { width: 1470, height: 650 });
+  const arrange = (name: string) => layout(async (panel) => panel.getByRole("radiogroup", { name: "Arrange" }).getByRole("radio", { name }).click());
   const boxes = () => lanes.locator(".lane-col").evaluateAll((all) => all.map((lane) => { const { x, y, right } = lane.parentElement!.getBoundingClientRect(); return { x, y, right }; }));
   const rowsOf = (all: Awaited<ReturnType<typeof boxes>>) => new Set(all.map(({ y }) => Math.round(y))).size;
   await column("New").locator("[data-list-row]").first().waitFor();
@@ -599,9 +617,9 @@ test("desktop: six columns stand in one row that scrolls, in two rows, or all si
   const one = await boxes();
   assert.equal(rowsOf(one), 1);
   assert.ok(one.at(-1)!.right > 1470, "the last ones wait past the edge");
-  await layout("Two rows").click();
+  await arrange("Two rows");
   await eventually(async () => rowsOf(await boxes()) === 2, "two rows");
-  await layout("All in one row").click();
+  await arrange("Fit all");
   await eventually(async () => { const all = await boxes(); return rowsOf(all) === 1 && all.every(({ x, right }) => x >= 0 && right <= 1470); }, "all six on the screen");
   const cut = await lanes.locator("[data-list-row] b").evaluateAll((names) => names.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent));
   assert.deepEqual(cut, [], "no name is cut");
@@ -670,7 +688,7 @@ test("desktop: Focus starts with one quiet line, its columns take the graph or l
   await coin("New").waitFor();
   const start = { graph: false, line: true, cap: true, copy: false, height: 92 };
   assert.deepEqual([await facts("New"), await facts("Graduated")], [start, start]);
-  // Copy, follow and the links come back on the coin that is pointed at, and nothing in the row moves.
+  // Copy and the links come back on the coin that is pointed at, and nothing in the row moves.
   const cap = await coin("New").locator(".lr-mc").boundingBox();
   await coin("New").hover();
   await eventually(() => drawn(coin("New").getByRole("button", { name: /^Copy/ }).first()), "Copy is there");
@@ -706,7 +724,7 @@ for (const [name, prefs, options] of [
   ["Focus", { focus: true, top: false }, {}],
   ["Focus on a wide touch screen", { focus: true, top: false }, { frame: "phone" }],
 ] as const) {
-  test(`desktop: the keyboard reaches Copy, follow and the links in ${name}, and each is seen with its ring`, async (t) => {
+  test(`desktop: the keyboard reaches Copy and the links in ${name}, and each is seen with its ring`, async (t) => {
     const { page, column } = await openColumns(t, prefs, { width: 1470, height: 650, ...options });
     const row = column("New").locator("[data-list-row], .k-qb").first();
     await row.waitFor();
@@ -714,7 +732,7 @@ for (const [name, prefs, options] of [
     await alive(controls.first());
     const height = (await row.boundingBox())!.height;
     const coarse = "frame" in options;
-    for (const control of [row.getByRole("button", { name: /^Follow / }), ...coarse ? [] : [row.locator("[data-links]")]]) assert.equal(await drawn(control.first()), false, "at rest the row is quiet");
+    for (const control of [row.getByRole("button", { name: /^Copy/, includeHidden: true }), ...coarse ? [] : [row.locator("[data-links]")]]) assert.equal(await drawn(control.first()), false, "at rest the row is quiet");
     const at = () => row.evaluate((node) => {
       const active = document.activeElement!;
       if (!node.contains(active)) return null;
@@ -739,7 +757,7 @@ for (const [name, prefs, options] of [
     };
     await row.locator("a").first().focus();
     const there = await walk("Tab");
-    for (const control of [...coarse ? [] : [/^Copy /], /^Follow /, /^Links for | on X$/]) assert.ok(there.some((label) => control.test(label)), `${control} among ${there.join(", ")}`);
+    for (const control of [...coarse ? [] : [/^Copy /], /^Links for | on X$/]) assert.ok(there.some((label) => control.test(label)), `${control} among ${there.join(", ")}`);
     const back = await walk("Shift+Tab");
     assert.deepEqual(back.slice(0, -1).filter((label) => !/^(Quick buy|Sell)/.test(label)).toReversed(), there.filter((label) => !/^(Quick buy|Sell)/.test(label)), "the same way back");
   });
@@ -921,35 +939,27 @@ test("desktop: a list that did not load says so in its column, beside Retry", as
 });
 
 for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: a coin's plus follows it from its row and becomes a check`, async (t) => {
+  /** Jose, 2027-01-01: everything on Home has to add value, and a plus on every coin does not. */
+  test(`${frame}: no row offers to follow its coin, and the coin's page does`, async (t) => {
     const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
     const sent: string[] = [];
-    let answer = 204;
     await page.route((url) => url.pathname.startsWith("/api/social/me/watchlist/") && url.pathname.includes("moon"), async (route) => {
       sent.push(route.request().method());
-      await route.fulfill(answer === 204 ? { status: 204 } : { status: answer, json: { error: { code: "internal_error", message: "No" } } });
+      await route.fulfill({ status: 204 });
     });
     if (frame === "desktop") await waitForDesktopToolbar(page);
-    const before = page.url();
-    const plus = row("MOON").getByRole("button", { name: "Follow $MOON", exact: true });
-    const place = await plus.boundingBox();
-    if (frame === "phone") assert.ok(place!.width >= 44 && place!.height >= 44, "a finger's size");
-    await plus.click();
-    const check = row("MOON").getByRole("button", { name: "Unfollow $MOON" });
-    await check.waitFor();
-    assert.deepEqual(await check.boundingBox(), place, "the check stands where the plus stood");
-    assert.equal(page.url(), before, "the press does not open the coin");
+    const follow = page.locator("[data-list-row], .k-qb").getByRole("button", { name: /^(Follow|Unfollow) |followed coins/ });
+    await row("MOON").waitFor();
+    assert.equal(await follow.count(), 0, "Launches");
     await page.getByRole("tab", { name: "Trending", exact: true }).click();
-    // Trending's rows on a desktop are a table's.
-    const listed = page.getByRole("tabpanel", { name: "Trending" }).locator("[data-list-row]").filter({ hasText: "MOON" });
-    await listed.getByRole("button", { name: "Unfollow $MOON" }).click();
-    await listed.getByRole("button", { name: "Follow $MOON", exact: true }).waitFor();
-    assert.deepEqual(sent, ["PUT", "DELETE"]);
+    await page.getByRole("tabpanel", { name: "Trending" }).locator("[data-list-row]").first().waitFor();
+    assert.equal(await follow.count(), 0, "Trending");
 
-    answer = 500;
-    await listed.getByRole("button", { name: "Follow $MOON", exact: true }).click();
-    await page.getByText("Couldn’t update the coins you follow").waitFor();
-    await listed.getByRole("button", { name: "Follow $MOON", exact: true }).waitFor();
+    await page.getByRole("tabpanel", { name: "Trending" }).locator("[data-list-row]").filter({ hasText: "MOON" }).getByRole("link").first().click();
+    const plus = page.getByRole("button", { name: "Follow $MOON", exact: true }).first();
+    await plus.click();
+    await page.getByRole("button", { name: "Unfollow $MOON" }).first().waitFor();
+    assert.deepEqual(sent, ["PUT"]);
   });
 }
 
@@ -1020,7 +1030,11 @@ for (const frame of ["desktop", "phone"] as const) {
     const positions = page.getByRole("button", { name: /^Positions/ }).first();
     if (frame === "phone") await page.getByRole("radio", { name: "Graduated" }).or(page.getByRole("tab", { name: "Graduated" })).first().click();
     assert.match(await row("AUG").innerText(), /\$148K/);
+    // Jose could not tell it was on: it has a line round it.
+    const edge = () => positions.evaluate((node) => getComputedStyle(node).boxShadow);
+    const ink = () => positions.evaluate((node) => { const probe = node.appendChild(document.createElement("i")); probe.style.color = "var(--ink-2)"; const { color } = getComputedStyle(probe); probe.remove(); return color; });
     await positions.click();
+    await eventually(async () => (await edge()).startsWith(await ink()), edge);
     const aug = page.locator("[data-list-row]").filter({ hasText: "AUG" }).first();
     // A figure that rolled reads as one line for each digit that moved.
     const figures = async (held: typeof aug) => (await held.innerText()).replace(/\s/g, "");
