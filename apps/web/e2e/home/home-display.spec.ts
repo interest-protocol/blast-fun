@@ -713,7 +713,7 @@ for (const [name, prefs, options] of [
     const controls = row.locator(".lr2-l1").locator("button, a");
     await alive(controls.first());
     const height = (await row.boundingBox())!.height;
-    assert.equal(await drawn(row.locator("[data-links]")), false, "at rest the row is quiet");
+    for (const control of [row.getByRole("button", { name: /^Follow / }), row.locator("[data-links]")]) assert.equal(await drawn(control.first()), false, "at rest the row is quiet");
     const at = () => row.evaluate((node) => {
       const active = document.activeElement!;
       if (!node.contains(active)) return null;
