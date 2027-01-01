@@ -1,7 +1,6 @@
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
 import { sendSponsored } from "#web/components/social/sponsored-transaction.ts";
 import { inStep, inTime, NotSent } from "#web/components/social/trade/trade-turns.ts";
-import { anyAbort } from "#web/lib/any-abort.ts";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -87,7 +86,7 @@ export async function signAndSubmitOnce({
   }
   if (canSubmit?.() === false) return accountChanged;
   try {
-    const refused = await inTime(() => submitReviewed(client, signer, review, signature, digest), limits?.sendMs ?? Infinity, () => new Error("no answer"));
+    const refused = await inTime(() => submitReviewed(client, signer, review, signature, digest, limits?.sendMs), limits?.sendMs ?? Infinity, () => new Error("no answer"));
     if (refused) return refused;
   } catch (error) {
     return {
@@ -109,15 +108,17 @@ function signatureFailure(kind: LaunchpadSigner["kind"], error: unknown): Submis
   };
 }
 
-async function submitReviewed(client: ClientWithCoreApi, signer: LaunchpadSigner, review: FreshReview, signature: string, digest: string): Promise<SubmissionResult | null> {
-  if (review.sponsorReservationId) return submitSponsoredReview(review.sponsorReservationId, signer, signature, digest);
+async function submitReviewed(client: ClientWithCoreApi, signer: LaunchpadSigner, review: FreshReview, signature: string, digest: string, withinMs?: number): Promise<SubmissionResult | null> {
+  if (review.sponsorReservationId) return submitSponsoredReview(review.sponsorReservationId, signer, signature, digest, withinMs);
   await client.core.executeTransaction({ transaction: review.transactionBytes, signatures: [signature] });
   return null;
 }
 
-async function submitSponsoredReview(reservationId: string, signer: LaunchpadSigner, signature: string, digest: string): Promise<SubmissionResult | null> {
-  const limit = anyAbort([accountSwitchSignal], 30_000);
-  const sent = await sendSponsored({ getAccessToken: signer.accessToken ?? (async () => null), signal: limit.signal }, reservationId, signature).finally(limit.release);
+/** The longest Blast gets to send a trade it pays for. */
+const SPONSOR_MS = 30_000;
+
+async function submitSponsoredReview(reservationId: string, signer: LaunchpadSigner, signature: string, digest: string, withinMs = SPONSOR_MS): Promise<SubmissionResult | null> {
+  const sent = await sendSponsored({ getAccessToken: signer.accessToken ?? (async () => null), signal: accountSwitchSignal, withinMs: Math.min(withinMs, SPONSOR_MS) }, reservationId, signature);
   if (sent.status === "refused") {
     return { status: "signature-failed", message: diagnosticMessage("Blast could not sponsor this trade. Nothing was submitted. Review again to retry.", sent.refusal) };
   }

@@ -19,8 +19,8 @@ import { GATE_REFRESH_PATH, isGateRefusal } from "@blast/core/lib/web-security/a
 const WRAPPED = Symbol.for("blast.apiGate.fetch");
 
 type Fetch = typeof globalThis.fetch;
-/** `retrySignal`: once it aborts, a refused call is not sent again. One already on its way still gets its answer. */
-export type GatedInit = RequestInit & Readonly<{ retrySignal?: AbortSignal }>;
+/** Once `retrySignal` aborts, or from `retryUntilMs` on, a refused call is not sent again. One already on its way still gets its answer. */
+export type GatedInit = RequestInit & Readonly<{ retrySignal?: AbortSignal; retryUntilMs?: number }>;
 type GateAwareFetch = Fetch & { [WRAPPED]?: true };
 
 /** The page's origin, when there is one (the browser); relative URLs are same-origin regardless. */
@@ -80,7 +80,7 @@ export function createGateAwareFetch(base: Fetch): Fetch {
     const retryInput = canRetry && input instanceof Request && input.body !== null ? input.clone() : input;
     const response = await base(input, sendInit);
     if (!isGateRefusal(response) || !canRetry || init?.signal?.aborted) return response;
-    if (!(await refresh()) || init?.retrySignal?.aborted) return response;
+    if (!(await refresh()) || init?.retrySignal?.aborted || Date.now() >= (init?.retryUntilMs ?? Infinity)) return response;
     return base(retryInput, sendInit);
   };
   wrapped[WRAPPED] = true;
