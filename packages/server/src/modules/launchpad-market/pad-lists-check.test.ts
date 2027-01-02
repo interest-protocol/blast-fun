@@ -28,6 +28,7 @@ async function check(values: Readonly<Record<string, string>>, { before = START,
   }, query);
 }
 const volume = { sort: "volume", limit: "40" };
+const CURVE = { launch_id: launchId(9_999), coin_type: "curve", name: null, symbol: null, launched_ms: 7, graduated_ms: null, raised: "1", target: "2", pad: "blast", special: {} };
 
 test("every list is the same as itself, on every page", async () => {
   const asked: string[] = [];
@@ -67,7 +68,7 @@ test("a coin that trades meanwhile and a price that moves are no difference", as
 });
 
 test("Blast's curves are counted and not compared", async () => {
-  const curve = { launch_id: launchId(9_999), launched_ms: 7, pad: "blast", special: {}, quote: { coin_type: "quote::sui", usd_price: START.pads.rates.get("quote::sui")!.usd } };
+  const curve = { ...CURVE, quote: { coin_type: "quote::sui", usd_price: START.pads.rates.get("quote::sui")!.usd } };
   const { check: found } = await check(volume, { edit: ({ coins }) => { coins.splice(3, 0, curve); coins.pop(); } });
   assert.deepEqual([found.outcome, found.curves, found.compared], ["same", 1, 39]);
 });
@@ -140,11 +141,35 @@ test("a coin that moved has to be somewhere all the same", async () => {
   await found("next", active, { ...traded, edit: (answer) => { answer.next_offset = 2; } });
 });
 
+test("a coin can cross a cursor and come back", async () => {
+  const raise = (raised: string, trade: number) => (card: PadCard, place: number): PadCard => ({ ...card, target: "100", raised: place === 0 ? "30" : raised, last_trade_ms: place === 0 ? 1 : trade });
+  const after = { pad: "popular", sort: "graduation", limit: "1", cursor: `0-${5n * 10n ** 17n}-7-${launchId(1)}` };
+  assert.deepEqual((await check(after, { before: pair(1, raise("40", 1)), truth: pair(2, raise("60", 2)), after: pair(3, raise("40", 3)) })).check.differences, []);
+  assert.deepEqual((await check(after, { before: pair(1, raise("60", 1)), truth: pair(2, raise("40", 2)), after: pair(3, raise("60", 3)) })).check.differences, []);
+  // One that launched and graduated in between makes a page go on that ends in both looks.
+  const launched = { before: pair(1, (card, place) => (place === 1 ? null : card)), truth: pair(2), after: pair(3, (card, place) => (place === 1 ? { ...card, status: "graduated", graduated_ms: 5 } : card)) };
+  assert.deepEqual((await check({ status: "bonding", pad: "popular", limit: "1" }, launched)).check.differences, []);
+});
+
+test("a trade excuses only what a trade can change", async () => {
+  const trade = (ms: number) => (card: PadCard): PadCard => ({ ...card, last_trade_ms: ms });
+  const traded = { before: pair(1, trade(1)), truth: pair(2, trade(2)), after: pair(3, trade(3)) };
+  const pad = { pad: "popular" };
+  assert.deepEqual((await check(pad, { ...traded, edit: ({ coins }) => { coins[0]!["holders"] = 99; (coins[0]!["price_usd_line"] as unknown[])[32] = "7"; } })).check.differences, []);
+  await found("windows.24h", pad, { ...traded, edit: ({ coins }) => { coins[0]!["windows"] = {}; } });
+  await found("price_usd_line.4", pad, { ...traded, edit: ({ coins }) => { (coins[0]!["price_usd_line"] as unknown[])[4] = "7.5"; } });
+  await found("place", pad, { ...traded, edit: ({ coins }) => { coins[1] = coins[0]!; } });
+  // Another launchpad's coin can't be here, whatever it did.
+  const other = (ms: number) => (card: PadCard, place: number): PadCard => ({ ...card, last_trade_ms: ms, pad: place === 1 ? "suipump" : card.pad });
+  await found("unknown", pad, { before: pair(1, other(1)), truth: pair(2, trade(2)), after: pair(3, other(3)) });
+});
+
 test("a cursor names the last coin even when that one moved", async () => {
   const graduation = { pad: "popular", sort: "graduation", limit: "1" };
   const raised = { before: pair(1), truth: pair(2), after: pair(3, (card) => ({ ...card, raised: "1", last_trade_ms: card.last_trade_ms! + 1 })) };
   assert.equal((await check(graduation, raised)).check.differences.length, 0);
   await found("next", graduation, { ...raised, edit: (answer) => { answer.next_cursor = `0--7-${launchId(5)}`; } });
+  await found("next", graduation, { ...raised, edit: (answer) => { answer.next_cursor = `0-1-${answer.next_cursor!.split("-").slice(2).join("-")}`; } });
 });
 
 test("an empty list isn't an empty object", async () => {
@@ -158,7 +183,7 @@ test("an answer whose coins all moved says nothing", async () => {
 });
 
 test("a curve without a price says nothing about the quote of other coins", async () => {
-  const curve = { launch_id: launchId(9_999), launched_ms: 7, pad: "blast", special: {}, quote: { coin_type: "quote::sui", usd_price: null } };
+  const curve = { ...CURVE, quote: { coin_type: "quote::sui", usd_price: null } };
   const { check: { differences } } = await check(volume, { truth: repriced(START, "2"), after: repriced(START, "2"), edit: ({ coins }) => { coins.pop(); coins.push(curve); } });
   assert.deepEqual(differences, []);
 });
@@ -182,15 +207,15 @@ test("a list that fails doesn't stop the next one", async () => {
   assert.equal(asked, PAD_LISTS_TO_CHECK.length);
   // Nor does one that leads back to where it began, or nowhere.
   const first = JSON.parse(JSON.stringify(createPadLists(START).page(padListQuery(new Map([["sort", "graduation"]]))))) as Answer;
-  const bad = (answer: Partial<Answer>) => {
+  const bad = (answer: Partial<Answer>, later: Partial<Answer> = answer) => {
     const paths: string[] = [];
-    return checkPadLists({ saved: async () => START, today: async (path) => { paths.push(path); return JSON.stringify({ ...first, ...answer }); } },
+    return checkPadLists({ saved: async () => START, today: async (path) => { paths.push(path); return JSON.stringify({ ...first, ...(path.includes("cursor=") ? later : answer) }); } },
       new AbortController().signal, [new Map([["sort", "graduation"]]), new Map([["sort", "new"]])]).then(() => paths);
   };
   assert.equal((await bad({ next_offset: 0 })).length, 2);
   assert.equal((await bad({ next_cursor: "x" })).length, 2);
   // The same page whatever is asked: its cursor is right, and was followed already.
-  assert.deepEqual((await bad({})).map((path) => path.includes("cursor=")), [false, true, false]);
+  assert.deepEqual((await bad({}, { next_offset: null })).map((path) => path.includes("cursor=")), [false, true, false]);
   const stopped = new AbortController();
   stopped.abort();
   await checkPadLists({ saved: async () => START, today: async () => { asked += 1; return ""; } }, stopped.signal);

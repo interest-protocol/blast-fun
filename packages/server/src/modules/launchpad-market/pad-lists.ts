@@ -31,8 +31,8 @@ export type PadListQuery = Readonly<{
 }>;
 
 const DAY_MS = 86_400_000;
-const LINE_SLOT_MS = 45 * 60_000;
-const LINE_SLOTS = DAY_MS / LINE_SLOT_MS + 1;
+export const LINE_SLOT_MS = 45 * 60_000;
+export const LINE_SLOTS = DAY_MS / LINE_SLOT_MS + 1;
 const WHOLE = 10n ** 18n;
 
 type Key = bigint | number | null;
@@ -77,6 +77,9 @@ const SENT = [
   "supply", "price", "last_trade_ms", "holders", "top10_bps", "dev", "pools", "special", "price_usd_start",
 ] as const satisfies readonly (keyof PadCard)[];
 
+/** What a coin's place by graduation comes from. */
+export type PlacedCard = Pick<PadCard, "launch_id" | "coin_type" | "name" | "symbol" | "launched_ms" | "graduated_ms" | "raised" | "target">;
+type Placed = Readonly<{ card: PlacedCard }>;
 type Coin = Readonly<{ card: PadCard; nowMs: number; rate: PadQuoteRate | undefined }>;
 
 const times = (...values: readonly (Exact | null)[]): Exact | null => values.reduce((product, value) => product && value && multiplyExact(product, value));
@@ -129,7 +132,7 @@ function figures(coin: Coin) {
 
 
 /** What a coin has of its target in parts of 10^18, rounded down. */
-function partRaised({ card: { graduated_ms: graduatedMs, raised, target } }: Coin): bigint | null {
+function partRaised({ card: { graduated_ms: graduatedMs, raised, target } }: Placed): bigint | null {
   if (graduatedMs !== null || target === null || target === "0") return null;
   const atoms = BigInt(raised ?? 0);
   const part = (atoms > 0n ? atoms : 0n) * WHOLE / BigInt(target);
@@ -147,7 +150,7 @@ function dayDollars({ card, rate }: Coin): bigint | null {
 const mostFirst = (a: Key, b: Key) => a === b ? 0 : a === null ? 1 : b === null || a > b ? -1 : 1;
 const text = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
-const placeOf = ({ coin: { card }, key }: Ranked, fit: number): Place => ({ fit, key, launchedMs: card.launched_ms, launchId: card.launch_id });
+const placeOf = ({ coin: { card }, key }: Readonly<{ coin: Placed; key: Key }>, fit: number): Place => ({ fit, key, launchedMs: card.launched_ms, launchId: card.launch_id });
 const isAfter = (place: Place, before: Place) => (place.fit - before.fit || mostFirst(place.key, before.key) || before.launchedMs - place.launchedMs || text(place.launchId, before.launchId)) > 0;
 
 /** Whether a list's filters let a coin in. Its search is apart, because it also orders. */
@@ -206,9 +209,9 @@ const once = <Name, Value>(make: (name: Name) => Value) => {
 };
 
 type Names = ReturnType<typeof namesOf>;
-const namesOf = ({ card }: Coin) => ({ name: plain(card.name), symbol: plain(card.symbol), type: lower(card.coin_type) });
+const namesOf = ({ card }: Placed) => ({ name: plain(card.name), symbol: plain(card.symbol), type: lower(card.coin_type) });
 /** How well a coin fits a search: its symbol, the start of its symbol, anything else, or null for not at all. */
-function searcher(search: string, names: (coin: Coin) => Names): (coin: Coin) => number | null {
+function searcher<Item extends Placed>(search: string, names: (coin: Item) => Names): (coin: Item) => number | null {
   const [words, whole] = [plain(search)!, lower(search)];
   const address = /^0x[0-9a-f]{64}$/.test(whole) ? `${whole}::` : null;
   return (coin) => {
@@ -217,6 +220,12 @@ function searcher(search: string, names: (coin: Coin) => Names): (coin: Coin) =>
     if (!found) return null;
     return symbol === words ? 0 : symbol?.startsWith(words) ? 1 : 2;
   };
+}
+
+/** The cursor of what comes after a coin by graduation, or null when the search doesn't find the coin. */
+export function graduationCursor(card: PlacedCard, search: string | null): string | null {
+  const fit = search === null ? 0 : searcher(search, namesOf)({ card });
+  return fit === null ? null : placeText(placeOf({ coin: { card }, key: partRaised({ card }) }, fit));
 }
 
 /** A list's coins as far as `most`: by how well they fit, and as `order` has them among equals. */

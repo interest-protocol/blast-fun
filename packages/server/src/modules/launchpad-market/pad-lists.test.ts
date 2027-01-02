@@ -69,7 +69,7 @@ test("Movers and Most holders go by the website's rules, equal coins too", () =>
   ]), [4, 3, 2, 1, 6, 7, 5, 8]);
   // Nothing tells these apart but what all of their coins are worth, burnt ones too.
   const idle = { dollars: "0", traders: 0, price: "1" };
-  assert.deepEqual(listed("movers", [coin(1, { ...idle, supply: "100", valued_supply: "100" }), coin(2, { ...idle, supply: "900000000", valued_supply: "50" })]), [2, 1]);
+  assert.deepEqual(listed("movers", [coin(1, { ...idle, supply: "900000000", valued_supply: "1000000" }), coin(2, { ...idle, supply: "2000000", valued_supply: "2000000" })]), [1, 2]);
   assert.deepEqual(listed("holders", [
     coin(1, { holders: 9 }), coin(2, { holders: 9, dollars: "1600" }), coin(3, { holders: 9, launched_ms: 9_000 }), coin(4, { holders: 9 }), coin(5, { holders: null }), coin(6, { holders: 0 }), coin(7, { holders: 10 }),
   // 4 comes before 1, because its coin type does.

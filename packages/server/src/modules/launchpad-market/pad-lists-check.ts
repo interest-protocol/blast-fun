@@ -2,11 +2,11 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
-import type { PadCard, SavedPadCoins, SavedPads, SavedPadsReader } from "@blast/core/modules/launchpad-contract/pad-cards.ts";
+import { padCardSchema, type PadCard, type SavedPadCoins, type SavedPads, type SavedPadsReader } from "@blast/core/modules/launchpad-contract/pad-cards.ts";
 import { PAD_HOME_LIST_NAMES, PAD_HOME_SCOPES, padHomeQuery } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { PAD_LIST_PLACE, padCoinsPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 
-import { createPadLists, padListQuery, type PadListQuery } from "./pad-lists.ts";
+import { createPadLists, graduationCursor, LINE_SLOT_MS, LINE_SLOTS, padListQuery, type PadListQuery } from "./pad-lists.ts";
 
 /**
  * Compares the lists made from saved coins with the ones that blast-infra reads today. Nothing starts it yet.
@@ -20,7 +20,7 @@ import { createPadLists, padListQuery, type PadListQuery } from "./pad-lists.ts"
 const progress = z.object({ checkpoint: z.number().int().nullable(), timestamp_ms: z.number().int().nullable() });
 const answerSchema = z.object({
   coins: z.array(z.looseObject({
-    launch_id: z.string(), pad: z.string(), launched_ms: z.number().int(),
+    ...padCardSchema.pick({ launch_id: true, pad: true, coin_type: true, name: true, symbol: true, launched_ms: true, graduated_ms: true, raised: true, target: true }).shape,
     quote: z.looseObject({ coin_type: z.string(), usd_price: z.string().nullable() }),
     special: z.unknown(),
   })).max(100),
@@ -62,11 +62,6 @@ function asOf([before, after]: readonly [SavedPads, SavedPads], answer: Answer, 
 }
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null;
-/** What a trade can change and a later one change back. */
-const TRADED: ReadonlySet<string> = new Set([
-  "raised", "progress_bps", "supply", "price", "price_usd", "market_cap_usd", "windows", "liquidity", "holders", "top10_bps", "dev", "price_usd_line", "past_line",
-]);
-
 /** The figures that both looks agree on and the answer doesn't. */
 function* unlike(today: unknown, before: unknown, after: unknown, at = ""): Generator<Omit<PadListDifference, "launch_id">> {
   if (isObject(today) && isObject(before) && isObject(after) && Array.isArray(today) === Array.isArray(after)) {
@@ -103,9 +98,15 @@ function misplaced(page: Page): PadListDifference | null {
   return null;
 }
 
+/** What the cursor after a page's last coin has to end with: all of it, but for a curve, whose row doesn't say all that orders it. */
+function endOfCursor(query: PadListQuery, last: Answer["coins"][number] | undefined): string {
+  if (!last) return "";
+  return onBlastCurve(last) ? `-${last.launched_ms}-${last.launch_id}` : graduationCursor(last, query.search) ?? "";
+}
+
 /** What is wrong with how a list goes on. */
 function wrongNext(page: Page): PadListDifference | null {
-  const { query, answer, still, least, most } = page;
+  const { query, answer, least, most } = page;
   const more = goesOn(answer);
   const wrong = (today: unknown, saved: unknown): PadListDifference => ({ launch_id: null, at: "next", today, saved });
   const size = answer.coins.length;
@@ -115,33 +116,62 @@ function wrongNext(page: Page): PadListDifference | null {
   const offset = more && !query.after ? query.offset + query.limit : null;
   if (answer.next_offset !== offset) return wrong(answer.next_offset, offset);
   if (Boolean(answer.next_cursor) !== (more && query.sort === "graduation")) return wrong(answer.next_cursor ?? null, "a cursor only for graduation");
-  const last = answer.coins.at(-1);
-  if (!answer.next_cursor || !last) return null;
-  const place = still.find(({ launch_id: id }) => id === last.launch_id)?.place;
-  const ending = `-${last.launched_ms}-${last.launch_id}`;
-  return answer.next_cursor.endsWith(place ?? ending) ? null : wrong(answer.next_cursor, place ?? ending);
+  const saved = answer.next_cursor ? endOfCursor(query, answer.coins.at(-1)) : "";
+  return answer.next_cursor?.endsWith(saved) ?? true ? null : wrong(answer.next_cursor, saved);
 }
 
-/** One look at the saved coins: every card, and the whole list in order, by launch. */
-type Look = Readonly<{ cards: ReadonlyMap<string, PadCard>; list: ReadonlyMap<string, Listed> }>;
-const lookAt = (saved: SavedPads, query: PadListQuery): Look => ({
-  cards: new Map([...saved.pads.cards, ...saved.blast.cards].map((card) => [card.launch_id, card])),
-  list: new Map(createPadLists(saved).whole(query).map((coin) => [coin.launch_id, coin])),
-});
-type Looks = Readonly<{ before: Look; after: Look }>;
+/** One look at the saved coins. */
+type Look = Readonly<{
+  cards: ReadonlyMap<string, PadCard>;
+  /** The whole list in order, by launch. */
+  list: ReadonlyMap<string, Listed>;
+  /** What the list could have if nothing but a coin's trades and its graduation were different. */
+  eligible: ReadonlySet<string>;
+}>;
+function lookAt(saved: SavedPads, query: PadListQuery): Look {
+  const lists = createPadLists(saved);
+  return {
+    cards: new Map([...saved.pads.cards, ...saved.blast.cards].map((card) => [card.launch_id, card])),
+    list: new Map(lists.whole(query).map((coin) => [coin.launch_id, coin])),
+    eligible: new Set(lists.whole({ ...query, sort: "new", status: null, ungraduated: null, after: null }).map((coin) => coin.launch_id)),
+  };
+}
+type Looks = Readonly<{ before: Look; after: Look; /** When the first look was. */ beforeMs: Readonly<{ pads: number; blast: number }> }>;
 const tradedIn = ({ before, after }: Looks, id: string) => before.cards.get(id)?.last_trade_ms !== after.cards.get(id)?.last_trade_ms;
+const changedIn = ({ before, after }: Looks, id: string) => !isDeepStrictEqual(before.cards.get(id), after.cards.get(id));
+
+/** What a trade can change and a later one change back. */
+const TRADED: ReadonlySet<string> = new Set(["raised", "progress_bps", "supply", "price", "price_usd", "market_cap_usd", "windows", "liquidity", "holders", "top10_bps", "dev"]);
+/** Whether a trade after the first look explains a figure. It never explains one that is missing or of another kind, or a price of the day from before. */
+function explained({ at, today, saved }: Omit<PadListDifference, "launch_id">, answerMs: number, beforeMs: number): boolean {
+  const [name, place] = at.split(".") as [string, string?];
+  if (name === "past_line") return today !== undefined;
+  const sameKind = typeof today === typeof saved || (today === null && saved !== undefined) || (saved === null && today !== undefined);
+  if (name === "price_usd_line") return sameKind && Math.floor(answerMs / LINE_SLOT_MS) - LINE_SLOTS + 1 + Number(place) >= Math.floor(beforeMs / LINE_SLOT_MS);
+  return TRADED.has(name) && sameKind;
+}
 
 /** What is wrong with a coin by itself. */
-function wrongCoin(today: Answer["coins"][number], looks: Looks): PadListDifference[] {
+function wrongCoin(today: Answer["coins"][number], looks: Looks, answer: Answer): PadListDifference[] {
   const { launch_id: id, pad } = today;
-  const { before, after } = looks;
-  const [was, is] = [before.list.get(id), after.list.get(id)];
+  const [was, is] = [looks.before.list.get(id), looks.after.list.get(id)];
   if (was && is) {
+    const [answerMs, beforeMs] = pad === "blast" ? [answer.provenance.timestamp_ms ?? 0, looks.beforeMs.blast] : [answer.pads_timestamp_ms ?? 0, looks.beforeMs.pads];
     const traded = tradedIn(looks, id);
-    return [...unlike(today, was.row(), is.row())].filter(({ at }) => !traded || !TRADED.has(at.split(".")[0]!)).map((unequal) => ({ launch_id: id, ...unequal }));
+    return [...unlike(today, was.row(), is.row())].filter((unequal) => !traded || !explained(unequal, answerMs, beforeMs)).map((unequal) => ({ launch_id: id, ...unequal }));
   }
-  // It came or went in between, unless nothing happened to it.
-  return !was && !is && isDeepStrictEqual(before.cards.get(id), after.cards.get(id)) ? [{ launch_id: id, at: "unknown", today: pad, saved: null }] : [];
+  // It came or went in between, unless nothing happened to it or it can't be in this list.
+  const moved = was || is || (changedIn(looks, id) && (looks.before.eligible.has(id) || looks.after.eligible.has(id)));
+  return moved ? [] : [{ launch_id: id, at: "unknown", today: pad, saved: null }];
+}
+
+/** How many coins the list had at least and at most when the answer was read. */
+function sizeOf(query: PadListQuery, looks: Looks): Pick<Page, "least" | "most"> {
+  const { before, after } = looks;
+  // A coin that trades can cross a cursor and come back.
+  const always = [...before.list.keys()].filter((id) => after.list.has(id) && (!query.after || !tradedIn(looks, id)));
+  const ever = [...new Set([...before.eligible, ...after.eligible])].filter((id) => before.list.has(id) || after.list.has(id) || changedIn(looks, id));
+  return { least: always.length, most: query.pad === null || query.pad === "blast" ? Infinity : ever.length };
 }
 
 export function comparePadList(query: PadListQuery, answer: Answer, savedBefore: SavedPads, savedAfter: SavedPads): PadListCheck {
@@ -152,21 +182,24 @@ export function comparePadList(query: PadListQuery, answer: Answer, savedBefore:
     return { outcome: "missed", compared: 0, moving: coins.length, curves, differences: [] };
   }
   const [savedThen, savedNow] = asOf([savedBefore, savedAfter], answer, coins);
-  const looks: Looks = { before: lookAt(savedThen, query), after: lookAt(savedNow, query) };
-  const [before, after] = [looks.before.list, looks.after.list];
+  const looks: Looks = {
+    before: lookAt(savedThen, query), after: lookAt(savedNow, query),
+    beforeMs: { pads: savedBefore.pads_timestamp_ms ?? 0, blast: savedBefore.provenance.timestamp_ms ?? 0 },
+  };
   // blast-infra ranks a presale's volume by the other launchpads' day, and a saved coin only knows its own.
   const sales = new Set(query.sort === "volume" && answer.pads_timestamp_ms !== answer.provenance.timestamp_ms ? savedAfter.blast.cards.map((card) => card.launch_id) : []);
-  const still = [...after.values()].filter(({ launch_id: id, place }) => before.get(id)?.place === place && !sales.has(id) && (query.sort === "new" || !tradedIn(looks, id)));
+  const still = [...looks.after.list.values()]
+    .filter(({ launch_id: id, place }) => looks.before.list.get(id)?.place === place && !sales.has(id) && (query.sort === "new" || !tradedIn(looks, id)));
   const stillIds = new Set(still.map((coin) => coin.launch_id));
-  const rows = coins.map((coin) => coin.launch_id).filter((id) => stillIds.has(id));
-  const either = new Set([...before.keys(), ...after.keys()]).size;
-  const page: Page = {
-    query, answer, rows, still,
-    least: before.size + after.size - either, most: query.pad === null || query.pad === "blast" ? Infinity : either,
-  };
+  const ids = coins.map((coin) => coin.launch_id);
+  const rows = ids.filter((id) => stillIds.has(id));
+  const page: Page = { query, answer, rows, still, ...sizeOf(query, looks) };
 
-  const differences: PadListDifference[] = [misplaced(page), wrongNext(page)].filter((difference) => difference !== null);
-  differences.push(...coins.flatMap((coin) => wrongCoin(coin, looks)));
+  const twice = ids.find((id, place) => ids.indexOf(id) !== place);
+  const differences: PadListDifference[] = [
+    misplaced(page), wrongNext(page), twice === undefined ? null : { launch_id: twice, at: "place", today: "twice", saved: "once" },
+    ...coins.flatMap((coin) => wrongCoin(coin, looks, answer)),
+  ].filter((difference) => difference !== null);
   const missed = coins.length > 0 && rows.length === 0;
   return { outcome: differences.length > 0 ? "different" : missed ? "missed" : "same", compared: rows.length, moving: coins.length - rows.length, curves, differences };
 }
