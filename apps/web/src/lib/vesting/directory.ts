@@ -131,6 +131,18 @@ export function coinSummary(rows: readonly DirectoryRow[], now: bigint) {
   return { locked, ready, made, receives };
 }
 
+/**
+ * The dev's own coins that are still in vestings: locked, or ready and not claimed yet. They are in no wallet, so a
+ * holding leaves them out. Null when there are none, or when a schedule's amounts cannot be read. `dev` is the wallet
+ * the page names, when it names one: after a coin changes hands, an older read still has the last dev's.
+ */
+export function devVested(rows: readonly DirectoryRow[], now: bigint, dev: string | null = null) {
+  const own = rows.filter(row => row.developer && row.beneficiary === row.developer && (!dev || row.developer === dev));
+  const summary = coinSummary(own, now);
+  const amount = summary ? summary.locked + summary.ready : 0n;
+  return amount > 0n ? { amount, decimals: own[0]!.coin_decimals } : null;
+}
+
 /** Only unvested coins count here. A sender's transferable balance is unrelated. */
 export function lockedRecipients(rows: readonly DirectoryRow[], now: bigint) {
   return new Set(rows.filter(row => row.status === "active" && directoryAmounts(row, now)?.unvested)

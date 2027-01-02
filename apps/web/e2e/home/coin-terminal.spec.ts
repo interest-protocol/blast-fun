@@ -7,7 +7,7 @@ import { listedType } from "../../../../packages/core/test/fixtures/modules/soci
 import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { COIN_FIXTURE, wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FIXTURE_ALPHA_THESES } from "../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { launchIdOf } from "../stub/board.ts";
 import { launchThesesAnswer } from "../stub/coin-page.ts";
@@ -655,3 +655,31 @@ test("signed-out fees show both assets, distributions and actual burns without a
   assert.equal(await page.getByText(/Rewards & history|Events, newest first|^Events$/).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 });
+
+for (const width of [320, 390, 1440]) {
+  test(`at ${width}px the Dev check names the dev's coins in vestings, whole and on one more line at most`, async t => {
+    const { page } = await openHome(t, { frame: width < 1000 ? "phone" : "desktop", path });
+    const answered = Promise.withResolvers<void>();
+    t.after(() => answered.resolve());
+    const dev = COIN_FIXTURE.creator;
+    await page.route(url => url.pathname === "/api/vesting", async route => {
+      await answered.promise;
+      await route.fulfill({ json: { next: null, schedules: [{
+        schedule_id: "0x" + "7".repeat(64), coin_type: COINS.AUG!.coinType, coin_symbol: "AUG", coin_name: "August", coin_icon_url: null, coin_decimals: 9, indexed: true,
+        creator: dev, developer: dev, beneficiary: dev, status: "active", total: "32970000000000000", released: "0", refunded: "0", refund_recipient: null, cancel_cap_id: null,
+        created_timestamp_ms: null, created_digest: null, terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: String(Date.now() + 86_400_000), cumulative_amount: "32970000000000000" }] },
+      }] } });
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload({ waitUntil: "load" });
+    const check = page.locator('[data-check="dev"]').filter({ visible: true }).first();
+    await check.getByText(/^Holds/).first().waitFor({ timeout: 30_000 });
+    const before = await check.boundingBox();
+    answered.resolve();
+    const vesting = check.getByText("32.97M vesting", { exact: true });
+    await vesting.waitFor();
+    const [cell, figure, after] = [await check.locator("dd").first().boundingBox(), await vesting.boundingBox(), await check.boundingBox()];
+    assert.ok(cell && figure && figure.x >= cell.x - 1 && figure.x + figure.width <= cell.x + cell.width + 1, "the amount is not cut");
+    assert.ok(before && after && after.height - before.height <= figure.height + 4, `the check grew from ${before?.height} to ${after?.height}px`);
+  });
+}
