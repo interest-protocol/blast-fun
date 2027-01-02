@@ -1,6 +1,7 @@
 import type { RecordedRoute, FreshLaunchReader } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import { defineBlastDeployment, migratorsDeployment, type BlastDeployment, type BlastDeploymentInput } from "@interest-protocol/blast-sdk/deployments";
 import { getLaunch, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
+import { LRUCache } from "lru-cache";
 import { MigratorsClient, venueOf } from "@interest-protocol/blast-sdk/migrators";
 import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { parseStructTag } from "@mysten/sui/utils";
@@ -13,7 +14,14 @@ const NO_ANSWER = "The launch object could not be read from Sui just now.";
 /** The SDK's refusals of an object that is not a shared launch of the deployment's package. */
 const NOT_A_LAUNCH = /is not a launch|unexpected package|must have two type arguments|is not a shared object|mismatched UID/;
 
-async function recordedRoute(launch: LaunchState, deployment: BlastDeployment, client: ClientWithCoreApi): Promise<RecordedRoute> {
+type PoolTier = Readonly<{ tickSpacing: number; feeRate: bigint | null }>;
+/**
+ * The pool tiers already read, by venue and coin. The migrators package records a coin's tier once, before its launch,
+ * and no function changes or removes it, so a recorded tier never goes out of date. A missing one is never kept.
+ */
+type KnownTiers = LRUCache<string, PoolTier>;
+
+async function recordedRoute(launch: LaunchState, deployment: BlastDeployment, client: ClientWithCoreApi, known: KnownTiers): Promise<RecordedRoute> {
   const configured = migratorsDeployment(deployment);
   const venue = venueOf(configured, launch.venue);
   const tiers = deployment.routes.find((entry) => entry.venue === venue)?.tiers;
@@ -26,16 +34,25 @@ async function recordedRoute(launch: LaunchState, deployment: BlastDeployment, c
   });
   if (!venue || !tiers) return unavailable("This migration route is not admitted by the deployment.");
   const migrators = new MigratorsClient(client, configured);
+  const tierOf = async (read: () => Promise<PoolTier | null>) => {
+    const key = `${venue}:${launch.memeType}`;
+    const tier = known.get(key) ?? await read();
+    if (tier) known.set(key, tier);
+    return tier;
+  };
   switch (venue) {
     case "cetus": {
-      const spacing = await migrators.getCetusPoolTier(launch.memeType);
-      const tier = tiers.find((entry) => entry.tickSpacing === spacing);
+      const recorded = await tierOf(async () => {
+        const tickSpacing = await migrators.getCetusPoolTier(launch.memeType);
+        return tickSpacing === null ? null : { tickSpacing, feeRate: null };
+      });
+      const tier = tiers.find((entry) => entry.tickSpacing === recorded?.tickSpacing);
       return tier
         ? { venue, tickSpacing: tier.tickSpacing, feeRate: BigInt(tier.feeRate), supported: true, reason: null }
         : unavailable("The recorded Cetus spacing is not admitted by the deployment.");
     }
     case "bluefin": {
-      const tier = await migrators.getBluefinPoolTier(launch.memeType);
+      const tier = await tierOf(() => migrators.getBluefinPoolTier(launch.memeType));
       return tier && tiers.some((entry) => entry.tickSpacing === tier.tickSpacing && entry.feeRate === String(tier.feeRate))
         ? { venue, ...tier, supported: true, reason: null }
         : unavailable("The recorded Bluefin tier is not admitted by the deployment.");
@@ -73,6 +90,7 @@ export function createFreshLaunchReader(
   options: Readonly<{ timeoutMs?: number; trackWork?: <T>(promise: Promise<T>) => Promise<T> }> = {},
 ): FreshLaunchReader {
   const timeoutMs = options.timeoutMs ?? FRESH_READ_TIMEOUT_MS;
+  const knownTiers: KnownTiers = new LRUCache({ max: 8_192 });
   return async (launchId) => {
     if (!chain) return { status: "unavailable", reason: NOT_CONNECTED };
     let deployment: BlastDeployment;
@@ -93,7 +111,7 @@ export function createFreshLaunchReader(
       const client = abortable(chain.client, controller.signal);
       const read = async () => {
         const launch = await getLaunch(client, launchId, deployment.packages.launchpad.originalPackageId);
-        const route = await recordedRoute(launch, deployment, client).catch((): RecordedRoute => ({
+        const route = await recordedRoute(launch, deployment, client, knownTiers).catch((): RecordedRoute => ({
           venue: parseStructTag(launch.venue).module,
           tickSpacing: null,
           feeRate: null,

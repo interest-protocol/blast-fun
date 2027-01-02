@@ -31,31 +31,43 @@ export type CoinPageDependencies = Readonly<{
   market: MarketDataDependencies | null;
   readFresh: FreshLaunchReader;
   lastGood: LastGood;
+  /** Told the coin's creator as soon as it is known, so the name can be looked up while the other reads finish. */
+  expectCreator?: (address: string) => Promise<unknown>;
+  /** Registers a read that may outlive the page's answer with the request that started it. */
+  trackWork?: <T>(promise: Promise<T>) => Promise<T>;
 }>;
 
 /**
  * Keeps the last section with data for up to `capacity` keys (least recently
  * answered first out). An Unavailable section whose key answered before is
  * served Stale from that answer, with that answer's provenance and the
- * current failure as its reason.
+ * current failure as its reason. Requests may settle out of order: an answer
+ * from an earlier checkpoint never replaces a later one.
  */
 export function createLastGood(capacity = 512): LastGood {
   const kept = new Map<string, Section<unknown>>();
   return {
     settle<T>(key: string, section: Section<T>): Section<T> {
+      const previous = kept.get(key) as Section<T> | undefined;
       if (section.state === "available" || section.state === "stale") {
+        if (previous && laterCheckpoint(previous, section)) return section;
         kept.delete(key);
         kept.set(key, section);
         if (kept.size > capacity) kept.delete(kept.keys().next().value as string);
         return section;
       }
-      const previous = kept.get(key) as Section<T> | undefined;
       if (section.state !== "unavailable" || !previous || (previous.state !== "available" && previous.state !== "stale")) {
         return section;
       }
       return { state: "stale", data: previous.data, provenance: previous.provenance, reason: section.reason };
     },
   };
+}
+
+/** Whether `kept` was read at a later checkpoint than `next`. */
+function laterCheckpoint(kept: Section<unknown>, next: Section<unknown>): boolean {
+  const [before, now] = [kept, next].map((section) => ("provenance" in section ? section.provenance?.checkpoint : null) ?? null);
+  return before != null && now != null && before > now;
 }
 
 export type { CoinSummary, PoolStats, TradeWindow, VenuePool } from "@blast/core/modules/launchpad-contract/coin.ts";
@@ -87,8 +99,33 @@ function hiddenLaunch(indexed: CurveRead | null, fresh: FreshLaunch): boolean {
   return fresh.status === "read" && isTestMarket(fresh.launch.memeType, fresh.launch.quoteType);
 }
 
-export async function readCoinPage(launchId: string, dependencies: CoinPageDependencies): Promise<CoinPageRead> {
-  const { market } = dependencies;
+/** The exchange pool a coin trades in now, or null while that is its curve or unknown. */
+function migratedPool(coin: Section<CoinSummary>): string | null {
+  const pool = data(coin)?.currentPool ?? null;
+  return pool && !pool.startsWith("blast_curve:") ? pool : null;
+}
+
+/** Runs each distinct read once in this request: a read started early is joined later, never repeated. */
+function once<T>(read: (...args: string[]) => Promise<T>): (...args: string[]) => Promise<T> {
+  const started = new Map<string, Promise<T>>();
+  return (...args) => {
+    const key = args.join("\n");
+    let reading = started.get(key);
+    if (!reading) {
+      reading = read(...args);
+      // An early read may never be joined, when the launch turns out to be missing.
+      reading.catch(() => undefined);
+      started.set(key, reading);
+    }
+    return reading;
+  };
+}
+
+/**
+ * blast-infra's reads for one page, each started as soon as its path is known: the curve now, `knownCoinType`'s summary
+ * beside it, and a migrated launch's venue once the curve names it, without waiting for the node.
+ */
+function startIndexedReads(launchId: string, { market, expectCreator, trackWork = (work) => work }: CoinPageDependencies, knownCoinType: string | null) {
   const v1 = <T>(path: string, parse: (body: unknown) => T): Promise<RoutedRead<V1Answer<T>>> =>
     market
       ? readV1("market", path, parse, market)
@@ -96,8 +133,34 @@ export async function readCoinPage(launchId: string, dependencies: CoinPageDepen
           status: "unavailable",
           provenance: { source: "blast-infra", network: null, deployment: null, checkpoint: null, timestampMs: null, observedAt: Date.now(), lagMs: null, reason: "unconfigured" },
         });
+  const readSummary = async (type: string) => answerSection(await v1(`/v1/coins/${type}`, (body) => parseCoinSummary(body, type, launchId)));
+  const summaryOf = once(readSummary);
+  const venueOf = once(async (key, type) => answerSection(await v1(venuePath(key), (body) => parseVenuePool(body, key, type))));
+  const curveReading = v1(`/v1/pools/blast_curve/${launchId}`, (body) => parseCurveBody(body, launchId));
+  // The page may answer without these, so the request owns them until they end. Whoever joins a read handles its failure.
+  const ahead = (work: Promise<unknown>) => void (async () => trackWork(work))().catch(() => undefined);
+  ahead(curveReading.then((answer) => {
+    const launch = data(answerSection(answer))?.launch;
+    const poolKey = launch?.migration?.poolKey;
+    return poolKey && !isTestMarket(launch.coinType, launch.quoteType) ? venueOf(poolKey, launch.coinType) : undefined;
+  }));
+  if (knownCoinType) {
+    ahead(summaryOf(knownCoinType).then((section) => {
+      const creator = data(section)?.creator;
+      return creator ? expectCreator?.(creator) : undefined;
+    }));
+  }
+  return { curveReading, summaryOf, readSummary, venueOf };
+}
+
+/**
+ * `knownCoinType`: the launch's coin where the caller already knows it, so its summary is read beside the curve instead
+ * of after it. The curve still decides the type: a summary of any other coin is thrown away.
+ */
+export async function readCoinPage(launchId: string, dependencies: CoinPageDependencies, knownCoinType: string | null = null): Promise<CoinPageRead> {
+  const { curveReading, summaryOf, readSummary, venueOf } = startIndexedReads(launchId, dependencies, knownCoinType);
   const [curveRead, fresh] = await settledAll([
-    v1(`/v1/pools/blast_curve/${launchId}`, (body) => parseCurveBody(body, launchId)),
+    curveReading,
     dependencies.readFresh(launchId),
   ]);
   if (denied(curveRead) && fresh.status !== "read") return { kind: "not-found" };
@@ -113,14 +176,15 @@ export async function readCoinPage(launchId: string, dependencies: CoinPageDepen
   const freshRead = fresh.status === "read" ? fresh : null;
   const coinType = indexed?.launch.coinType ?? freshRead?.launch.memeType ?? null;
   if (hiddenLaunch(indexed, fresh)) return { kind: "not-found" };
-  const readCoin = (type: string) =>
-    settle(
-      `coin:${launchId}`,
-      v1(`/v1/coins/${type}`, (body) => parseCoinSummary(body, type, launchId)).then(answerSection),
-    );
+  const recordedVenueKey = indexed?.launch.migration?.poolKey ?? null;
+  const indexedLifecycle = indexed?.launch.lifecycle ?? null;
+  const freshLifecycle = freshRead ? LIFECYCLE_FROM_SDK[freshRead.launch.lifecycle] : null;
+  const readCoin = (type: string) => settle(`coin:${launchId}`, summaryOf(type).then((section) =>
+    // Read beside the node, the summary can be from just before a migration the node confirms. Only a new one names the pool.
+    type === knownCoinType && freshLifecycle === "migrated" && !recordedVenueKey && !migratedPool(section) ? readSummary(type) : section));
   // The venue's own answer to this request decides trading; the remembered one only fills the display.
   const readVenue = async (key: string, type: string) => {
-    const current = answerSection(await v1(venuePath(key), (body) => parseVenuePool(body, key, type)));
+    const current = await venueOf(key, type);
     return { current, shown: dependencies.lastGood.settle(`venue:${launchId}`, current) };
   };
   const noVenue = () => {
@@ -128,15 +192,11 @@ export async function readCoinPage(launchId: string, dependencies: CoinPageDepen
     return { current: none, shown: none };
   };
 
-  const recordedVenueKey = indexed?.launch.migration?.poolKey ?? null;
   const [coin, earlyVenue] = coinType
     ? await settledAll([readCoin(coinType), recordedVenueKey ? readVenue(recordedVenueKey, coinType) : null])
     : [unavailable<CoinSummary>("coin type unknown"), null];
-  const currentPool = data(coin)?.currentPool ?? null;
-  const venueKey = recordedVenueKey ?? (currentPool && !currentPool.startsWith("blast_curve:") ? currentPool : null);
+  const venueKey = recordedVenueKey ?? migratedPool(coin);
 
-  const indexedLifecycle = indexed?.launch.lifecycle ?? null;
-  const freshLifecycle = freshRead ? LIFECYCLE_FROM_SDK[freshRead.launch.lifecycle] : null;
   const lifecycle = freshLifecycle ?? indexedLifecycle;
   const migrated = lifecycle === "migrated" || venueKey !== null;
   const venueRead = !migrated

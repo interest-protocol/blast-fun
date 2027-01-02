@@ -31,9 +31,9 @@ export function coinPageReadHandler(dependencies: {
   trust: readLaunchCoinTrust,
   creatorName: coinCreatorName,
 }) {
-  async function launch(launchId: string): Promise<CoinPageTransfer> {
+  async function launch(launchId: string, coinType?: string): Promise<CoinPageTransfer> {
     const configured = await dependencies.configured();
-    const readWithCreator = dependencies.read(launchId, configured).then(async (read) => {
+    const readWithCreator = dependencies.read(launchId, configured, coinType).then(async (read) => {
       if (read.kind !== "coin") return read;
       const creator = coinCreatorAddress(read.page);
       const creatorName = creator ? await dependencies.creatorName?.(creator).catch(() => null) : null;
@@ -89,7 +89,7 @@ export function coinPageReadHandler(dependencies: {
     }
 
     const identity = await (dependencies.resolve ?? readCoinTypeIdentity)(key.coinType);
-    return send(identity.kind === "launch" ? { ...identity, transfer: await launch(identity.launchId) } : identity);
+    return send(identity.kind === "launch" ? { ...identity, transfer: await launch(identity.launchId, identity.coinType) } : identity);
   };
 }
 const read = coinPageReadHandler();
