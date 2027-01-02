@@ -4,7 +4,8 @@
  * with its own provider root) is rendered from an RSC request with its own
  * fresh nonce, which this page's policy does not list: styled-components'
  * style tag with that nonce is refused, has no sheet, and Privy's styles throw
- * (styled-components error 17, "This page couldn't load"). The nonce Next put
+ * (styled-components error 17, "This page couldn't load"). `router.refresh()`
+ * brings a layout already on the page a fresh nonce the same way. The nonce Next put
  * on this document's scripts is the one the policy allows; `fallback` (the
  * request's) on the server and when the document has none.
  */

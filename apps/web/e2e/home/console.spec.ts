@@ -63,3 +63,25 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.deepEqual(refused, []);
   });
 }
+
+test("desktop: a figure that starts to turn after the page refreshed shows its digits, not every digit there is", async (t) => {
+  const { page, setReducedMotion } = await openHome(t, { frame: "desktop", signedIn: true });
+  const total = page.locator("[data-header-balance] [data-total]");
+  const turning = total.locator("number-flow-react");
+  await turning.waitFor({ state: "attached", timeout: 20_000 });
+  // With less motion the total is plain text, so the digits are made anew once motion is back.
+  await setReducedMotion(true);
+  await turning.waitFor({ state: "detached" });
+
+  // A refresh renders every layout again, with its own request's nonce. The document keeps its first policy.
+  const first = await page.evaluate(() => document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]')?.nonce);
+  assert.ok(first, "the root layout's script carries the document's nonce");
+  await page.evaluate(() => (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh());
+  await page.waitForFunction((before) => document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]')?.nonce !== before, first, { timeout: 60_000 });
+
+  await setReducedMotion(false);
+  await turning.waitFor({ state: "attached" });
+  const drawn = await turning.evaluate((figure) => [...figure.shadowRoot!.querySelectorAll(".digit__num, .symbol__value")]
+    .filter((part) => part.checkVisibility()).map((part) => part.textContent).join(""));
+  assert.equal(drawn, await total.locator(".vh").textContent());
+});

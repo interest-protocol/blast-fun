@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { documentNonce } from "./privy-nonce.ts";
+import { documentNonce } from "./document-nonce.ts";
 
 /** A document whose first nonced script carries `nonce` (the IDL property survives the attribute being hidden). */
 const doc = (nonce: string | null) =>
