@@ -1485,7 +1485,7 @@ function BondingChecks({ view, page, poolKey, expected }: Readonly<{
   if (!coinType) return null;
   const stats = source ? checkStatsOf(source) : fallback;
   if (!stats) return loading ? <ChecksLoading /> : null;
-  return <ChecksPanel stats={stats} coinType={coinType}
+  return <ChecksPanel stats={stats} coinType={coinType} dev={devWallet(page)}
     linked={{ read, rowRef, open, onOpenChange, units: { symbol: view.identity.symbol, decimals: view.memeDecimals, iconUrl: view.identity.iconUrl } }} />;
 }
 

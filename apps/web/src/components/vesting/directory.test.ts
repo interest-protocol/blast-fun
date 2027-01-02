@@ -1,7 +1,7 @@
 import { lockedSchedules, releaseDate } from "#web/lib/vesting/discovery.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lockedRecipients, coinSummary, developerRole, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { lockedRecipients, coinSummary, developerRole, devVested, duration, matchesScope, timeline, nextRelease, payable, timing, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 
 const row: DirectoryRow = {
   schedule_id: "id", coin_type: "0x2::sui::SUI", coin_symbol: "SUI", coin_name: "Sui", coin_icon_url: null,
@@ -90,6 +90,19 @@ test("holder locks belong to current recipients with positive unvested funds", (
   assert.deepEqual([...lockedRecipients([row, row, canceled], 3000n)], ["bob"]);
   assert.equal(lockedRecipients([row], 10000n).size, 0, "claim-ready alone is not locked");
   assert.equal(lockedRecipients([row], 2000n).size, 0, "timing conflict is not proof");
+});
+
+test("the dev's vested coins are only what it receives itself and has not claimed", () => {
+  const own = { ...row, beneficiary: "alice" };
+  assert.deepEqual(devVested([own, row], 3000n), { amount: 85n, decimals: 9 }, "70 locked and 15 ready, without what it gives to bob");
+  assert.deepEqual(devVested([own, own], 10000n), { amount: 170n, decimals: 9 }, "ready coins still wait to be claimed");
+  assert.deepEqual(devVested([{ ...own, creator: "carol" }], 3000n, "alice"), { amount: 85n, decimals: 9 }, "whoever made it");
+  assert.equal(devVested([own], 3000n, "bob"), null, "the last dev's vesting is not the new dev's");
+  assert.equal(devVested([row], 3000n), null, "a vesting the dev only made is another wallet's");
+  assert.equal(devVested([{ ...own, developer: null }], 3000n), null, "no known dev");
+  assert.equal(devVested([{ ...own, status: "canceled", refunded: "85" }, { ...own, released: "100" }], 10000n), null);
+  assert.equal(devVested([own], 2000n), null, "a claim ahead of this clock is no amount");
+  assert.equal(devVested([], 0n), null);
 });
 
 test("each preview represents its own active lock even when several share a coin", () => {

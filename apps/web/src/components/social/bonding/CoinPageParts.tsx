@@ -29,6 +29,9 @@ import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { linkedCheckState, withFewHolders, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { BuyerCheck } from "./CoinTopTraders.tsx";
+import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
+import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { devVested } from "#web/lib/vesting/directory.ts";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
@@ -248,8 +251,10 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
  * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
  * hold reads before anything else.
  */
-export function ChecksPanel({ stats, coinType, linked }: Readonly<{
+export function ChecksPanel({ stats, coinType, dev, linked }: Readonly<{
   stats: CheckStats;
+  /** The dev's wallet, when the page names it. */
+  dev?: string | null;
   /** The coin whose buyers new to Blast the last row reads; without it that row is not drawn. */
   coinType?: string;
   /**
@@ -275,7 +280,7 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
         <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
         {/* Every row here has a figure: `coinChecks` leaves out a check nobody could answer. */}
-        <dd><CheckValue text={stat.text} /><span className={styles.said}>{stat.say}</span></dd>
+        <dd>{key === "dev" && coinType ? <DevCheckValue coinType={coinType} dev={dev} stat={stat} /> : <CheckFigure {...stat} />}</dd>
         {key === "top10" && <dd className={styles.supplyCell}>
           <SupplyBar bps={stat.value} wider={stats.top25?.value} state={state} />
           {stats.top25 && <Top25 stat={stats.top25} />}
@@ -285,6 +290,26 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
       {coinType && <BuyerCheck coinType={coinType} visible={rowsVisible} />}
     </dl>
   </section>;
+}
+
+function CheckFigure({ text, say }: Pick<CoinStat, "text" | "say">) {
+  return <><CheckValue text={text} /><span className={styles.said}>{say}</span></>;
+}
+
+/**
+ * The Dev figure with the dev's coins in vestings beside its holding ("Holds 0% · 32.97M vesting · hasn't sold"): they
+ * are in no wallet, so the holding alone reads as if the dev had none. They set no band. Shares the Vested row's read,
+ * and says nothing until every schedule is read, as a first page is not the dev's total.
+ */
+function DevCheckValue({ coinType, dev, stat }: Readonly<{ coinType: string; dev?: string | null; stat: CoinStat }>) {
+  const read = useDirectory(coinType);
+  const rows = read.data?.pages.flatMap(page => page.schedules) ?? [];
+  const now = useReleaseClock(rows, read.dataUpdatedAt);
+  const vested = read.data && !read.isError && !read.hasNextPage ? devVested(rows, now, dev) : null;
+  if (!vested) return <CheckFigure {...stat} />;
+  const amount = compactVestingAmount(vested.amount, vested.decimals);
+  const [holding, ...selling] = stat.text.split(" \u00b7 ");
+  return <CheckFigure text={[holding, `${amount} vesting`, ...selling].join(" \u00b7 ")} say={`${stat.say}. It has ${amount} more in vestings`} />;
 }
 
 /**

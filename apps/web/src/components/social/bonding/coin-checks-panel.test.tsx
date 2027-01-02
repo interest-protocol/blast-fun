@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
+import { QueryClient } from "@tanstack/react-query";
+
+import { QueryProvider } from "#web/lib/query/provider.tsx";
 
 import { ChecksPanel } from "./CoinPageParts.tsx";
 import { coinChecks, dockVerdict, judgedChecks, riskFacts, shownVerdict, SUPPLY_NOTE, type CheckStats } from "./coin-risk.ts";
@@ -124,6 +127,30 @@ test("a two-part Dev figure breaks only at its dot", () => {
   assert.equal(row(doc, "Dev"), "DevHolds 34.8% · soldThe dev holds 34.8% and has sold");
   assert.deepEqual(parts(doc), [["Holds 34.8%"], ["·", "sold"]]);
   assert.equal(badge(doc), "High risk");
+});
+
+// A reader's feedback, 2027-01-02: "Holds 0%" alone reads as if the dev had nothing, with 32.97M of its coins in vestings.
+test("the Dev row names the dev's coins in vestings, and only once every schedule is read", () => {
+  const coinType = `0x${"a".repeat(64)}::tard::TARD`;
+  const dev = "0xdev";
+  const schedule = {
+    schedule_id: "one", coin_type: coinType, coin_symbol: "TARD", coin_name: "Tard", coin_icon_url: null, created_timestamp_ms: null, created_digest: null,
+    coin_decimals: 9, indexed: true, status: "active", creator: dev, developer: dev, beneficiary: dev, cancel_cap_id: null, refund_recipient: null,
+    total: "32970000000000000", released: "0", refunded: "0", terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: "99999999999999", cumulative_amount: "32970000000000000" }] },
+  };
+  const drawn = (schedules: readonly object[], next: string | null = null) => {
+    const client = new QueryClient();
+    client.setQueryData(["blast", "vesting", "search", coinType], { pages: [{ schedules, next }], pageParams: [""] });
+    const stats: CheckStats = { dev: { text: "Holds 0% \u00b7 hasn\u2019t sold", value: 0, say: "The dev holds 0% and has never sold" } };
+    return new JSDOM(renderToStaticMarkup(<QueryProvider client={client}><ChecksPanel stats={stats} coinType={coinType} /></QueryProvider>)).window.document;
+  };
+  const doc = drawn([schedule, { ...schedule, schedule_id: "two", beneficiary: "0xfriend" }]);
+  assert.deepEqual(parts(doc), [["Holds 0%"], ["\u00b7", "32.97M vesting"], ["\u00b7", "hasn\u2019t sold"]]);
+  assert.match(row(doc, "Dev") ?? "", /The dev holds 0% and has never sold\. It has 32\.97M more in vestings$/);
+  assert.equal(badge(doc), badge(drawn([])), "coins in vestings set no band");
+  const plain = [["Holds 0%"], ["\u00b7", "hasn\u2019t sold"]];
+  assert.deepEqual(parts(drawn([{ ...schedule, beneficiary: "0xfriend" }])), plain, "another wallet's vesting is not the dev's");
+  assert.deepEqual(parts(drawn([schedule], "one")), plain, "a first page is not the dev's total");
 });
 
 // Fable review of #1159: "· sold 100% of buy" as one unbreakable run overflows a half-width cell at 320.
