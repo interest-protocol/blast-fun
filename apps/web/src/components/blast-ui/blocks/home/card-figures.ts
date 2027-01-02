@@ -12,6 +12,8 @@ export function hasVolume(volume: CoinActivityView["volume"] | undefined): boole
   return Boolean(volume?.text && /[1-9]/.test(volume.text));
 }
 
+export const LAST_TRADE_WORDS = { buy: "Buy", sell: "Sell", unknown: "Traded" } as const;
+
 /** The price line's colour: a move shown beside it leads; with none or a flat one, the line decides. */
 export function changeTrend(change: Readonly<{ dir: "up" | "down" | "flat" }> | null): SparkTrend | undefined {
   return change && change.dir !== "flat" ? (change.dir === "down" ? "down" : "up") : undefined;

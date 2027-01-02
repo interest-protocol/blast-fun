@@ -1,0 +1,74 @@
+/* One line under the chart: how far back, a date to go to, the last trade, then the time and the price scale at its end. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: .125rem;
+  min-block-size: 2.25rem;
+  padding-inline: max(.5rem, var(--coin-chart-heading-inset, 0px)) .5rem;
+  border-block-start: 1px solid var(--hair-2);
+}
+/* The last trade's words, evenly spaced. */
+.last > [data-chart-last-trade] { display: inline-flex; align-items: center; gap: .5rem; }
+/* Beside the chart, where it covers no candle. It gives way before anything else on the row does. */
+.last {
+  flex: 1 1 0;
+  /* Its words never widen the chart above it. */
+  contain: inline-size;
+  overflow: hidden;
+  padding-inline: .5rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.date { flex: none; }
+
+.time {
+  /* As wide as "17:52:04 GMT+12", so the row holds still as it ticks and before it starts. */
+  inline-size: 7.5rem;
+  flex: none;
+  margin-inline: .25rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.scale {
+  display: flex;
+  flex: none;
+  gap: .125rem;
+  margin-inline-start: .5rem;
+  padding-inline-start: .5rem;
+  border-inline-start: 1px solid var(--hair-2);
+}
+:global([data-blast-ui]) .toggle:global(.k-btn) {
+  --control-height: 1.75rem;
+  min-inline-size: 2rem;
+  block-size: 1.75rem;
+  padding-inline: .5rem;
+  border-radius: var(--rd-m);
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 550;
+}
+/* Three switches, not a choice of one: what is on is bright, with no fill to read as the picked one. */
+:global([data-blast-ui]) .toggle.toggle:global(.k-btn)[aria-pressed="true"] { background: transparent; box-shadow: none; color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) .toggle:global(.k-btn)[aria-pressed="false"]:enabled:hover { background: var(--toolbar-hover); color: var(--ink); }
+}
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .toggle:global(.k-btn) { min-inline-size: 44px; block-size: 44px; }
+}
+
+.dateBox { padding: .75rem; }
+.dateForm { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; }
+.dateForm > label { grid-column: 1 / -1; font-size: .8125rem; font-weight: 600; color: var(--ink); }
+
+/* The chart's own width: `.chart[data-compact-chart]` is the container. */
+@container (width < 46rem) {
+  .time { display: none; }
+}

@@ -14,6 +14,6 @@ export function AmountPresetsExample({ start = 0, waiting = false }: Readonly<{ 
   return <div className="k-amt">
     <output className="num">{amount.toLocaleString("en-US")} USDC</output>
     <div className="k-amt-sub"><span>${amount.toLocaleString("en-US")}</span>
-      <AmountPresets selected={(percents) => amountPicks(percents).find((pick) => shareOf(pick) === amount) ?? null} onPick={waiting ? undefined : (pick) => setAmount(shareOf(pick))} /></div>
+      <AmountPresets selected={(percents) => amountPicks(percents).find((pick) => shareOf(pick) === amount) ?? null} onPick={waiting ? undefined : (pick) => setAmount(pick === null ? 0 : shareOf(pick))} /></div>
   </div>;
 }

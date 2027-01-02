@@ -15,7 +15,7 @@ import {
   type SocialTradeRequest,
 } from "@blast/core/web/contracts/trades.ts";
 
-import { callSocialApi, isRecord, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { callSocialApi, isRecord, type ApiResult, type SocialApiOptions, parseSocialResponse } from "#web/components/social/social-api.ts";
 import { socialRequestAuth } from "../social-fetch";
 
 /**
@@ -80,8 +80,8 @@ export async function createTrade(options: SocialApiOptions, body: SocialTradeRe
   const diagnostic = responseDiagnostic(response);
   const answer: unknown = await response.json().catch(() => null);
   if (response.ok) {
-    const parsed = socialTradeResponseSchema.safeParse(answer);
-    return parsed.success ? { status: "ok", fresh: response.status === 201, trade: parsed.data } : { status: "error", code: "invalid_response", ...diagnostic };
+    const parsed = parseSocialResponse(socialTradeResponseSchema, answer);
+    return parsed ? { status: "ok", fresh: response.status === 201, trade: parsed.data } : { status: "error", code: "invalid_response", ...diagnostic };
   }
   const error = isRecord(answer) && isRecord(answer.error) ? answer.error : null;
   if (!error || typeof error.code !== "string") return { status: "error", code: "invalid_response", ...diagnostic };

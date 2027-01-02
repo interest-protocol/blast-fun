@@ -14,6 +14,7 @@ import { SEARCH_TOPICS, type SearchTopic } from "./search-topics.ts";
 const coin = (name: string, symbol: string, tone: "violet" | "cyan" | "warn" | "neutral", value: string, change: string) => ({
   key: `c:${symbol}`, href: `#${symbol}`, face: { kind: "coin", symbol, tone } as const, name, sub: symbol,
   label: `${name}, ${symbol}, market cap ${value}, ${change}`,
+  trade: { coin_type: `0x2::${symbol.toLowerCase()}::${symbol}`, symbol, name, decimals: 9, icon_url: null, usd_price: null, presale_id: null },
   figures: { value, change: { text: change, dir: change.startsWith("+") ? "up" : "down" } as const },
 });
 const person = (name: string, sub: string, tone: "cyan" | "warn" | "neutral") => ({
@@ -74,7 +75,7 @@ export function SearchExample({ query = "", groups = BOARD_GROUPS, hot = BOARD_H
       {/* The shared sparkline gradients a real screen mounts once (DesktopHome does), so the fixture fills its lines too. */}
       <KitDefs />
       <DesktopSearch activeId={searchOptionId("sr-list", active)} hotkey="/" listId="sr-list" onOpenChange={setOpen} onQueryChange={changeQuery} open={open} query={text}>
-        <SearchPanel active={active} groups={matches} helpKey="?" hot={hot} listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
+        <SearchPanel active={active} groups={matches} helpKey="?" hot={hot} listId="sr-list" loading={loading} onActive={setActive} onBuy={() => setOpen(false)} onHotkeys={() => {}}
           onOpenHot={(_, event) => { event.preventDefault(); setOpen(false); }}
           onOpen={(_, event) => { event.preventDefault(); setOpen(false); }} onTopic={setTopic} topic={topic} topicKeys={KEYS} typed={text.trim() !== ""} />
       </DesktopSearch>

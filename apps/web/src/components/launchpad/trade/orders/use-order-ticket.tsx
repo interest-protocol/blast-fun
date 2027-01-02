@@ -8,8 +8,10 @@ import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { TradeBalance, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
-import { usdText } from "#web/components/social/coins/swap-model.ts";
+import { TradeBalance } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import type { TicketPay } from "#web/components/blast-ui/blocks/coin/TicketForm.tsx";
+import type { TicketFee } from "#web/components/blast-ui/blocks/coin/ticket-fees.ts";
+import { dollarCoin, usdText } from "#web/components/social/coins/swap-model.ts";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -27,9 +29,9 @@ import { parseTradeAmount, type ParsedAmount } from "../amount.ts";
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
 import { lookForOpenTrades, openSide, refuseRepeat, sendOpenTrade } from "../open-trade.ts";
 import { useOpenTrade, useTradeQuestions, type Agreed } from "../use-open-trade.ts";
-import { pickedTradePreset, tradePresetAmount } from "../trade-display.ts";
 import {
   capAway,
+  evenSplit,
   capTexts,
   DCA_MAX_TRADES,
   dcaBlock,
@@ -40,6 +42,7 @@ import {
   keeperSui,
   leastAgreed,
   legs,
+  human,
   limitBlock,
   limitFunded,
   limitReceive,
@@ -48,8 +51,7 @@ import {
   orderPayChoice,
   orderSpendable,
   parseCap,
-  orderGas,
-  ORDER_NETWORK_FEE_ATOMS,
+  orderNetworkFee,
   percentAway,
   spentCoinUsd,
   placedSub,
@@ -81,8 +83,9 @@ import { defaultPayCoin } from "#web/components/social/coins/pay-route.ts";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import { boundsOf, readOpenTrade } from "#web/components/social/trade/sent-trade-check.ts";
 import { checkingLast, lastMayLand } from "#web/components/social/trade/trade-settlement.ts";
-import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
+import { BALANCE_FAILED, parseAtoms, sellPresetAtoms, typedPreset } from "#web/components/social/trade/trade-ticket.ts";
 import { inStep, NotSent, SIGNING_MS } from "#web/components/social/trade/trade-turns.ts";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
 import { sameCoin, SUI_TYPE, type OrderSteps } from "./aftermath-orders.ts";
 import { PaySwapError, PaySwapLessError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
@@ -178,12 +181,12 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
   const unread = block === null && swapping && balance === null;
-  const asPressed = () => {
-    setAmount(amount);
-    setLimit(limit);
-    setDca(dca);
+  /** What a share of the balance fills in. Only a DCA of the coin it spends is held to an even split. */
+  const share = (pick: AmountPick) => {
+    const atoms = sellPresetAtoms(pick, { atoms: funds.spendable ?? BigInt(0), decimals: pay.decimals });
+    return atomsGrouped(mode === "dca" && !swapping ? evenSplit(atoms, trades) : atoms, pay.decimals);
   };
-  return { amount, setAmount, payer: `${dca.owner} ${pay.type}`, asPressed, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
+  return { amount, amountAtoms, setAmount, share, payer: `${dca.owner} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
 }
 
 function limitDraftOf(limit: LimitState, side: OrderSide, market: OrderMarket, amount: bigint): LimitDraft {
@@ -281,11 +284,11 @@ async function connectWallet(signers: SignerSource, check: CheckWallet): Promise
 }
 
 /**
- * One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows under Your
- * orders. The button runs `submit` as it was when the press began: the figures and the wallet then on screen.
- * `showPressed`: puts those back on the ticket, over anything picked while the button was down.
+ * One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows in the You
+ * tab. The button runs `submit` as it was when the press began, at the price then on screen, and not at all once
+ * the order is another one (`terms`).
  */
-function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phase; showPressed: () => void }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount" | "launchId">) {
+function useSubmitOrder({ phase, ...order }: Readonly<{ phase: Phase }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount" | "launchId">) {
   const { form } = order;
   const freshBalance = useFreshPayBalance();
   const signers = useLaunchpadSigners();
@@ -305,7 +308,6 @@ function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phas
       if (owner) void refreshOrders(owner);
       void invalidateAfter(queries, { kind: "balances" });
     };
-    showPressed();
     await submitOrder({ ...order, agreed, signers, freshBalance, toast, reread, checkWallet });
   };
 }
@@ -501,24 +503,26 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, setAmount]);
   // Another wallet was never refused, nor this one paying with another coin: its own default may change when the wallet is read again.
   const phase = last.kind === "failed" && last.short && last.short.payer !== form.payer ? IDLE : last;
-  const showPressed = () => {
-    payChoice.asPressed();
-    form.asPressed();
-  };
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
-  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed, launchId });
+  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), launchId });
   const { question, checking, mayLand, stopped, press } = useOrderQuestion({ mode, side, market, typed, form, pay, phase, submit: (agreed) => void submit(agreed) });
-  const action = useOrderAction(question ?? actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol) ?? checking, press);
+  // Everything the order is made of but the live price. Another wallet is refused by the press itself, which says so (`walletProblem`).
+  const terms = JSON.stringify([mode, side, market.coinType, market.quoteType, pay.type, typed, form.limit, { ...form.dca, owner: undefined }, form.funds.feeBps]);
+  const action = useOrderAction(question ?? actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol) ?? checking, press, terms);
   const signing = phase.kind === "signing";
   const refused = action.block?.field === "amount" && action.block.wrong === true;
+  // Dollars per paid coin, for the dollar line and the fees; null leaves both without.
+  const usdEach = form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side);
   return {
     id,
-    amount: <OrderAmount id={id} invalid={refused} short={action.block?.short === true} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
-      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
-      usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
+    side,
+    amount: orderPay({ id, invalid: refused, short: action.block?.short === true, label: amountLabel(mode, side), form, pay, locked: signing, usdEach,
+      unit: payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit }),
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
-    facts: [...(mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl)), ...orderCosts(mode, market, form, pay)],
+    facts: mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl),
+    costs: orderCosts(mode, market, form, pay),
+    fees: orderFees(mode, market, form, pay, usdEach),
     ...ticketSays(phase, stopped, mayLand),
     action,
   };
@@ -576,10 +580,13 @@ const suiFigure = (atoms: bigint) => Number(atoms) / 1e9;
 /** What it costs, Market's own rows. */
 function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, pay: PayCoin): FormFact[] {
   const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
+  const kept = orderNetworkFee(market, funds.swapping);
   // A DCA puts 0.05 SUI aside per trade, of which its keeper uses about a hundredth: the rest comes back when the order ends.
-  const network = mode === "dca"
-    ? [{ label: "Network fee", value: sui(`≈ ${suiFigure(ORDER_NETWORK_FEE_ATOMS)}`) }, { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) }]
-    : [{ label: "Network fee", value: sui(`≈ ${suiFigure(orderGas(funds.keeper))}`) }];
+  // A limit order hands its 0.05 SUI whole to the keeper that fills it, and nothing comes back (`order::begin_tx`, mainnet checkpoint 358699956).
+  const network = [
+    { label: "Network fee", value: sui(`≈ ${suiFigure(kept)}`) },
+    mode === "dca" ? { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) } : { label: "Fill fee", value: sui(String(suiFigure(funds.keeper))) },
+  ];
   const fee = funds.feeBps > 0 ? bpsPercent(funds.feeBps) : null;
   if (!funds.swapping) return [...(fee ? [{ label: "Blast fee", value: fee }] : []), ...network];
   // Said before the press: a cancelled order gives the quote coin back, not the coin it was paid with. Each step has its own fee.
@@ -587,6 +594,24 @@ function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, 
     { label: "Swap first", value: <SwapPair pay={pay} market={market} /> },
     ...(fee ? [{ label: "Swap fee", value: fee }, { label: "Order fee", value: fee }] : []),
     ...network,
+    // Two transactions keep more back than they use. A swap into SUI leaves its part in what it brings, which the order takes.
+    { label: "Unused network fee", value: sameCoin(market.quoteType, SUI_TYPE) ? "Goes to your order or wallet" : "Stays in your wallet" },
+  ];
+}
+
+/** The same fees as `orderCosts`, for their total. Gas that comes back is no fee; before an amount there is none to add up. */
+function orderFees(mode: OrderMode, market: OrderMarket, { funds, limitDraft }: OrderForm, pay: PayCoin, usdEach: number | null): readonly TicketFee[] | null {
+  if (limitDraft.amount <= 0n) return null;
+  const spent = usdEach === null ? null : Number(limitDraft.amount) / 10 ** pay.decimals * usdEach;
+  const share = (label: string): TicketFee => ({ label, said: bpsPercent(funds.feeBps), usd: spent === null ? null : spent * funds.feeBps / 10_000 });
+  // One figure for the total; the rows of `orderCosts` name its two parts.
+  const sui = suiFigure(orderNetworkFee(market, funds.swapping) + (mode === "dca" ? 0n : funds.keeper));
+  const suiUsd = sameCoin(market.quoteType, SUI_TYPE) ? market.quoteUsd : sameCoin(pay.type, SUI_TYPE) ? pay.price ?? null : null;
+  return [
+    ...(funds.feeBps > 0 ? (funds.swapping ? ["Swap fee", "Order fee"] : ["Blast fee"]).map(share) : []),
+    // The pools the swap goes through take their own, which nothing says before the press.
+    ...(funds.swapping ? [{ label: "Pool fee", said: "pool fee", row: "Set by the pool", usd: null }] : []),
+    { label: "Network fee", said: `${sui} SUI`, usd: suiUsd === null ? null : sui * suiUsd },
   ];
 }
 
@@ -680,7 +705,7 @@ function SwapPair({ pay, market }: Readonly<{ pay: PayCoin; market: OrderMarket 
 }
 
 /** The action's state: sign in, still reading, the step under way, or the one reason it cannot go with its fix. */
-function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, phase: Phase, working: string | null, onPress: () => void): OrderTicketAction {
+function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, phase: Phase, working: string | null, onPress: () => void, terms: string): OrderTicketAction {
   const wallet = useCoinTradeWallet();
   const gate = useSignInGate();
   const lost = useLostWallet();
@@ -693,6 +718,7 @@ function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, phase: Phas
     working,
     block: pending ? null : lostBlock(lost) ?? actionBlock(form, pay, phase),
     onPress,
+    terms,
   };
 }
 
@@ -719,28 +745,29 @@ function actionBlock(form: OrderForm, pay: PayCoin, phase: Phase): OrderTicketAc
   return { ...block, fix: fix === undefined ? undefined : () => setAmount(atomsGrouped(fix, pay.decimals)) };
 }
 
-function OrderAmount({ id, invalid, short, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
+/** The pay side, as Market has it. */
+function orderPay({ id, invalid, short, label, form, pay: { type, decimals, symbol }, unit, locked, usdEach }: Readonly<{
   id: string;
   /** The amount cannot go through; `short` when that is for want of balance. */
   invalid: boolean; short: boolean;
-  label: string; form: OrderForm; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
-  /** Dollars per paid coin, for the dollar line; null leaves the line blank. */
+  label: string; form: OrderForm; pay: PayCoin; unit: ReactNode; locked: boolean;
   usdEach: number | null;
-}>) {
-  const { amount, setAmount, funds: { balance, spendable } } = form;
-  return <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
-      balance={balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />}
-      amount={<TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
-        disabled={locked} {...decimalFieldProps(setAmount)} />}
-      coin={unit}
-      usd={dollarLine(amount, usdEach)}
-      presets={<AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => pickedTradePreset(amount, spendable, decimals, percents)}
-        onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />;
+}>): TicketPay {
+  const { amount, setAmount, share, funds: { balance, spendable } } = form;
+  return {
+    label, labelFor: `${id}-order-amount`, value: amount, symbol, coinType: type, dollar: dollarCoin(type), coin: unit,
+    balance: balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />,
+    amount: <TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
+      disabled={locked} {...decimalFieldProps(setAmount)} />,
+    usd: dollarLine(form.amountAtoms, decimals, usdEach),
+    presets: <AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => typedPreset(amount, (text) => parseAtoms(text, decimals), share, percents)}
+      onPick={(preset) => setAmount(preset === null ? "" : share(preset))} />,
+  };
 }
 
-/** "≈ $12.00" for a typed amount, as the market ticket shows it; nothing for no amount or no price. */
-function dollarLine(typed: string, each: number | null): string | null {
-  const value = Number(typed.replaceAll(",", ""));
+/** "≈ $12.00" for the amount the order would pay, as the market ticket shows it; nothing for no amount, a refused one or no price. */
+function dollarLine(atoms: bigint, decimals: number, each: number | null): string | null {
+  const value = human(atoms, decimals);
   if (each === null || !(value > 0)) return null;
   const dollars = value * each;
   return dollars < 0.01 ? "< $0.01" : `≈ ${usdText(dollars.toFixed(2))}`;
@@ -830,7 +857,7 @@ function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, 
   const balance = usePayBalance(coin.type);
   const picker = side === "buy" ? { selected: chosen ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(next) } : null;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it, as if picked.
-  return { coin, balance, picker, reset: () => setPicked(payView(own)), asPressed: () => setPicked(picked) };
+  return { coin, balance, picker, reset: () => setPicked(payView(own)) };
 }
 
 /** Reads a coin's balance as the wallet holds it now, never a kept answer, for the check right before a swap. */

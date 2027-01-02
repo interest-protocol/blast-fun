@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { edgePriceBoxes, DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleFootroom, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, currentRows, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { edgePriceBoxes, dueAgain, namedFaces, DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleFootroom, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, currentRows, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -424,18 +424,23 @@ test("only a real mouse press follows a bubble's link; touch, pen and screen rea
   assert.equal(mousePress({ pointerType: "pen", width: 1, height: 1, pressure: 0.5, buttons: 1 }), false);
 });
 
+const READ = 1_000_000;
+/** The lookup's answers, all read at one time. */
+const said = (...answers: unknown[]) => saidAt(READ, ...answers);
+const saidAt = (dataUpdatedAt: number, ...answers: unknown[]) => answers.map(data => ({ data, dataUpdatedAt }));
+
 test("profiles build up from the lookup's answers, from the earliest trade they were returned for", () => {
   const empty = new Map();
-  assert.equal(rememberProfiles(empty, [undefined, { bad: 1 }]), empty);
-  const seen = rememberProfiles(empty, [{ [`${A}:${T0 + 5_000}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" }, [`${B}:${T0}`]: null }]);
+  assert.equal(rememberProfiles(empty, said(undefined, { bad: 1 })), empty);
+  const seen = rememberProfiles(empty, said({ [`${A}:${T0 + 5_000}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" }, [`${B}:${T0}`]: null }));
   assert.equal(profileAt(seen, A, T0 + 5_000)?.callsign, "pilot");
   assert.equal(profileAt(seen, A.toUpperCase().replace("0X", "0x"), T0 + 9_000)?.callsign, "pilot");
   // An older trade is not credited to a profile only known from a later one, and a wallet answered null stays anonymous.
   assert.equal(profileAt(seen, A, T0), null);
   assert.equal(profileAt(seen, B, T0), null);
   // The same answer again changes nothing; an earlier one widens it.
-  assert.equal(rememberProfiles(seen, [{ [`${A}:${T0 + 5_000}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }]), seen);
-  const wider = rememberProfiles(seen, [{ profiles: { [`${A}:${T0}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }, sellReturns: {} }]);
+  assert.equal(rememberProfiles(seen, said({ [`${A}:${T0 + 5_000}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } })), seen);
+  const wider = rememberProfiles(seen, said({ profiles: { [`${A}:${T0}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }, sellReturns: {} }));
   assert.equal(profileAt(wider, A, T0)?.callsign, "pilot");
 });
 
@@ -459,7 +464,7 @@ test("trades in skipped intervals never attach to an earlier candle", () => {
 
 test("a profile linked mid-candle cannot take credit for earlier trades", () => {
   const pilot = { callsign: "pilot", avatarUrl: null };
-  const seen = rememberProfiles(new Map(), [{ [`${A}:${T0 + 5000}`]: pilot }]);
+  const seen = rememberProfiles(new Map(), said({ [`${A}:${T0 + 5000}`]: pilot }));
   const earlier = trade(A, 0, "sell", 5, ["deployer"]);
   const later = { ...trade(A, 0, "sell", 3, ["deployer"]), timestampMs: T0 + 9000 };
   const bubble = (trades: PersonTrade[]) => barPeople(trades, bars, new Set())[0]!;
@@ -501,7 +506,7 @@ test("creator history respects event parts and public identity and execution dol
   assert.equal(ordered.length, 3);
   assert.equal(ordered[1]!.sells, 2);
   assert.equal(ordered[1]!.profile, undefined);
-  const known = rememberProfiles(new Map(), [{ [`${A}:${T0}`]: { callsign: "cat", avatarUrl: null } }]);
+  const known = rememberProfiles(new Map(), said({ [`${A}:${T0}`]: { callsign: "cat", avatarUrl: null } }));
   assert.equal(bubbleProfile(ordered[1]!, known, null), null, "an address-only history event stays anonymous");
   assert.equal(ordered[1]!.labels[0], "deployer");
   assert.equal(ordered.at(-1)!.address, B);
@@ -550,12 +555,41 @@ test("a dev pin sits on the floor under its candles, lifts over candles that rea
 test("a trader who takes their name back is forgotten, and a time before their link says nothing", () => {
   const cat = { callsign: "cat", avatarUrl: null };
   const named = { [`${A}:${T0 + 100}`]: cat }, before = { [`${A}:${T0}`]: null }, withdrawn = { [`${A}:${T0 + 200}`]: null };
-  const seen = rememberProfiles(new Map(), [named, before]);
+  const seen = rememberProfiles(new Map(), said(named, before));
   assert.deepEqual(profileAt(seen, A, T0 + 200), cat, "nobody was named before the link");
-  const forgotten = rememberProfiles(seen, [named, before, withdrawn]);
+  const forgotten = rememberProfiles(seen, said(named, before, withdrawn));
   assert.equal(profileAt(forgotten, A, T0 + 200), null);
-  assert.equal(rememberProfiles(forgotten, [named, before, withdrawn]), forgotten, "the older cached answer does not bring the name back");
-  assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
+  assert.equal(rememberProfiles(forgotten, said(named, before, withdrawn)), forgotten, "the older cached answer does not bring the name back");
+  assert.deepEqual(profileAt(rememberProfiles(forgotten, said(withdrawn, named)), A, T0 + 200), cat, "a later answer names them again");
+});
+
+test("only an answer about the trade a name began with renews it, until the name is too old to stand", () => {
+  const cat = { callsign: "cat", avatarUrl: null };
+  const early = { [`${A}:${T0}`]: cat }, late = { [`${A}:${T0 + 500}`]: cat };
+  const seen = rememberProfiles(new Map(), saidAt(READ, early));
+  const entry = (map: typeof seen) => { const { sinceMs, readMs } = map.get(A.toLowerCase())!; return [sinceMs, readMs]; };
+  // Between the two trades the wallet may have been unlinked and linked again.
+  assert.equal(rememberProfiles(seen, saidAt(READ + 60_000, late)), seen);
+  assert.deepEqual(entry(rememberProfiles(seen, saidAt(READ + 60_000, early))), [T0, READ + 60_000]);
+  assert.deepEqual(entry(rememberProfiles(seen, saidAt(READ + 360_000, late))), [T0 + 500, READ + 360_000], "a name that ended leaves its place to the newer one");
+  const hidden = rememberProfiles(seen, saidAt(READ + 60_000, { [`${A}:${T0}`]: { ...cat, sharesPortfolio: false } }));
+  assert.equal(profileAt(hidden, A, T0)?.sharesPortfolio, false, "what the newest answer says of them counts");
+});
+
+test("names on screen are asked for again in one read, before they end", () => {
+  const ask = (timestampMs: number) => ({ address: A, timestampMs });
+  const held = [{ ask: ask(1), readMs: READ }, { ask: ask(2), readMs: READ + 100_000 }, { ask: ask(3), readMs: READ + 200_000 }];
+  assert.deepEqual(dueAgain(held, READ + 279_999), []);
+  assert.deepEqual(dueAgain(held, READ + 280_000), [ask(1), ask(2)], "the second would be due soon");
+  assert.deepEqual(dueAgain(held, READ + 900_000).length, 3, "one that ended is still asked for");
+  assert.equal(dueAgain(Array.from({ length: 60 }, (_, i) => ({ ask: ask(i), readMs: 0 })), READ).length, 20);
+});
+
+test("the faces that wear a name are asked by the question that gave it", () => {
+  const seen = rememberProfiles(new Map(), said({ [`${A}:${T0}`]: { callsign: "cat", avatarUrl: null } }));
+  const faces = barPeople([trade(A, 5, "buy"), trade(B, 5, "buy")], bars, new Set());
+  assert.deepEqual(namedFaces([...faces, ...faces], seen), [{ ask: { address: A, timestampMs: T0 }, readMs: READ }]);
+  assert.deepEqual(namedFaces(barPeople([trade(A, 5, "buy")], bars, new Set([A.toLowerCase()])), seen), [], "the viewer knows their own name");
 });
 
 test("an open list drops a name the history has taken back, and shows whose trades they are now", () => {
@@ -567,7 +601,8 @@ test("an open list drops a name the history has taken back, and shows whose trad
   const rows = [draw({ ...first, ...cat }, { ...second, ...cat })[0]!, other];
   assert.equal(rows[0]!.sold, 12, "two wallets under one name");
   assert.equal(currentRows(rows, [...draw({ ...first, ...cat }, { ...second, ...cat }), other]), rows, "nothing taken back");
-  assert.equal(currentRows(rows, []), rows, "trades the chart no longer holds");
+  assert.deepEqual(currentRows(rows, []), [other], "of trades the chart no longer holds, only a wallet stays: no list says the name any more");
+  assert.deepEqual(currentRows(rows, [...draw({ ...second, ...cat }), other]).map(({ sold }) => sold), [7, 1], "one of the name's trades went: its money goes too");
   const now = currentRows(rows, draw(first, second));
   assert.deepEqual(now.map(({ address, sold }) => [address, sold]).sort(), [[A, 5], [B, 7], [C, 1]], "each wallet with its own trades");
   assert.equal(currentRows(now, draw(second)), now, "still so once one of them is gone");
@@ -577,7 +612,7 @@ test("an open list drops a name the history has taken back, and shows whose trad
   // The launch's own history says it on the trade instead.
   const named = draw(first);
   const hidden = currentRows(named, draw({ ...first, anonymous: true }));
-  assert.equal(bubbleProfile(hidden[0]!, new Map([[A, { profile: cat.profile, sinceMs: 0 }]]), null), null);
+  assert.equal(bubbleProfile(hidden[0]!, new Map([[A, { profile: cat.profile, sinceMs: 0, readMs: READ }]]), null), null);
   assert.equal(currentRows(hidden, draw({ ...first, anonymous: true })), hidden);
   const follow = (followed: boolean) => barPeople([first], bars, new Set(), undefined, undefined, () => followed);
   const known = currentRows(named, follow(true));

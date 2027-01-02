@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { installTestDom, testEvent } from "../../../../../../test/fixtures/social/test-dom.ts";
-import type { PhoneTickerBuy, PhoneTickerLeader } from "./PhoneTicker.tsx";
+import type { PhoneTickerBuy } from "./PhoneTicker.tsx";
+import type { TopTenLeader } from "./PhoneTopTen.tsx";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
@@ -44,7 +45,7 @@ function observer(kind: keyof typeof watches) {
 }
 Object.assign(globalThis, { IntersectionObserver: observer("screen"), ResizeObserver: observer("size") });
 
-const coin = (rank: number, change = "+1.0%"): PhoneTickerLeader => ({
+const coin = (rank: number, change = "+1.0%"): TopTenLeader => ({
   key: `coin-${rank}`, rank, symbol: `COIN${"X".repeat(rank % 4)}`, name: `Coin ${rank}`, href: `/coin/${rank}`, logo: null, change: { text: change, dir: "up" },
 });
 const coins = (count: number) => Array.from({ length: count }, (_, at) => coin(at + 1));
@@ -55,7 +56,7 @@ const TRADE: PhoneTickerBuy = {
   coin: { symbol: "ORBIT", name: "Orbit", href: "/coin/orbit", logo: null },
 };
 
-async function strip(t: TestContext, leaders: readonly PhoneTickerLeader[]) {
+async function strip(t: TestContext, leaders: readonly TopTenLeader[]) {
   // The date too: Embla takes a focus for the Tab key's only within 10 ms of it, and this DOM can be slower.
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000 });
   let queue: FrameRequestCallback[] = [];
@@ -66,7 +67,7 @@ async function strip(t: TestContext, leaders: readonly PhoneTickerLeader[]) {
   const host = document.body.appendChild(document.createElement("div"));
   host.setAttribute("data-blast-ui", "");
   const root = createRoot(host);
-  const show = (coins: readonly PhoneTickerLeader[], buy: PhoneTickerBuy | null = null) => act(async () => root.render(
+  const show = (coins: readonly TopTenLeader[], buy: PhoneTickerBuy | null = null) => act(async () => root.render(
     <PaidPlaces keys={PAID}><PhoneTicker buy={buy} leaders={coins} onRetry={() => {}} onHold={(held) => { holds.push(held); }} /></PaidPlaces>));
   t.after(async () => {
     await act(async () => root.unmount());

@@ -12,8 +12,8 @@ import { parseCoinSummary } from "@blast/core/modules/launchpad-contract/coin.ts
 import { socialFollowingWalletsSchema } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import { cardIdentityCallsigns, cardIdentitySchema } from "@blast/core/modules/social/contracts/card-identity.ts";
 import { socialFeedNewResponseSchema, socialFeedPageSchema } from "@blast/core/modules/social/contracts/feed.ts";
-import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
-import { homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
+import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window, SOCIAL_HOME_ACTIVITY_STREAM_PATH } from "@blast/core/modules/social/contracts/home.ts";
+import { homeActivityStreamReadSchema, homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { socialItemResponseSchema } from "@blast/core/modules/social/contracts/item-routes.ts";
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
@@ -25,12 +25,13 @@ import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsRespo
 import { socialSignalsSchema, type SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
 import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from "@blast/core/modules/social/contracts/viewer-state.ts";
-import { SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
+import { SOCIAL_WATCHLIST_ITEM_PREFIX, SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
 
 import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { BUSY_PEOPLE } from "./coin-market.ts";
 import { COINS, LANES, launchIdOf, ONE_OF_EACH_KIND, VIEWER, type BoardCoin } from "./board.ts";
-import type { Board } from "./home-read.ts";
+import type { Board, SentTrade } from "./home-read.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
 /** The body, once it passes the route's contract schema; otherwise a throw naming the first five issues. */
@@ -59,12 +60,55 @@ const PEOPLE = [
 ] as const;
 const actorOf = (i: number): FeedItemAccountActor => ({ type: "account", callsign: PEOPLE[i]!.callsign, display_name: PEOPLE[i]!.display_name, avatar_url: null, x_handle: null, verified: false, path: `/@${PEOPLE[i]!.callsign}` });
 
+/** The day's trades before a spec sends its own: a wallet with no account, then the people the viewer follows. */
+const EARLIER: readonly Readonly<{ symbol: string; side: "buy" | "sell"; usd: number; by: number | null; minutes: number }>[] = [
+  { symbol: "MOON", side: "buy", usd: 42, by: 0, minutes: 2 },
+  { symbol: "STONE", side: "buy", usd: 118, by: null, minutes: 9 },
+  { symbol: "SNOW", side: "sell", usd: 1_180, by: 1, minutes: 18 },
+  { symbol: "AUG", side: "buy", usd: 64, by: 2, minutes: 23 },
+  { symbol: "STONE", side: "sell", usd: 7.5, by: null, minutes: 64 },
+  { symbol: "AUG", side: "buy", usd: 310, by: 1, minutes: 190 },
+  { symbol: "MOON", side: "sell", usd: 25, by: null, minutes: 410 },
+  { symbol: "SNOW", side: "buy", usd: 88, by: 0, minutes: 900 },
+];
+
+function streamPage(board: Board, marketCaps: boolean) {
+  const now = Date.now();
+  const earlier = EARLIER.map(({ symbol, side, usd: worth, by, minutes }, i): SentTrade => ({
+    id: `${90 - i}:0:${i}:0`, n: board.bySymbol(symbol).n, side, sui: worth / SUI_USD, usd: worth,
+    actor: by === null ? `0x${"6".repeat(63)}${i}` : PEOPLE[by]!.wallet, atMs: now - minutes * 60_000,
+  }));
+  // The indexer records a market cap with a trade; one that lands here has none yet.
+  const recorded = new Set(earlier.map(({ id }) => id));
+  return checked(homeActivityStreamReadSchema, {
+    window: "24h", from_ms: now - 86_400_000, to_ms: now, clock_ms: now, next_cursor: null, as_of: asOf(),
+    events: [...board.trades, ...earlier].slice(0, 50).map(({ id, n, side, sui, usd: worth, actor, atMs }) => {
+      const coin = board.coins.get(n)!;
+      const row = board.row(n, "24h");
+      const person = PEOPLE.findIndex(({ wallet }) => wallet === actor);
+      return {
+        activity_id: id, entry_id: `a:${id}`, kind: side === "buy" ? "trade_buy" : "trade_sell", occurred_at_ms: atMs, digest: null,
+        quote: { quote_type: SUI_COIN_TYPE, quote_symbol: "SUI", quote_decimals: 9, atoms: String(Math.round(sui * 1e9)), usd: usd(worth), usd_complete: true },
+        tokens: String(BigInt(Math.round(worth / priceOf(board, coin))) * ATOMS), refund: null, has_why: false,
+        actor: person < 0 ? { type: "address", address: actor, short: `${actor.slice(0, 6)}…${actor.slice(-4)}` } : actorOf(person),
+        coin: {
+          chain: "sui", network: "mainnet", coin_type: coin.coinType, presale_id: row.presale_id, lifecycle: row.lifecycle,
+          decimals: row.decimals, symbol: coin.symbol, name: coin.name, icon_url: row.icon_url,
+        },
+        ...(marketCaps && recorded.has(id) && row.market_cap_usd && { market_cap_usd: row.market_cap_usd }),
+      };
+    }),
+  });
+}
+
 let unread = new Set(["101", "102", "103"]);
 let portfolioEmpty = false;
+let portfolioDust = false;
 export const rocketed = new Set<string>();
 /** Back to three unread notifications, no viewer rockets and a held portfolio. */
-export function resetReads(): void { unread = new Set(["101", "102", "103"]); rocketed.clear(); portfolioEmpty = false; }
+export function resetReads(): void { unread = new Set(["101", "102", "103"]); rocketed.clear(); portfolioEmpty = false; portfolioDust = false; }
 export function setPortfolioEmpty(on: boolean): void { portfolioEmpty = on; }
+export function setPortfolioDust(on: boolean): void { portfolioDust = on; }
 
 const unreadBody = (newest: boolean) => newest
   ? checked(socialNotificationUnreadNewestSchema, { unread_count: unread.size, newest_unread_id: [...unread].sort().at(-1) ?? null })
@@ -89,10 +133,13 @@ function signals(): SocialSignals {
 
 /** The holdings: whole tokens and what they cost, valued at the board's price now. */
 const HOLDINGS = [["MOON", 2_000_000, 12], ["SNOW", 500_000, 20], ["AUG", 300_000, 50]] as const;
+/** Coins worth a few cents, only when a spec asks for them. */
+const DUST = [["STONE", 0.07], ["VELA", 0.06], ["SUN", 0.04]] as const;
 const CASH = { sui: 140.1, usdc: 25 };
 function holdings(board: Board) {
   if (portfolioEmpty) return [];
-  return HOLDINGS.map(([symbol, tokens, basis]) => {
+  const dust = portfolioDust ? DUST.map(([symbol, worth]) => [symbol, Math.ceil(worth / priceOf(board, board.bySymbol(symbol))), 1] as const) : [];
+  return [...HOLDINGS, ...dust].map(([symbol, tokens, basis]) => {
     const coin = board.bySymbol(symbol);
     const value = tokens * priceOf(board, coin);
     return { coin, tokens, basis, value, change: board.stats.get(coin.n)!.change };
@@ -143,7 +190,7 @@ function traderStats(coin: BoardCoin, s: { change: number; vol: number }) {
 }
 
 /** A Board row as `/api/social/home` answers it: the app Home's own row, minus its app-only fields, plus the asked-for details. */
-const APP_ONLY = ["market_cap_usd", "volume_usd", "last_trade_ms", "progress_bps", "known_deployer", "hot", "links"] as const;
+const APP_ONLY = ["market_cap_usd", "volume_usd", "last_trade_ms", "last_trade", "progress_bps", "known_deployer", "hot", "links"] as const;
 export function homeCoin(board: Board, coin: BoardCoin, window: string, url: URL) {
   const row: Record<string, unknown> = { ...board.row(coin.n, window, url.searchParams.get("live_metrics") === "1") };
   const s = board.stats.get(coin.n)!;
@@ -268,8 +315,11 @@ export function readRoutes(): Route[] {
         return json(unreadBody(false));
       }),
     },
+    { method: "GET", path: SOCIAL_HOME_ACTIVITY_STREAM_PATH, handle: (r) => json(streamPage(r.live.board, r.url.searchParams.get("market_caps") === "1")) },
     // The viewer follows no coin: Following then holds only what the people below bought.
     { method: "GET", path: SOCIAL_WATCHLIST_KEYS_PATH, handle: signedIn(() => json(checked(socialWatchlistKeysSchema, { keys: [] }))) },
+    // A press on a coin's follow button is kept by the page alone, so one spec's coins never reach another's.
+    ...(["PUT", "DELETE"] as const).map((method) => ({ method, path: `${SOCIAL_WATCHLIST_ITEM_PREFIX}:key`, handle: signedIn(() => new Response(null, { status: 204 })) })),
     // Follows: the viewer follows rho, nova_k and sable; Following lists the coins they bought (MOON, SNOW, AUG).
     {
       method: "GET", path: "/api/social/me/following/wallets",
@@ -327,7 +377,10 @@ export function readRoutes(): Route[] {
         if (!isHomeV1Window(window)) return bad("window");
         const limit = Number(r.url.searchParams.get("limit") ?? HOME_PAGE_DEFAULT);
         if (!Number.isInteger(limit) || limit < 1 || limit > HOME_PAGE_MAX) return bad("limit");
-        const all = boardOrder(r.live.board);
+        // `held`: the most held first, and no curve still filling, as the server's holder order has it.
+        const { board } = r.live;
+        const all = r.url.searchParams.get("sort") !== "held" ? boardOrder(board)
+          : boardOrder(board).filter((coin) => coin.lane === "graduated").toSorted((a, b) => board.stats.get(b.n)!.holders - board.stats.get(a.n)!.holders);
         const pages = Math.max(1, Math.ceil(all.length / limit));
         const page = Math.min(pages, Math.max(1, Number(r.url.searchParams.get("page")) || 1));
         return json(checked(homeCoinsPageReadSchema, {
@@ -367,7 +420,7 @@ export function readRoutes(): Route[] {
       method: "GET", path: "/api/social/search", handle(r) {
         const q = normalizeSearchQuery(r.url.searchParams.get("q") ?? "");
         if (q === null) return bad("q");
-        const people = PEOPLE.filter((p) => !q || p.callsign.includes(q) || p.display_name.toLowerCase().includes(q)).map(({ callsign, display_name }) => ({ callsign, display_name, avatar_url: null, verified: false }));
+        const people = [...PEOPLE, ...(q ? [...BUSY_PEOPLE.values()] : []).map(({ callsign }) => ({ callsign, display_name: callsign }))].filter((p) => !q || p.callsign.includes(q) || p.display_name.toLowerCase().includes(q)).map(({ callsign, display_name }) => ({ callsign, display_name, avatar_url: null, verified: false })).slice(0, 6);
         return json(checked(socialSearchResponseSchema, { query: q, presales: [], people, as_of: asOf() }));
       },
     },

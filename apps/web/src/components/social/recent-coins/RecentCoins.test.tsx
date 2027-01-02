@@ -451,3 +451,18 @@ test("an 8-letter name has room in a coin tab, resting and while editing", () =>
     "max-inline-size .recent [data-browsing] .chip b": ["100%"],
   });
 });
+
+test("a phone's coin page has no recent coins row, and a presale still raising keeps it", async (t) => {
+  t.mock.method(window, "matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }));
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); window.localStorage.removeItem(historyKey(guest)!); });
+  const show = (raising: boolean) => act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={guest}><RecentCoins raising={raising} {...first} /></SocialAccountContext></QueryProvider>));
+  await show(false);
+  assert.equal(container.querySelector("nav"), null);
+  await show(true);
+  assert.ok(container.querySelector('nav[aria-label="Recent coins"]'));
+});

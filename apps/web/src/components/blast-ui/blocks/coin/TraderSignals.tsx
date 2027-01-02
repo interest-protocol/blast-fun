@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentType, ReactNode } from "react";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { InfoIcon } from "../../Icons.tsx";
@@ -20,6 +21,8 @@ export type SignalFill = {
   side: Side; group: Exclude<SignalName, "Dev">; timestampMs: number; trader?: string | null;
   /** The fill's dollar size, its size in the quote coin and the market cap it traded at; null where unknown. */
   detail?: Readonly<{ usd: number | null; quote: QuoteSize | null; cap: string | null }>;
+  /** Its size stays unsaid: the viewer hides their balances, and it is or may be theirs. */
+  hidden?: boolean;
 };
 type SignalMark = { x: number; y: number; bucket: number; side: Side; hit?: number; dim?: boolean; fills: readonly SignalFill[] };
 
@@ -49,7 +52,7 @@ function Signal({ mark, Count, onInspect, wallet, place }: Readonly<{ mark: Sign
   const side = both ? "both" : primary.side;
   // A mark of two groups wears both their tags; its card counts each.
   const count = groups.length === 1 ? fills.length : 1;
-  const label = [trades[0] + " · " + dollars(primary.detail?.usd) + " · " + tradeTime(primary.timestampMs), ...trades.slice(1), ...(count > 1 ? [`${count} trades`] : [])].join(", ");
+  const label = [trades[0] + " · " + sizeOf(primary) + " · " + tradeTime(primary.timestampMs), ...trades.slice(1), ...(count > 1 ? [`${count} trades`] : [])].join(", ");
   return <KitPopover onOpenChange={open => { if (open) onInspect?.(); }}>
     <KitPopoverTrigger openOnHover className={styles.marker} data-chart-signal="" data-dim={mark.dim}
       aria-label={label}
@@ -72,12 +75,14 @@ function dollars(value: number | null | undefined) {
   return value > 0 && value < .01 ? "<$0.01" : usdText.format(value);
 }
 
+const sizeOf = ({ hidden, detail }: SignalFill) => hidden ? HIDDEN_AMOUNT : dollars(detail?.usd);
+
 function Breakdown({ fills, wallet, place }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet; place?: TradePlace }>) {
   const name = fills[0].group;
   return (["buy", "sell"] as const).map(side => {
     const rows = fills.filter(fill => fill.side === side).sort((a, b) => b.timestampMs - a.timestampMs);
     if (!rows.length) return null;
-    const total = rows.every(row => row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
+    const total = rows.every(row => !row.hidden && row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
     return <section key={side}>
       <header className={styles.head}>
         <TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} wallet={onlyWallet(rows)} />
@@ -89,14 +94,14 @@ function Breakdown({ fills, wallet, place }: Readonly<{ fills: SignalMark["fills
         <TradeSide side={side} />
       </header>
       {rows.length > 1 && <p className={styles.total}>{rows.length} trades{total !== null && ` · ${dollars(total)}`}</p>}
-      {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
+      {rows.map((row, i) => { const { timestampMs, trader, detail, hidden } = row; return <div key={timestampMs + ":" + i} className={styles.fill}>
         <dl className={styles.figures}>
-          <div><dt>{side === "buy" ? "Bought" : "Sold"}</dt><dd><b data-side={detail?.usd == null ? undefined : side}>{dollars(detail?.usd)}</b>{" "}{detail?.quote && <CoinAmount {...detail.quote} />}</dd></div>
+          <div><dt>{side === "buy" ? "Bought" : "Sold"}</dt><dd><b data-side={hidden || detail?.usd == null ? undefined : side}>{sizeOf(row)}</b>{" "}{!hidden && detail?.quote && <CoinAmount {...detail.quote} />}</dd></div>
           <div><dt>Market cap</dt><dd>{detail?.cap ?? "Unknown"}</dd></div>
           <div><dt>Time</dt><dd><time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time></dd></div>
         </dl>
         {trader ? wallet(trader) : <span className={styles.hint}>Wallet not in the recent trade feed</span>}
-      </div>)}
+      </div>; })}
     </section>;
   });
 }

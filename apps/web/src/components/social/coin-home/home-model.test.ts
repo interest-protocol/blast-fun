@@ -69,6 +69,8 @@ test("amounts name their asset: USDC as dollars, SUI in SUI, an unknown asset sa
   assert.equal(amountText(amount({ atoms: "60000", usd: "0.06" })), "$0.06");
   assert.equal(amountText(sui("100000000000")), "100 SUI");
   assert.equal(amountText(sui("1234500000000")), "1,234.5 SUI");
+  assert.equal(amountText(sui("1000000")), "<0.01 SUI", "a real amount never reads as nothing");
+  assert.equal(amountText(sui("0")), "0 SUI");
   assert.equal(amountText(amount({ quote_symbol: null, quote_decimals: null })), "an unlisted coin");
   assert.equal(amountShort(sui("400000000000000")), "400K SUI");
   assert.equal(amountShort(amount({ atoms: "1250000000", usd: null })), "1.3K USDC");

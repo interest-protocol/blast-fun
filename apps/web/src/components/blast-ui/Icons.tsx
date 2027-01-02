@@ -14,7 +14,7 @@ import { VERIFIED_CHECK_PATH } from "./kit/verified-check.ts";
  *
  * What they mean: bolt = Quick Buy and Blast mode, coins = your coins and what a quick buy spends,
  * helmet = Blast, check = verified or done, megaphone = boosted, plus = launch or add,
- * sliders = filters and settings, tray = something to claim.
+ * funnel = filter rows, sliders = settings, tray = something to claim.
  */
 export type IconProps = Readonly<{ className?: string; size?: number; strokeWidth?: number | string }>;
 
@@ -65,7 +65,12 @@ export const ChartLineIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M3 19h18M4 14l5-5 4 3 6-7" /></LineIcon>
 );
 
-/** The chart's other ways to draw a price: hollow candles, bars, a line, a line over a filled area. `ChartLineIcon`, with its base, is the Indicators button's. */
+/** The Indicators button's: a function of x. */
+export const IndicatorsIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M13 4.5c-2.6-1-4.3.3-4.7 2.8L6.5 17c-.4 2.4-1.7 3.4-3.5 2.8M5 10h7M14 12.5l6.5 7M20.5 12.5l-6.5 7" /></LineIcon>
+);
+
+/** The chart's other ways to draw a price: hollow candles, bars, a line, a line over a filled area. */
 export const PriceTraceIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="m3 18 6-7 4 4 8-9" /></LineIcon>
 );
@@ -121,6 +126,12 @@ export const UserIcon = (p: IconProps) => (
     <path d="M4.5 20c1-3.8 4.3-5.8 7.5-5.8s6.5 2 7.5 5.8" />
   </LineIcon>
 );
+export const BackspaceIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zM12 9l6 6M18 9l-6 6" />
+  </LineIcon>
+);
+
 export const PencilIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="m15.6 4.6 4 4M3.6 20.6l4.5-1L19.6 8.1a2.8 2.8 0 0 0-4-4L4.1 15.6z" /></LineIcon>
 );
@@ -155,6 +166,12 @@ export const PanelRightIcon = ({ paneClassName, ...p }: IconProps & { paneClassN
     {paneClassName && <path className={paneClassName} d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3Z" stroke="none" />}
     <rect height="16" rx="3" width="18" x="3" y="4" />
     <path d="M15 4v16" />
+  </LineIcon>
+);
+/** "chevrons-right": sends the panels beside a list off its right edge. */
+export const HideRightIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="m6 6 6 6-6 6M12 6l6 6-6 6" />
   </LineIcon>
 );
 export const EyeIcon = (p: IconProps) => (
@@ -243,6 +260,13 @@ export const FlagIcon = (p: IconProps) => (
 );
 
 /** "Delete this thesis": a bin. */
+export const UndoIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></LineIcon>
+);
+export const RedoIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></LineIcon>
+);
+
 export const TrashIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
@@ -280,6 +304,16 @@ export const FlipIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" />
   </LineIcon>
+);
+
+/** Which columns a table shows. */
+export const ColumnsIcon = (p: IconProps) => (
+  <LineIcon {...p}><rect height="16" rx="2.5" width="18" x="3" y="4" /><path d="M9 4v16M15 4v16" /></LineIcon>
+);
+
+/** The shape of the board: columns side by side and one over another. */
+export const LayoutIcon = (p: IconProps) => (
+  <LineIcon {...p}><rect height="16" rx="2.5" width="18" x="3" y="4" /><path d="M10 4v16M10 12h11" /></LineIcon>
 );
 
 export const GridIcon = (p: IconProps) => (
@@ -460,6 +494,11 @@ export const GripIcon = (p: IconProps) => (
 );
 
 /** Filters, and the account's Settings. */
+/** Standard filter funnel. A filled funnel marks an active filter. */
+export const FunnelIcon = ({ active, ...p }: IconProps & { active?: boolean }) => (
+  <LineIcon {...p}><path d="M3 4h18l-7 9v7h-4v-7z" fill={active ? "currentColor" : "none"} /></LineIcon>
+);
+
 export const SlidersIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></LineIcon>
 );
@@ -485,6 +524,13 @@ export const KeyboardIcon = (p: IconProps) => (
 /** Going up: Trending, the Top 10, a rush of buys. The flame is the HOT tag's alone. */
 export const TrendIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="m22 7-8.5 8.5-5-5L2 17M16 7h6v6" /></LineIcon>
+);
+
+/** A day to go to. */
+export const CalendarIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 9.5h16M8.5 3v4M15.5 3v4" />
+  </LineIcon>
 );
 
 /** A time: when it was, how long it takes, what was recent. */
@@ -586,6 +632,26 @@ export const CardIcon = (p: IconProps) => (
 /** The chart to the whole page, and back. */
 export const ExpandIcon = ({ expanded, ...p }: IconProps & Readonly<{ expanded: boolean }>) => (
   <LineIcon {...p}><path d={expanded ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"} /></LineIcon>
+);
+
+/** This page in a small window of its own. */
+export const FloatingWindowIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M10 19H5.5A2.5 2.5 0 0 1 3 16.5V7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5V10" /><rect x="13" y="13" width="8" height="6" rx="1.5" /></LineIcon>
+);
+
+/** How long ago a coin launched: a sprout. */
+export const AgeIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M12 20.5V11M12 13C12 9 9 6.5 3.5 6.5 3.5 10.5 6.5 13 12 13M12 11c0-4.5 3-7.5 8.5-7.5C20.5 8 17.5 11 12 11" /></LineIcon>
+);
+
+/** Who made the coin: a chef's hat. */
+export const DevIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M7 13.5a4.5 4.5 0 1 1 1.2-8.6 4.5 4.5 0 0 1 7.6 0A4.5 4.5 0 1 1 17 13.5V20.5H7zM7 17h10" /></LineIcon>
+);
+
+/** Wallets that move together: three joined dots. */
+export const BundleIcon = (p: IconProps) => (
+  <LineIcon {...p}><circle cx="12" cy="5.5" r="2.5" /><circle cx="5.5" cy="18" r="2.5" /><circle cx="18.5" cy="18" r="2.5" /><path d="m10.8 7.7-4.1 8M13.2 7.7l4.1 8M8 18h8" /></LineIcon>
 );
 
 /** Keep a coin at the top of the list; filled once it is kept. */

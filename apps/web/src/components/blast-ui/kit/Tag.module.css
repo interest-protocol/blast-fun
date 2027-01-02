@@ -7,3 +7,8 @@
 @media (pointer: coarse) {
   [data-blast-ui] .button::after { content: ""; position: absolute; inset: -0.6875rem -0.25rem; }
 }
+/* The caution mark. `before` hangs in front of its figure, so the column of figures never moves. */
+[data-blast-ui] :is(.before, .after) { display: inline-flex; align-items: center; color: var(--warn); }
+[data-blast-ui] .before { position: absolute; inset-block: 0; inset-inline-end: 100%; margin-inline-end: 0.25rem; }
+[data-blast-ui] .after { margin-inline-start: 0.25rem; vertical-align: middle; }
+[data-blast-ui] :is(.before, .after) > a { display: inline-flex; align-items: center; color: inherit; }

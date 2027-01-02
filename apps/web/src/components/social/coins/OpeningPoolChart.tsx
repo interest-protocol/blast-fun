@@ -8,7 +8,7 @@ import { indexedPoolCoin, type ListedPoolCoin } from "@blast/core/modules/social
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
 import { ChartMarketCapSupply, useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { afterChartSourceRead, chartKey, chartRequest, DEFAULT_CHART_CONTROLS, initialChart, saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { afterChartSourceRead, busyTape, chartKey, chartRequest, DEFAULT_CHART_CONTROLS, initialChart, LIVE_CHART_CONTROLS, opensOnSeconds, saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { savedPoolControls } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView } from "#web/components/launchpad/chart/ChartView.tsx";
 import { OPENING_REFRESH_MS } from "#web/components/launchpad/chart/chart-stream.ts";
@@ -71,19 +71,35 @@ function RatedOpening({ coin, atoms, waiting }: OpeningProps & Readonly<{ atoms:
   </RatedCurrencyProvider>;
 }
 
+/** The one that reaches further. */
+const newer = (own: ChartPoolRead | undefined, early: ChartPoolRead | undefined) => own && early && reach(own) < reach(early) ? early : own ?? early;
+
+/** Whether the pool's newest trades say its page will leave 1 second candles (`decide` there). */
+function isQuiet(tape: ChartPoolRead | undefined): boolean {
+  return tape !== undefined && !busyTape(tape.page?.liveTrades ?? [], tape.section.provenance?.timestampMs ?? null);
+}
+
 /** What the page's own chart opens on: a sale's whole history, or a listed coin's usual range. */
 const openingControls = ({ launchedMs }: OpeningPool): ChartControls => launchedMs === undefined ? DEFAULT_CHART_CONTROLS : saleOpeningControls(launchedMs, Date.now());
 
 function OpeningPlot({ coin, waiting }: OpeningProps) {
   const client = useAppQueryClient();
   const { poolKey, symbol, decimals, quote } = coin;
-  const [{ controls, chosen, automatic }] = useState(() => savedPoolControls(poolKey, openingControls(coin)));
+  const [{ controls: opens, chosen, automatic, quiet }] = useState(() => {
+    const initial = openingControls(coin);
+    const { first, ...saved } = savedPoolControls(poolKey, initial);
+    // A new coin stays on 1 second candles. Any other first visit waits for the trades that say whether it is busy.
+    return { ...saved, quiet: first && !opensOnSeconds(coin.launchedMs, 0, Date.now()) ? initial : null };
+  });
+  const tape = useSharedRead(poolCandlesKey(poolKey, LIVE_CHART_CONTROLS), answer);
+  const earlyTape = useSharedRead(earlyCandlesKey(poolKey, LIVE_CHART_CONTROLS), answer);
+  const controls = quiet && isQuiet(newer(tape, earlyTape)) ? quiet : opens;
   const key = chartKey(controls);
   const own = useSharedRead(poolCandlesKey(poolKey, controls), answer);
   const early = useSharedRead(earlyCandlesKey(poolKey, controls), answer);
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   // The press's own read may have come from a server behind the edge's: the newer candles stay.
-  const newest = own && early && reach(own) < reach(early) ? early : own ?? early;
+  const newest = newer(own, early);
   const { read, late } = useYoung(newest, newest !== currentPoolCandles(client, poolKey, controls));
   const state = useMemo(() => {
     if (!read) return;
@@ -108,7 +124,7 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
     state={state}
     currentPrice={null}
     keepContext
-    controls={overview ?? controls}
+    controls={controls.range === "live" ? controls : overview ?? controls}
     request={chartRequest(controls, candlesAt(read))}
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}
@@ -116,6 +132,7 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
     unitChoice={unitChoice}
     hidden={[]}
     pending
+    livePreset
     onControls={ignore}
     onToggle={ignore}
     onRefresh={ignore}

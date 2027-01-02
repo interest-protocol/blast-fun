@@ -61,6 +61,7 @@ test("quick buys publish every tap at once and stay local to the mounted board",
 });
 
 test("choices: each applies to the latest prefs, so two in one press both hold", () => {
+  const scrolled: unknown[] = [];
   let saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, sort: "gainers", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "5K" } } } } };
   const update = (change: (now: AppHomePrefs) => AppHomePrefs) => { saved = change(saved); };
   function Probe() {
@@ -69,7 +70,9 @@ test("choices: each applies to the latest prefs, so two in one press both hold",
     home.setTabFilter("trending", NO_TAB_FILTER);
     home.setSort("trending");
     home.pickLane("graduated");
+    Object.assign(globalThis, { window: { scrollTo: (to: unknown) => { scrolled.push(to); } } });
     home.openTab("posts");
+    Reflect.deleteProperty(globalThis, "window");
     return null;
   }
   renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
@@ -77,4 +80,45 @@ test("choices: each applies to the latest prefs, so two in one press both hold",
   assert.equal(saved.sort, "trending");
   assert.equal(saved.lane, "graduated");
   assert.equal(saved.tab, "posts");
+  assert.deepEqual(scrolled, [{ top: 0, behavior: "instant" }], "a tab opens at its top");
+});
+
+test("the Top 10 opens in its own order and with every coin, whatever Trending was set to", () => {
+  let saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, trendingWindow: "1h", sort: "gainers", headerSort: "net", positions: true, tabFilters: { trending: { ranges: { mc: { min: "5K" } } } } };
+  function Probe() {
+    const home = useHomeController(saved, (change) => { saved = change(saved); });
+    Object.assign(globalThis, { window: { scrollTo: () => undefined } });
+    home.openTopTen();
+    Reflect.deleteProperty(globalThis, "window");
+    return null;
+  }
+  renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
+  assert.deepEqual({ ...saved, positions: undefined }, { ...APP_HOME_DEFAULT_PREFS, tab: "trending", trendingWindow: "24h", positions: undefined });
+  assert.equal(saved.positions, false);
+});
+
+test("what a list shows is remembered for Focus and for Standard, and for a computer and a phone, each on its own", () => {
+  const press = (saved: AppHomePrefs, act: (home: ReturnType<typeof useHomeController>) => void) => {
+    let next = saved;
+    function Probe() {
+      act(useHomeController(saved, (change) => { next = change(next); }));
+      return null;
+    }
+    renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
+    return next;
+  };
+  const leftOut = (saved: AppHomePrefs, list: "new" | "trending", phone = false) => {
+    let left: readonly string[] = [];
+    press(saved, (home) => { left = home.leftOut(list, phone); });
+    return left;
+  };
+  const standard = press(APP_HOME_DEFAULT_PREFS, (home) => home.hideParts(["new"], ["buy"], false));
+  assert.deepEqual([leftOut(standard, "new", true), leftOut({ ...standard, focus: true }, "new", true)], [[], ["graph", "links"]], "a phone still shows everything its density starts with");
+  const both = press(standard, (home) => home.hideParts(["new"], ["graph"], true));
+  assert.deepEqual([leftOut(both, "new"), leftOut(both, "new", true)], [["buy"], ["graph"]]);
+  const focus = { ...standard, focus: true };
+  assert.deepEqual([leftOut(standard, "new"), leftOut(focus, "new"), leftOut(standard, "trending")], [["buy"], ["graph", "links"], []]);
+  const own = press(focus, (home) => home.hideParts(["new"], [], false));
+  assert.deepEqual([leftOut(own, "new"), leftOut(own, "trending"), leftOut({ ...own, focus: undefined }, "new")], [[], ["graph", "links"], ["buy"]]);
+  assert.equal(press(own, (home) => home.hideParts(["new"], ["links", "graph"], false)).focusHidden, undefined, "as it starts, nothing is kept");
 });

@@ -7,6 +7,9 @@ import type { MarketDataDependencies } from "@blast/core/modules/read-routing/ma
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { ContractViolation } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import {
+  candleBucketStart,
+  candleIntervalMs,
+  sourceCandleInterval,
   parsePoolCandlePage,
   parsePoolTradesPage,
   parseSizedTradesPage,
@@ -35,6 +38,17 @@ const marker = (body: Record<string, unknown>) => body.migration as Record<strin
 const CETUS_KEY = marker(CETUS).venue_pool_key as string;
 const BLUEFIN_KEY = marker(BLUEFIN).venue_pool_key as string;
 const CURVE_KEY = marker(CETUS).curve_pool_key as string;
+
+test("display intervals align to whole native candles and stay off the wire", () => {
+  for (const [interval, native, width] of [["15s", "1s", 15_000], ["30s", "1s", 30_000], ["30m", "15m", 1_800_000], ["12h", "4h", 43_200_000]] as const) {
+    assert.equal(sourceCandleInterval(interval), native);
+    assert.equal(sourceCandleInterval(native), native);
+    assert.equal(candleIntervalMs(interval), width);
+    assert.equal(candleBucketStart(interval, width * 3 - 1), width * 2);
+    assert.throws(() => poolCandlesPath(CURVE_KEY, { interval }), CursorError);
+    assert.throws(() => parsePoolCandlePage(CURVE_KEY, interval, { interval, candles: [], migration: null }), ContractViolation);
+  }
+});
 
 type Candle = Record<string, unknown>;
 const candlesOf = (body: Record<string, unknown>) => structuredClone(body.candles) as Candle[];
@@ -123,7 +137,8 @@ test("a chart that conceals the migration, mixes sources or fills a gap is refus
   // A venue page naming another pool, and a page of another pool's chart.
   refuses(BLUEFIN_KEY, CETUS, /migration/);
   refuses(CURVE_KEY, BLUEFIN, /migration/);
-  refuses(CETUS_KEY, { ...CETUS, extra: 1 }, /extra/);
+  // A field the server added later, on the page or on a candle, is left out.
+  assert.deepEqual(parsePoolCandlePage(CETUS_KEY, "1m", { ...withCandles(CETUS, candles.map((c) => ({ ...c, added_later: 1 }))), added_later: 1 }), parsePoolCandlePage(CETUS_KEY, "1m", CETUS));
 });
 
 test("the pool reader accepts legacy candles and empty legacy pages without a migration", async () => {

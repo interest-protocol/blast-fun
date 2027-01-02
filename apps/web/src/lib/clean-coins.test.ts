@@ -33,7 +33,7 @@ test("Launches reads every column, filtered or not, and its paid coins without s
   t.mock.method(globalThis, "fetch", async () => Response.json(board.read("24h")));
   const client = new QueryClient();
   t.after(() => client.clear());
-  for (const read of [() => client.fetchQuery(appHomeQuery("24h")), () => client.fetchQuery(filteredLaunchesQuery("/api/app/home?window=24h"))]) {
+  for (const read of [() => client.fetchQuery(appHomeQuery("24h")), async () => (await client.fetchQuery(filteredLaunchesQuery("/api/app/home?window=24h", ""))).home]) {
     const { columns, promoted } = await read();
     // The stub's lanes hold a fixed number of rows, so the added coin pushed out each lane's last one.
     for (const lane of ["new", "graduating", "graduated"] as const) assert.deepEqual(symbols(columns[lane]), symbols(kept[lane]!).slice(0, -1), lane);

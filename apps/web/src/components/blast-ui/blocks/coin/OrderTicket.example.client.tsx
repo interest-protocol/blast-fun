@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -9,9 +9,9 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 
 import { AmountPresets } from "./AmountPresets.tsx";
-import { TradeBalance, TradeCoin, TradePanel } from "./CoinTradeCard.tsx";
-import styles from "./order-ticket.module.css";
+import { TradeBalance, TradeCoin } from "./CoinTradeCard.tsx";
 import { OrderTicket, type DcaTicket, type LimitTicket, type OrderChoice, type OrderTicketAction, type SpanField, type TargetField } from "./OrderTicket.tsx";
+import type { TicketPay } from "./TicketForm.tsx";
 
 type Story = "empty" | "limit-buy" | "limit-swap" | "limit-sell" | "dca" | "dca-sell" | "dca-recipient" | "signed-out" | "problem" | "short" | "signing" | "failure" | "docked";
 
@@ -35,13 +35,13 @@ const rounded = (value: number) => `${Number(value.toPrecision(3)) === value && 
 /** "≈ $5.60". */
 const dollars = (value: string, sell: boolean) => `≈ $${(read(value) * 0.56 / (sell ? JOEY_PER_SUI : 1)).toFixed(2)}`;
 
-/** The pay panel the trade rail passes in. */
-function Amount({ label, sell, balance, value, onChange }: Readonly<{ label: string; sell: boolean; balance: string; value: string; onChange: (value: string) => void }>) {
-  return <TradePanel kind="pay" label={label} labelFor="story-order-amount" value={value}
-    balance={<TradeBalance figure={balance} unit={sell ? "JOEY" : "SUI"} />}
-    amount={<TextField line id="story-order-amount" value={value} placeholder="0" inputMode="decimal" autoComplete="off" {...decimalFieldProps(onChange)} />}
-    coin={<TradeCoin coin={sell ? JOEY : SUI} />} usd={value ? dollars(value, sell) : null}
-    presets={<AmountPresets onPick={() => undefined} />} />;
+/** The pay side the trade rail passes in. */
+function payOf({ label, sell, balance, value, onChange }: Readonly<{ label: string; sell: boolean; balance: string; value: string; onChange: (value: string) => void }>): TicketPay {
+  return { label, labelFor: "story-order-amount", value, symbol: sell ? "JOEY" : "SUI", coinType: sell ? "JOEY" : "SUI",
+    balance: <TradeBalance figure={balance} unit={sell ? "JOEY" : "SUI"} />,
+    amount: <TextField line id="story-order-amount" value={value} placeholder="0" inputMode="decimal" autoComplete="off" {...decimalFieldProps(onChange)} />,
+    coin: <TradeCoin coin={sell ? JOEY : SUI} />, usd: value ? dollars(value, sell) : null,
+    presets: <AmountPresets onPick={() => undefined} /> };
 }
 
 const picks = (sign: "−" | "+", list: readonly number[]): readonly OrderChoice[] => list.map((percent) => ({ value: String(percent), label: `${sign}${percent}%` }));
@@ -108,9 +108,13 @@ function blockOf(story: Story, amount: string, { recipient }: DcaTicket, setAmou
   return null;
 }
 
-const network = (amount: string) => ({ label: "Network fee", value: <CoinAmount named amount={`≈ ${amount}`} symbol="SUI" coinType={SUI_TYPE} /> });
-
 const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
+
+/** The network's part, then what the keeper that trades for the order gets: a DCA's comes back, less what it used. */
+const networkOf = (isDca: boolean) => [
+  { label: "Network fee", value: sui("≈ 0.03") },
+  isDca ? { label: "Refundable gas", value: sui("≈ 0.25") } : { label: "Fill fee", value: sui("0.05") },
+];
 
 function limitFacts({ target, stop, expiry }: LimitTicket, sell: boolean, amount: number): FormFact[] {
   const gets = (cap: string) => {
@@ -151,7 +155,11 @@ function dcaFacts({ count, every, limit, recipient }: DcaTicket, sell: boolean, 
   ];
 }
 
-const dockAction = (button: ReactNode) => <div className={styles.dock}>{button}</div>;
+/** The costs' own figures, for their total. */
+const feesOf = (usd: number, swaps: boolean, gas: number) => [
+  ...(swaps ? ["Swap fee", "Order fee"] : ["Blast fee"]).map((label) => ({ label, said: "0.3%", usd: usd * 0.003 })),
+  { label: "Network fee", said: `${gas} SUI`, usd: gas * 0.56 },
+];
 
 /** What the wallet holds of the coin it pays with. */
 function balanceOf(story: Story): string {
@@ -170,6 +178,8 @@ function kindOf(story: Story): keyof typeof VERBS {
 
 const sells = (kind: keyof typeof VERBS) => kind === "sell" || kind === "dcaSell";
 
+const costsOf = (story: Story) => (story === "limit-swap" ? [{ label: "Swap first", value: "SUI → USDSUI" }, { label: "Swap fee", value: "0.3%" }, { label: "Order fee", value: "0.3%" }] : [{ label: "Blast fee", value: "0.3%" }]);
+
 export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
   const kind = kindOf(story);
   const isDca = kind === "dca" || kind === "dcaSell";
@@ -178,12 +188,16 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
   const dca = useDca(kind === "dcaSell", story === "dca-recipient");
   return <OrderTicket
     id="story"
-    amount={<Amount label={LABELS[kind]} sell={sells(kind)} balance={balanceOf(story)} value={amount} onChange={setAmount} />}
+    side={sells(kind) ? "sell" : "buy"}
+    amount={payOf({ label: LABELS[kind], sell: sells(kind), balance: balanceOf(story), value: amount, onChange: setAmount })}
     limit={isDca ? null : limit}
     dca={isDca ? dca : null}
-    facts={[...(isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))), ...(story === "limit-swap" ? [{ label: "Swap first", value: "SUI → USDSUI" }, { label: "Swap fee", value: "0.3%" }, { label: "Order fee", value: "0.3%" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
+    facts={isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))}
+    costs={[...costsOf(story), ...networkOf(isDca)]}
+    fees={amount ? feesOf(read(amount) * 0.56 / (sells(kind) ? JOEY_PER_SUI : 1), story === "limit-swap", isDca ? 0.03 : 0.08) : null}
     failure={story === "failure" ? "The order could not be placed. Nothing was sent. Try again." : null}
     action={{
+      terms: amount,
       verb: VERBS[kind],
       signIn: story === "signed-out" ? { href: "/sign-in", onClick: (event) => event.preventDefault() } : null,
       waiting: false,
@@ -191,6 +205,5 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
       block: blockOf(story, amount, dca, setAmount),
       onPress: () => undefined,
     }}
-    dock={story === "docked" ? dockAction : undefined}
   />;
 }

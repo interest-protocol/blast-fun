@@ -46,6 +46,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { AdvancedSection, CreatorFees, LaunchSection } from "./LaunchSettings";
 import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 const links = [
   { path: "tagline", label: "Tagline", maxLength: 80 },
@@ -345,7 +346,7 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
   const quantum = selectedPostQuantum(state);
   const offer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
   if (!offer) return null;
-  const valid = launchPostQuantumTermsSchema.safeParse(offer).success;
+  const valid = parseSocialResponse(launchPostQuantumTermsSchema, offer) !== null;
   return (
     <FormSetting label={<span className={styles.quantumName}><CoinPostQuantumMark decorative />Post-quantum<span className="sr-only"> publishing</span></span>}>
       <span className={styles.quantumFee} id={id}>{valid ? <>{state.stored?.payment_state === "paid" ? "Paid " : ""}{paymentNumber(BigInt(offer.fee_mist), 9)} <Unit symbol="SUI" /></> : "Unavailable"}</span>

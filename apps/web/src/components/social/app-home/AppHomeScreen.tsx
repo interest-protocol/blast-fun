@@ -12,7 +12,7 @@ import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wa
 
 import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
 
-import { parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
+import type { AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/lazy-desktop-home";
 import { PhoneHome } from "./PhoneHome";
 import { useUnreadPosts } from "./posts/use-unread-posts.ts";
@@ -31,7 +31,7 @@ export type AppHomeScreenProps = Readonly<{
   nowMs: number;
   /** Skip desktop SSR for a phone request. The live viewport always wins after hydration. */
   phoneOnly?: boolean;
-  /** The server's first page for the tab Home reopens on, Trending or Posts (`homeSeedState`). */
+  /** The server's first page for Home reopened on Trending (`homeSeedState`). */
   seeds: DehydratedState | null;
   topSeed?: Promise<DehydratedState | null>;
   trading: boolean;
@@ -56,7 +56,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   const [prefs, update, restore] = useHomePrefs(initialPrefs);
   // Snapshot only list choices. Wallet data, balances and financial presets
   // never enter browser history.
-  const list = useListRestoration("home", prefs, (saved) => restore(parseAppHomePrefs(JSON.stringify(saved))), { restoreOnMount: "history-traversal" });
+  const list = useListRestoration("home", prefs, restore, { restoreOnMount: "history-traversal" });
   // After the prefs: on a return to Home they come from the cookie, the tab the trader left Home on.
   const onPhone = useOnPhone();
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
@@ -72,7 +72,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
     <HomeDisplay value={{
       open: displayOpen, setOpen: setDisplayOpen,
-      focus: Boolean(prefs.focus), top: Boolean(prefs.top),
+      focus: Boolean(prefs.focus), top: prefs.top !== false,
       setFocus: (focus) => update((now) => ({ ...now, focus })),
       setTop: (top) => update((now) => ({ ...now, top })),
     }}>

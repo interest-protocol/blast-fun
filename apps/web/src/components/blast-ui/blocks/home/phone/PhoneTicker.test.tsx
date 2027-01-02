@@ -45,7 +45,7 @@ test("a name never survives the roll-out when the trader switches names off", as
   document.body.append(host);
   const root = createRoot(host);
   const show = async (buy: PhoneTickerBuy, names: unknown) => {
-    await act(async () => { root.render(<PhoneTicker buy={buy} nowMs={Date.now()} names={names} />); });
+    await act(async () => { root.render(<PhoneTicker buy={buy} nowMs={Date.now()} pinnedFor={names} />); });
   };
   try {
     const on = { naming: true };
@@ -99,4 +99,29 @@ test("a press on the strip hands its coin to the page's frame, from a trade and 
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+/** The line's own classes: `tk g-a` flashes, `tk` stands. */
+test("a trade from before the page opened stands on the line with its dollars and its age, and only a new one rolls in", async (t) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const NOW = 10 * 60_000;
+  const show = (buy: PhoneTickerBuy | null, fresh: boolean) => act(async () => root.render(<PhoneTicker buy={buy} fresh={fresh} nowMs={NOW} />));
+  const trade: PhoneTickerBuy = { ...named("board", "A trader"), amount: undefined, pay: undefined };
+  const pill = () => host.querySelector(".tk")!;
+  await show(null, false);
+  await show({ ...trade, worth: "$42", atMs: NOW - 5 * 60_000 }, false);
+  assert.doesNotMatch(pill().className, /g-|au-/, "it is no news");
+  assert.match(pill().textContent, /\$42.*5m/);
+  assert.equal(host.querySelector("a")!.getAttribute("aria-label"), "A trader bought $42 of Orbit, 5m ago. Open ORBIT");
+  await show({ ...trade, id: "read", who: { name: "maya", avatar: null }, worth: "$42", atMs: NOW - 5 * 60_000 }, false);
+  assert.doesNotMatch(pill().className, /g-|au-/, "the server only named its trader");
+  assert.equal(host.querySelector(".tk-out"), null);
+
+  await show({ ...named("live", "nova"), worth: "$30", atMs: NOW }, true);
+  assert.match(pill().className, /g-/);
+  assert.match(pill().textContent, /nova.*\$30/);
+  assert.match(host.querySelector("a")!.getAttribute("aria-label")!, /^nova bought \$30 \(12 SUI\) of Orbit/, "its description keeps the exact quote");
 });

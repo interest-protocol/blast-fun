@@ -312,7 +312,8 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
     const expectedPools = stage === "bonding" ? ["curve"] : stage === "graduated" ? ["venue"] : ["venue", "curve"];
     if (stage === "retry") expectedPools.push("curve");
     assert.deepEqual(pools, expectedPools);
-    assert.equal(container.querySelector('[data-return-window="1h"]')?.getAttribute("aria-pressed"), "true");
+    assert.equal(container.querySelector('[data-return-window][aria-pressed="true"]'), null, "an older one-hour link never highlights an unrelated preset");
+    assert.match(plot.getAttribute("aria-label")!, /Last hour/);
     assert.match(plot.getAttribute("aria-label")!, /Includes earlier candles/, "a screen reader still hears what the range holds");
     assert.doesNotMatch(container.textContent!, /earlier candles|Last candle/);
     assert.doesNotMatch(container.textContent!, /Quiet in this range|Show all trades/);

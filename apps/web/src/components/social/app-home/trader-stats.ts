@@ -72,34 +72,48 @@ function usd(cents: string | null | undefined): number | null {
 
 /**
  * The window's net: the frame's when it carries one and is the newer count, else the read's. A frame
- * whose window has rolled past it, or one older than the read, gives way to the read.
+ * whose window has rolled past it, or one older than the read, gives way to the read. A 1m or 5m net is one whole
+ * answer or nothing: it goes once a slice it counted has left the window, and is never added up here.
  */
 function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
   const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
-  const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
   // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
-  // A server older than `net_as_of_ms` dates its net by the activity window's end.
-  const readAtMs = readNet === null ? null : row?.trader_stats?.net_as_of_ms ?? row?.activity.to_ms ?? null;
+  const readAtMs = readNet === null ? null : readNetAtMs(row);
   const staler = readAtMs !== null && flowAtMs !== undefined && readAtMs > flowAtMs;
-  // A 1m or 5m net sums slices: once a slice it counted has left the window the sum is wrong, and may even have
-  // the wrong sign. The net is unknown until a count made after that slice left.
-  const buckets = stat.windows[window]?.buckets;
-  const read: TraderHealth = readAtMs === null || !sliceLeftSince(buckets, readAtMs, nowMs) ? fromRead : { netRolled: true };
-  const live = lapsed || staler ? null : usd(stat.flow?.[window]?.[2]);
-  if (live === null) return read;
-  if (!sliceLeftSince(buckets, flowAtMs, nowMs)) return { netUsd: live };
-  return read.netUsd != null ? read : { netRolled: true };
+  const counted = stat.windows[window];
+  const read: TraderHealth = readAtMs !== null && sliceMayHaveLeft(counted, readAtMs, nowMs) ? { netRolled: true } : fromRead;
+  const sent = staler ? undefined : flowNow(stat, window, nowMs);
+  const live = usd(sent?.[2]);
+  if (live !== null && !sliceMayHaveLeft(counted, flowAtMs, nowMs)) return { netUsd: live };
+  // The newest count knows of trades it cannot put in dollars: an older read's net, without them, is not the window's.
+  if (sent && live === null) return {};
+  if (live !== null) return read.netUsd != null ? read : { netRolled: true };
+  // Nor is one from before the stream said it lost the window.
+  return counted?.withdrawn && readAtMs !== null && (counted.atMs ?? 0) > readAtMs ? {} : read;
 }
 
-/** Whether a slice counted at `countedAtMs` (one still in the window then) has left it by `nowMs`. */
-function sliceLeftSince(buckets: LiveWindow["buckets"], countedAtMs: number | undefined, nowMs: number | undefined): boolean {
-  if (!buckets || countedAtMs === undefined || nowMs === undefined) return false;
-  return buckets.some(([until]) => until >= countedAtMs && until < nowMs);
+/** The frame's own count of a window; undefined once the window has rolled past the whole of it. */
+function flowNow({ flow, flowAtMs }: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined) {
+  return nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window] ? undefined : flow?.[window];
+}
+
+/** When the read counted its net. A server older than `net_as_of_ms` dates it by the activity window's end. */
+function readNetAtMs(row: ReadTraderStats | undefined): number | null {
+  return row?.trader_stats?.net_as_of_ms ?? row?.activity.to_ms ?? null;
+}
+
+/**
+ * Whether a net counted at `atMs` may hold a slice that has left the window since. A later count lists only the slices it
+ * still has, not the ones that left before it, so it never proves an earlier net.
+ */
+function sliceMayHaveLeft(counted: LiveWindow | undefined, atMs: number | undefined, nowMs: number | undefined): boolean {
+  if (!counted?.buckets || atMs === undefined || nowMs === undefined) return false;
+  return (counted.atMs ?? 0) > atMs || counted.buckets.some(([until]) => until >= atMs && until < nowMs);
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Partial<Pick<AppHomeCoin, "launch_id" | "presale_id" | "coin_type">> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Partial<Pick<AppHomeCoin, "launch_id" | "presale_id" | "coin_type" | "curve_liquidity">> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
 
 /**
  * The read's stats as shown now: held ones (`keepTraderStats`) only while they are at most `TRADER_STATS_HOLD_MS`
@@ -169,10 +183,12 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
 
 /**
  * The money in the curve as the feed has it. It leaves with graduation, which the feed says before the row's next
- * read: null then, so the read's older figure never stands in. Absent while the feed does not know it.
+ * read: null then, so the read's older figure never stands in. Absent while the feed does not know it, and once a
+ * later read has its own figure.
  */
-function curveMoney(stat: LiveStat): Pick<TraderHealth, "liquidityUsd"> {
+function curveMoney(stat: LiveStat, row: ReadTraderStats | undefined): Pick<TraderHealth, "liquidityUsd"> {
   if (stat.lifecycle === "migrated") return { liquidityUsd: null };
+  if (row?.curve_liquidity && stat.liquidityAtMs !== undefined && row.activity.to_ms > stat.liquidityAtMs) return {};
   const liquidityUsd = usd(stat.liquidityUsd);
   return liquidityUsd === null ? {} : { liquidityUsd };
 }
@@ -201,7 +217,7 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
     feesUsd: usd(stat.feesUsd),
-    ...curveMoney(stat),
+    ...curveMoney(stat, held),
     ...(old && { old: true }),
   });
 }
@@ -371,8 +387,7 @@ export function creatorView(creator: AppHomeCoin["creator"], madeFor?: AppHomeCo
     avatar: creator.avatar_url,
     address: creator.address,
     named: handle !== null,
-    ...(followers ? { followers } : {}),
-    ...(launches ? { launches } : {}),
+    ...(launches && { launches }),
     say: said.join(", "),
   };
 }
@@ -391,8 +406,7 @@ function madeForView(madeFor: NonNullable<AppHomeCoin["made_for"]>): CoinCreator
     avatar: null,
     named: true,
     madeFor: true,
-    ...(followers ? { followers } : {}),
-    ...(launches ? { launches } : {}),
+    ...(launches && { launches }),
     say: said.join(", "),
   };
 }

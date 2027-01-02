@@ -12,6 +12,7 @@ import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
+import { ownDayBps } from "#web/components/social/coin-home/live-market.ts";
 import { capOf, useCoinMarkets } from "#web/components/social/coin-home/use-coin-markets.ts";
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -28,7 +29,7 @@ function graduated(market: HomeCoin | undefined) {
 
 function LaunchRow({ launch, market, nowMs }: Readonly<{ launch: Launch; market: HomeCoin | undefined; nowMs: number }>) {
   const cap = capOf(market);
-  const move = market?.change_24h_bps ?? null;
+  const move = market ? ownDayBps(market) : null;
   const at = Number(launch.at_ms);
   return <CoinRow
     coin={{ type: launch.coin_type, symbol: launch.symbol, icon: market?.icon_url, verified: market?.verified_team === true }}

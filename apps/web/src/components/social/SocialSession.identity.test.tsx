@@ -36,6 +36,7 @@ registerHooks({
 const { SocialSession } = await import("./SocialSession");
 const { useSocialAccount } = await import("./use-social-account");
 const { useSocialViewer } = await import("./SignInGate");
+const { pageReader, whenReaderChanges } = await import("./page-reader.ts");
 
 test("a blocked account preference returns a recoverable switch failure", async (t) => {
   const dom = new JSDOM("", { url: "https://blast.test" });
@@ -125,6 +126,11 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(currentAccountId(), ACCOUNT_A);
     assert.equal(current.sessionIdentity, "principal-A");
     assert.equal(viewer.sessionIdentity, "principal-A");
+    // What the page's shared reads are asked under, before the account itself has loaded too.
+    const token = async () => (await pageReader(AbortSignal.timeout(1_000)))();
+    let taken = 0;
+    whenReaderChanges(() => { taken += 1; });
+    assert.equal(await token(), "principal-A");
     const accountQuery = client.getQueryCache().find({ queryKey: queryKeys.me.account("principal-A"), exact: true });
     assert.equal(accountQuery?.getObserversCount(), 1, "only the session observes the account query");
     const unchanged = current;
@@ -145,6 +151,7 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(current.sessionIdentity, "principal-B");
     assert.equal(current.status, "loading");
     assert.equal(viewer.sessionIdentity, "principal-B");
+    assert.deepEqual([await token(), taken], ["principal-B", 1]);
     assert.equal(current.account, null);
     assert.equal(client.getQueryData(["blast", "me", "private"]), undefined);
     await act(async () => {
@@ -270,6 +277,45 @@ test("an expired secondary credential cannot take over the selected account", as
     await act(async () => root.unmount());
     client.clear();
     globalThis.fetch = original;
+    dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
+  }
+});
+
+// Fails if one wallet's reader passes for another's: what the first was told of people would stand for the second.
+test("each wallet's account is a reader of its own, and what a reader was told goes while nobody knows who reads", async (t) => {
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true, t013Privy: { ...privy, authenticated: false, user: null } });
+  document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
+  const { pageReader, setPageReader, whenReaderChanges } = await import("./page-reader.ts");
+  const root = createRoot(document.getElementById("mount")!), client = new QueryClient();
+  let accountId = ACCOUNT_A, held = Promise.withResolvers<void>(), current!: ReturnType<typeof useSocialAccount>, told = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    await held.promise;
+    return Response.json({ account: { ...seededAccount, account_id: accountId } });
+  });
+  function Probe() { current = useSocialAccount(); return null; }
+  const known = () => Promise.race([pageReader(AbortSignal.timeout(1_000)).then(() => true), new Promise(setImmediate).then(() => false)]);
+  setPageReader(client, null);
+  const stop = whenReaderChanges(() => { told += 1; });
+  try {
+    await act(async () => root.render(<QueryProvider client={client}><SocialSession initialSelection="wallet"><Probe /></SocialSession></QueryProvider>));
+    assert.equal(current.sessionIdentity, "wallet");
+    assert.deepEqual([told, await known()], [1, false], "what the visitor was told goes before the account is known, and reads wait for it");
+    await act(async () => held.resolve());
+    await waitFor(() => current.status === "ready", "the first wallet's account");
+    assert.deepEqual([told, await known()], [1, true]);
+    accountId = ACCOUNT_B;
+    await act(async () => current.refresh());
+    await waitFor(() => current.account?.account_id === ACCOUNT_B, "the second wallet's account");
+    assert.deepEqual([current.sessionIdentity, told], ["wallet", 2]);
+    await act(async () => current.refresh());
+    assert.equal(told, 2, "the same account again is the same reader");
+  } finally {
+    stop();
+    held = Promise.withResolvers();
+    await act(async () => root.unmount());
+    client.clear();
     dom.window.close();
     Reflect.deleteProperty(globalThis, "t013Privy");
   }

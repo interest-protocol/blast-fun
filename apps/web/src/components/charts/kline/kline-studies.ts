@@ -1,11 +1,15 @@
+import { axisUnit, fromLog, fromPercent, percentText, scaledAxis, toLog, toPercent } from "./price-scale.ts";
 import { BLAST_PRICE_NOW, KEY_CHIP_PAD, KEY_CHIP_TEXT, drawnNameBox, keyChipRows, keyLevelName, priceTagRow, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
-import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
+import { connects } from "./candle-bars.ts";
+import { capText, graduationLabelX, momentLabelX, floorBarHeight, FLOOR_VOLUME_SHARE, priceParts } from "./kline-model.ts";
 
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
+/** The candle of a trade the viewer pressed in the list. */
+export const BLAST_MOMENT = "blastMoment";
 export const BLAST_KEY_LEVEL = "blastKeyLevel";
 /** The plotted levels and the index of the chip this overlay draws. */
 export type KeyLevelText = Readonly<{ label: string; value: string; index: number; levels: readonly number[] }>;
@@ -34,10 +38,12 @@ function keyLevelChip(chart: Chart, y: number, height: number, text: KeyLevelTex
   return keyLevelName(y, height, text, rows?.[text.index]);
 }
 
-/** The current price's colour: how it stands against the newest candle's open. */
-function priceNowColor(chart: Chart, now: number) {
+/** Live follows the last execution (`move`). Other intervals compare with the newest candle's own `open`, never an averaged one. */
+export type PriceNow = Readonly<{ move?: "up" | "down" | "flat" | null; open?: number }>;
+
+function priceNowColor(chart: Chart, now: number, { move, open = now }: PriceNow) {
   const { upColor, downColor, noChangeColor } = chart.getStyles().candle.priceMark.last;
-  const open = chart.getDataList().at(-1)?.open ?? now;
+  if (move !== undefined) return move === "up" ? upColor : move === "down" ? downColor : noChangeColor;
   if (now === open) return noChangeColor;
   return now > open ? upColor : downColor;
 }
@@ -66,19 +72,21 @@ export function registerStudies() {
       const { realFrom, realTo } = chart.getVisibleRange();
       const migration = indicator.extendData;
       ctx.save();
-      ctx.strokeStyle = chart.getStyles().yAxis.tickText.color;
-      ctx.globalAlpha = .65;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
+      const { upColor, downColor, noChangeColor } = chart.getStyles().candle.priceMark.last;
+      ctx.globalAlpha = .75;
+      ctx.lineWidth = chart.getBarSpace().bar >= 5 ? 1.5 : 1;
       for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
         const before = bars[i - 1];
         const after = bars[i];
-        if (!before || !after || (migration !== undefined && before.timestamp < migration && after.timestamp >= migration)) continue;
+        if (!before || !after || before.timestamp === migration || !connects(before, after)) continue;
         if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
+        if (!before.volume || !after.volume) continue;
+        ctx.strokeStyle = after.open > before.close ? upColor : after.open < before.close ? downColor : noChangeColor;
+        ctx.beginPath();
         ctx.moveTo(xAxis.convertToPixel(i - 1), yAxis.convertToPixel(before.close));
         ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(after.open));
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.restore();
       return true;
     },
@@ -124,7 +132,7 @@ export function registerStudies() {
 
   // The price now: the library's own last-price line and tag, but at the overlay's value. The library can only mark the
   // last candle's close, and a candle that closed days ago keeps what it traded at.
-  registerOverlay({
+  registerOverlay<PriceNow>({
     name: BLAST_PRICE_NOW,
     totalStep: 2,
     needDefaultPointFigure: false,
@@ -133,16 +141,24 @@ export function registerStudies() {
     createPointFigures: ({ chart, overlay, bounding, yAxis }) => {
       const now = overlay.points[0]?.value;
       if (now === undefined || !yAxis) return [];
-      const y = yAxis.convertToNicePixel(now);
-      return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { ...chart.getStyles().candle.priceMark.last.line, color: priceNowColor(chart, now) }, ignoreEvent: true }];
+      const at = yAxis.convertToPixel(now), y = yAxis.convertToNicePixel(now);
+      const { move } = overlay.extendData;
+      const color = priceNowColor(chart, now, overlay.extendData);
+      // On an axis the viewer moved, the price can be past an edge. An arrow says where: a line there would be at another price.
+      if (at < 0 || at > bounding.height) return [{ type: "text", attrs: { x: bounding.width - 2, y, text: at < 0 ? "\u2191" : "\u2193", align: "right", baseline: "middle" },
+        styles: { ...plainText(chart), color }, ignoreEvent: true }];
+      const line = { type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { ...chart.getStyles().candle.priceMark.last.line, color }, ignoreEvent: true };
+      if (move !== "up" && move !== "down") return [line];
+      return [line, { type: "text", attrs: { x: bounding.width - 2, y, text: move === "up" ? "▲" : "▼", align: "right", baseline: "middle" },
+        styles: { ...plainText(chart), color }, ignoreEvent: true }];
     },
     createYAxisFigures: ({ chart, overlay, bounding, yAxis }) => {
       const now = overlay.points[0]?.value;
       if (now === undefined || !yAxis) return [];
-      const text = chart.getDecimalFold().format(chart.getThousandsSeparator().format(yAxis.displayValueToText(now, chart.getSymbol()?.pricePrecision ?? 2)));
+      const text = chart.getDecimalFold().format(chart.getThousandsSeparator().format(unitText(yAxis.name, now, chart.getSymbol()?.pricePrecision ?? 2)));
       const fromZero = yAxis.isFromZero();
       return [{ type: "text", attrs: { x: fromZero ? 0 : bounding.width, y: yAxis.convertToNicePixel(now), text, align: fromZero ? "left" : "right", baseline: "middle" },
-        styles: { ...chart.getStyles().candle.priceMark.last.text, backgroundColor: priceNowColor(chart, now) }, ignoreEvent: true }];
+        styles: { ...chart.getStyles().candle.priceMark.last.text, backgroundColor: priceNowColor(chart, now, overlay.extendData) }, ignoreEvent: true }];
     },
   });
 
@@ -178,8 +194,9 @@ export function registerStudies() {
     },
   });
 
-  registerOverlay({
-    name: BLAST_GRADUATION,
+  // An event's candle: where the coin graduated, or a trade picked from the list.
+  for (const name of [BLAST_GRADUATION, BLAST_MOMENT]) registerOverlay({
+    name,
     totalStep: 2,
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
@@ -192,13 +209,13 @@ export function registerStudies() {
     },
     // The event's name sits on the time axis, as charting apps mark events, clear of the candles, price marks and legends.
     // Near either edge the chip slides inward, so it is never cut.
-    createXAxisFigures: ({ chart, coordinates, bounding, xAxis }) => {
+    createXAxisFigures: ({ chart, coordinates, bounding, xAxis, overlay }) => {
       const x = coordinates[0]?.x;
       if (x === undefined || x < 0 || x > bounding.width) return [];
       const styles = chart.getStyles();
-      const at = graduationLabelX(x, bounding.width, xAxis?.getTicks() ?? []);
+      const at = (name === BLAST_MOMENT ? momentLabelX : graduationLabelX)(x, bounding.width, xAxis?.getTicks() ?? []);
       if (at === null) return [];
-      return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
+      return [{ type: "text", attrs: { x: at, y: 4, text: typeof overlay.extendData === "string" ? overlay.extendData : "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
     },
   });
 }
@@ -225,9 +242,27 @@ let priceAxesRegistered = false;
 export function registerPriceAxes() {
   if (priceAxesRegistered) return;
   priceAxesRegistered = true;
-  registerYAxis({ name: BLAST_MARKET_CAP_AXIS, displayValueToText: marketCapLabel });
-  registerYAxis({
-    name: BLAST_USD_PRICE_AXIS,
-    displayValueToText: (value, precision) => `${value < 0 ? MINUS : ""}$${Math.abs(value).toFixed(precision)}`,
-  });
+  for (const unit of [BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, "normal"]) {
+    const displayValueToText = (value: number, precision: number) => unitText(unit, value, precision);
+    if (unit !== "normal") registerYAxis({ name: unit, displayValueToText });
+    registerYAxis({
+      name: scaledAxis(unit, "log"), displayValueToText, minSpan: () => 1e-6,
+      valueToRealValue: toLog, displayValueToRealValue: toLog, realValueToValue: fromLog, realValueToDisplayValue: fromLog,
+    });
+    registerYAxis({
+      name: scaledAxis(unit, "percent"), displayValueToText: percentText, minSpan: () => .01,
+      valueToRealValue: (value, { range }) => toPercent(value, range), realValueToValue: (real, { range }) => fromPercent(real, range),
+    });
+  }
+}
+
+/** A log axis reaches prices far under the ones in view. Written in their decimals, those would read zero. */
+const finePrecision = (axis: string, value: number, precision: number) =>
+  axis.endsWith(":log") && value > 0 && value < 10 ** -precision ? Math.min(60, 1 - Math.floor(Math.log10(value))) : precision;
+
+/** A price or market cap in its axis's unit, whatever the scale: the price now reads as itself on a percent axis too. */
+export function unitText(axis: string, value: number, wanted: number): string {
+  const unit = axisUnit(axis), precision = finePrecision(axis, value, wanted);
+  if (unit === BLAST_MARKET_CAP_AXIS) return marketCapLabel(value);
+  return unit === BLAST_USD_PRICE_AXIS ? `${value < 0 ? MINUS : ""}$${priceParts(Math.abs(value), precision).text}` : priceParts(value, precision).text;
 }

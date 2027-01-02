@@ -1,50 +1,12 @@
-import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, type Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, candleIntervalMs, type Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import type { ChartPoolRead, ChartSnapshot, StreamChartPage } from "./chart-client.ts";
-import { sumUsd } from "./chart-live-model.ts";
-import { CHART_INTERVALS, chartKey, chartRequest, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { OVERVIEW_INTERVALS, chartKey, chartRequest, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { cropPage, joinedPage } from "./join-candles.ts";
 
 type ChartSection = Section<StreamChartPage>;
 type Held = Readonly<{ interval: ChartInterval; section: Extract<ChartSection, { state: "available" | "empty" }>; whole: boolean; settled: boolean }>;
-
-/** Two candles' dollars: unknown when either's are, unless that one took no money. */
-function joinUsd(earlier: Candle, later: Candle): string | null {
-  if (earlier.volumeUsd === null && earlier.volumeQuote === 0n) return later.volumeUsd;
-  if (later.volumeUsd === null && later.volumeQuote === 0n) return earlier.volumeUsd;
-  return sumUsd(earlier.volumeUsd, later.volumeUsd);
-}
-
-function joinCandles(earlier: Candle, later: Candle): Candle {
-  return {
-    ...later,
-    bucketStart: earlier.bucketStart,
-    open: earlier.open,
-    high: comparePrices(later.high, earlier.high) > 0 ? later.high : earlier.high,
-    low: comparePrices(later.low, earlier.low) < 0 ? later.low : earlier.low,
-    volumeQuote: earlier.volumeQuote + later.volumeQuote,
-    volumeMeme: earlier.volumeMeme + later.volumeMeme,
-    volumeUsd: joinUsd(earlier, later),
-    buys: earlier.buys + later.buys,
-    sells: earlier.sells + later.sells,
-    trades: earlier.trades + later.trades,
-  };
-}
-
-/**
- * Longer candles from shorter ones, as blast-infra derives its own (`candles::derive`), except that a candle has dollars
- * only when all its parts do: a part of the sum over the whole volume would draw its price too low.
- */
-export function joinInterval(candles: readonly Candle[], interval: ChartInterval): Candle[] {
-  const joined: Candle[] = [];
-  for (const candle of candles) {
-    const bucketStart = candleBucketStart(interval, candle.bucketStart);
-    const last = joined.at(-1);
-    if (last?.bucketStart === bucketStart) joined[joined.length - 1] = joinCandles(last, candle);
-    else joined.push({ ...candle, bucketStart });
-  }
-  return joined;
-}
 
 /** A bounded range's page size moves by a bucket with the clock: a page this close to full may have left older candles unread. */
 const PAGE_SLACK = 2;
@@ -73,23 +35,23 @@ export class ChartHistory {
 
   /**
    * Keeps a pool's page. `settled`: a read brought it, so it holds all of its checkpoint; one the stream added to may hold
-   * only the first of that checkpoint's trades. Delayed and failed reads, and Live's tape, are not history to draw another chart from.
+   * only the first of that checkpoint's trades. Delayed and failed reads are not history to draw
+   * from. Live's tape draws only Live again (`read`): it is never `whole`.
    */
   keep(pool: string, controls: ChartControls, section: ChartSection, now: number, settled = true): void {
-    if (controls.range === "live" || (section.state !== "available" && section.state !== "empty")) return;
+    if (section.state !== "available" && section.state !== "empty") return;
     const held = this.pools.get(pool) ?? new Map<string, Held>();
     this.pools.set(pool, held);
     const key = chartKey(controls);
     const known = held.get(key)?.section.provenance.checkpoint ?? -1;
     if ((section.provenance.checkpoint ?? -1) < known) return;
     const { limit = 0 } = chartRequest(controls, now);
-    const whole = section.state === "empty" || section.data.candles.length < limit - PAGE_SLACK;
+    const whole = controls.range !== "live" && (section.state === "empty" || (!section.data.truncated && section.data.candles.length < limit - PAGE_SLACK));
     held.set(key, { interval: controls.interval, section, whole, settled });
   }
 
   /** What to draw for `controls` now, or null when a pool has no page that answers it. */
   snapshot(controls: ChartControls, pools: readonly string[], now: number): ChartSnapshot | null {
-    if (controls.range === "live") return null;
     const reads: (readonly [string, ChartPoolRead])[] = [];
     for (const pool of pools) {
       const read = this.read(pool, controls, now);
@@ -110,8 +72,8 @@ export class ChartHistory {
     if (best?.section.state !== "available") return null;
     const { data, provenance } = best.section;
     const { limit } = chartRequest(controls, now);
-    const candles = best.interval === controls.interval ? data.candles : joinInterval(data.candles, controls.interval);
-    const page = { ...data, interval: controls.interval, candles: limit === undefined ? candles : candles.slice(-limit) };
+    const drawn = best.interval === controls.interval ? data : joinedPage(data, controls.interval);
+    const page = limit === undefined ? drawn : cropPage(drawn, drawn.candles.slice(-limit));
     return { page, section: { state: "available", data: page, provenance }, ...(!best.settled && { unsettled: true }) };
   }
 
@@ -122,7 +84,7 @@ export class ChartHistory {
    */
   finest(pools: readonly string[], now: number): ChartControls | null {
     const known = pools.map((pool) => [...this.pools.get(pool)?.values() ?? []].find((held) => held.whole)?.section);
-    for (const interval of CHART_INTERVALS) {
+    for (const interval of OVERVIEW_INTERVALS) {
       const next = { range: "all", interval } as const;
       if (this.snapshot(next, pools, now)) return null;
       if (known.every((section) => section?.state === "available" && fitsPage(section.data.candles, interval, now))) return next;

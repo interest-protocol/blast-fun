@@ -1,0 +1,10 @@
+/* One quiet line the width of a coin row: how many on the left, their total at the end beside the chevron. */
+.line.line {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.line.line > :global([data-ui-label]) { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.total { font-variant-numeric: tabular-nums; }

@@ -81,7 +81,7 @@ export async function assertHomeRowButtons(page: Page) {
         text: button.innerText.trim(),
         size: `${box.width.toFixed(1)}x${box.height.toFixed(1)}`,
         whole: words.left >= box.left && words.right <= box.right && words.height <= box.height,
-        lines: new Set([...content.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round((rect.top + rect.height / 2) / 8))).size,
+        lines: [...content.getClientRects()].filter(rect => rect.width > 0).map(rect => rect.top + rect.height / 2).sort((a, b) => a - b).filter((middle, index, all) => index === 0 || middle - all[index - 1]! > 4).length,
         clipped: ticker.innerText.length <= 8 && ticker.scrollWidth > ticker.clientWidth + 1,
         apart: !sell?.width || sell.right < box.left,
       };
@@ -94,7 +94,7 @@ export async function assertHomeRowButtons(page: Page) {
 
 /** Home holds every row at one height, with room for two lines of ticker above the age. Copy takes its share of the width. */
 export async function assertLongTickerLines(page: Page) {
-  const ticker = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: /^Copy / }) }).locator("[data-long] .ticker");
+  const ticker = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: /^Copy /, includeHidden: true }) }).locator("[data-long] .ticker");
   await ticker.evaluate(node => { node.textContent = "W".repeat(32); });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });

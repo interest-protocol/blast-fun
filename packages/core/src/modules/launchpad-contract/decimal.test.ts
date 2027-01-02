@@ -79,11 +79,13 @@ test("counts and checkpoints are JSON safe integers", () => {
   }
 });
 
-
-test("closed wire objects reject prototype-named JSON keys before and after a record guard", () => {
-  const value = JSON.parse('{"field":"ok","__proto__":{"polluted":true}}');
+test("a wire object leaves out a key the server added later, a prototype-named one included, and still wants its own", () => {
+  const value = JSON.parse('{"field":"ok","added_later":1,"__proto__":{"polluted":true}}');
   for (const candidate of [value, contractValue(recordSchema, value, "wire", "must be an object")]) {
-    assert.throws(() => contractObject(candidate, "wire", ["field"]), (error: unknown) =>
-      error instanceof ContractViolation && error.field === "wire.__proto__" && /not in the contract/.test(error.message));
+    const read = contractObject(candidate, "wire", ["field"]);
+    assert.deepEqual(Object.keys(read), ["field"]);
+    assert.equal(read.polluted, undefined);
   }
+  assert.throws(() => contractObject({ added_later: 1 }, "wire", ["field"]), (error: unknown) =>
+    error instanceof ContractViolation && error.field === "wire.field" && /is required/.test(error.message));
 });

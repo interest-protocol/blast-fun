@@ -75,7 +75,7 @@ async function field(
   const button = container.querySelector<HTMLButtonElement>("button[data-trade]")!;
   const help = container.querySelector("[id$='-help']");
   return {
-    tradeFacts: [...container.querySelectorAll('dl[aria-label="Costs and terms"] > div')].map(row => row.textContent),
+    tradeFacts: [...container.querySelectorAll('dl[aria-label="Costs and terms"] > div, dl[aria-label="Fees and terms"] > div')].map(row => row.textContent),
     invalid: input?.getAttribute("aria-invalid") ?? null,
     off: isOff(button),
     action: button.textContent,
@@ -175,7 +175,7 @@ test("a routed buy is measured against the coin being paid, not the curve quote"
 test("phone Sell keeps minimum and fee rows in place without inventing a quote", async () => {
   const empty = await field("sell", "", { phone: true });
   empty.cleanup();
-  assert.deepEqual(empty.tradeFacts, ["You get at least—", "Curve fee—", "Network feePaid by Blast"]);
+  assert.deepEqual(empty.tradeFacts.slice(0, 3), ["You get at least—", "Curve fee—", "Network feePaid by Blast"]);
   assert.equal(empty.off, true);
 
   const priced = await field("sell", "1", { phone: true });

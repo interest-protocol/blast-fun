@@ -28,6 +28,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
+import { U256_MAX } from "#web/components/launchpad/trade/amount.ts";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { typedPreset } from "../trade/trade-ticket.ts";
@@ -37,6 +38,7 @@ import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, refundsOnSui, type BridgeRequest } from "./bridge-guard.ts";
 import {
   parseBridgeAmount,
+  sourceMax,
   BALANCE_FAILED_TEXT,
   bridgeAction,
   bridgeBalanceText,
@@ -846,7 +848,7 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   const source = wallets.sources[info.kind];
   const { solanaAddress, signature, solanaPending } = usePendingSolanaSubmission(wallet);
   const unconfirmed = useUnconfirmedEvmSend(wallet);
-  const { atoms, error: amountError } = parseBridgeAmount(amount, token.decimals);
+  const { atoms, error: amountError } = parseBridgeAmount(amount, token.decimals, sourceMax(chain));
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
   const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), sourceId: source.current?.id ?? null, blastAddress, held: unconfirmed?.saved ?? null, solanaAddress, solanaSignature: signature });
   const switchingNetwork = chainChoice?.switching === true;
@@ -1065,8 +1067,8 @@ function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
   return <AmountPresets
     disabled={busy}
     off={() => figure("max") === "0"}
-    selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals).atoms, figure, percents)}
-    onPick={(preset) => onAmount(figure(preset))}
+    selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals, U256_MAX).atoms, figure, percents)}
+    onPick={(preset) => onAmount(preset === null ? "" : figure(preset))}
   />;
 }
 

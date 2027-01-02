@@ -134,10 +134,11 @@ export function requestPostQuantumPublication(
   draftId: string,
   version: number,
   creator: string,
-  terms: LaunchPostQuantumTerms,
+  { worker, fee_mist }: LaunchPostQuantumTerms,
 ) {
+  // The price as the server quoted it can carry newer fields, which its own request contract refuses.
   return call(options, generationPath(socialLaunchDraftPublishPath(draftId)), {
-    method: "POST", json: { version, creator, step: "post_quantum", post_quantum: terms, prepay: true },
+    method: "POST", json: { version, creator, step: "post_quantum", post_quantum: { worker, fee_mist }, prepay: true },
   }, workerResponse);
 }
 

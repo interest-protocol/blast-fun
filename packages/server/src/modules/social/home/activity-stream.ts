@@ -4,6 +4,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { isHomeV1Window, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { invalidCursor } from "./codec.ts";
+import { toUsd } from "@blast/core/modules/social/items/decimal.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
@@ -11,6 +12,8 @@ export type ActivityStreamQuery = Readonly<{
   window: HomeV1Window;
   limit: number;
   cursor: string | null;
+  /** Each trade's recorded market cap too: only when asked, because an open page from before it refuses a field it does not know. */
+  marketCaps?: true;
 }>;
 
 export function parseActivityStreamQuery(
@@ -18,7 +21,7 @@ export function parseActivityStreamQuery(
 ): ActivityStreamQuery {
   for (const name of params.keys()) {
     if (
-      !["window", "limit", "cursor"].includes(name) ||
+      !["window", "limit", "cursor", "market_caps"].includes(name) ||
       params.getAll(name).length !== 1
     )
       throw new SocialRouteError("invalid_parameter", {
@@ -34,7 +37,9 @@ export function parseActivityStreamQuery(
   socialParameter(z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.number().max(50)), size, "limit");
   const cursor = params.get("cursor");
   if (cursor === "") throw invalidCursor();
-  return { window, limit: Number(size), cursor };
+  const caps = params.get("market_caps");
+  if (caps !== null) socialParameter(z.literal("1"), caps, "market_caps");
+  return { window, limit: Number(size), cursor, ...(caps !== null && { marketCaps: true }) };
 }
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -150,6 +155,7 @@ type StreamRow = EventRow &
     sale_symbol: string;
     sale_name: string;
     sale_icon_url: string | null;
+    market_cap_usd: string | null;
   }>;
 
 /** A time/index range and keyset+limit+1, with visibility applied before the limit.
@@ -188,7 +194,7 @@ async function readPage(
     ORDER BY ${ROW_ORDER("a")} LIMIT ${size}::int
   )`,
     `SELECT p.*,p.binding AS presale_id,p.timestamp_ms::text AS timestamp_ms,p.checkpoint::text AS checkpoint,
-    p.quote_amount::text AS quote_amount,p.coin_amount::text AS coin_amount,p.quote_refund::text AS quote_refund,p.usd_value::text AS usd_value,
+    p.quote_amount::text AS quote_amount,p.coin_amount::text AS coin_amount,p.quote_refund::text AS quote_refund,p.usd_value::text AS usd_value,p.market_cap_usd::text AS market_cap_usd,
     n.account_id,i.callsign,i.display_name,i.avatar_url,i.x_handle,i.verified,
     EXISTS (SELECT 1 FROM social_whys w WHERE w.entry_id='a:'||p.activity_id AND w.state='active') AS has_why
   FROM stream_page p LEFT JOIN LATERAL ${walletNamingSql("p.actor")} n ON n.named_from_ms <= p.timestamp_ms
@@ -250,7 +256,7 @@ FROM chain_read_v1.watermark`;
   };
 }
 
-function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEvent["coin"]["network"] = "mainnet") {
+function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEvent["coin"]["network"] = "mainnet", marketCaps = false) {
   return page.map((row) => {
     const event = eventOf(row)!;
     const identities = new Map<string, IdentityRow>();
@@ -273,6 +279,7 @@ function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEve
         ...coinLabel({ coinType: row.sale_coin, symbol: row.sale_symbol, name: row.sale_name }),
         icon_url: row.sale_icon_url,
       },
+      ...(marketCaps && (row.kind === "trade_buy" || row.kind === "trade_sell") && row.market_cap_usd !== null && { market_cap_usd: toUsd(row.market_cap_usd) }),
     };
   });
 }
@@ -332,7 +339,7 @@ export async function readHomeActivityStream(
     context.hiddenKinds,
   );
   const page = rows.slice(0, query.limit);
-  const events = streamEvents(page, context.network);
+  const events = streamEvents(page, context.network, query.marketCaps);
   const last = page.at(-1);
   return {
     window: query.window,

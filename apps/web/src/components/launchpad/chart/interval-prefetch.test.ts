@@ -8,9 +8,10 @@ const page = (pool: string) => ({ page: { poolKey: pool }, section: { state: "av
 const refused = { page: null, section: { state: "unavailable", reason: "down" } } as unknown as ChartPoolRead;
 const hour = { range: "all", interval: "1h" } as const;
 
-test("a menu's likeliest picks are the intervals beside the shown one in its range", () => {
+test("a menu's likeliest picks are the intervals beside the shown one, over all history as a pick shows them", () => {
   assert.deepEqual(neighbourControls({ range: "all", interval: "15m" }).map((one) => one.interval), ["5m", "1h"]);
   assert.deepEqual(neighbourControls({ range: "all", interval: "1m" }).map((one) => one.interval), ["5m"]);
+  assert.deepEqual(neighbourControls({ range: "24h", interval: "1h" }), [{ range: "all", interval: "15m" }, { range: "all", interval: "4h" }]);
   assert.deepEqual(neighbourControls({ range: "live", interval: "1s" }), [], "Live reads a tape, not candles");
 });
 

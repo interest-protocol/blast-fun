@@ -21,8 +21,7 @@ test("a good read waits only the gap; each failure in a row waits longer, spread
 });
 
 /**
- * The host with no account and the switch on: the followed read never runs, and the name read is the
- * only thing it does. `read` is the seam; everything else is the real module store.
+ * The host with the switch on: the name read is the only thing it does. `read` is the seam; everything else is the real module store.
  */
 async function mount(read: (tradeId: string) => Promise<{ callsign: string; avatarUrl: string | null } | null>) {
   const { TapeNames } = await import("./TapeNames.tsx");
@@ -33,7 +32,7 @@ async function mount(read: (tradeId: string) => Promise<{ callsign: string; avat
   const root = createRoot(container);
   await act(async () => root.render(
     <QueryClientProvider client={client}>
-      <TapeNames account={null} read={read} />
+      <TapeNames read={read} />
     </QueryClientProvider>,
   ));
   return { close: async () => { await act(async () => root.unmount()); container.remove(); client.clear(); } };

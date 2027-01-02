@@ -5,7 +5,7 @@ import { listedType } from "../../../../test/fixtures/modules/social/listed-coin
 import { createQuoteOf } from "./create.ts";
 import {
   EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, encodeHomeLaneVariants, homeLaneBucketsOf, homeLaneFrameSchema,
-  homeLaneCoinOf, homeLaneCoinSchema, homeLaneLaunchId, homeLaneLaunchOf, homeLaneRollAt, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations,
+  homeLaneCoinOf, homeLaneCoinSchema, homeLaneLaunchId, homeLaneLaunchOf, homeLaneRollAt, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rolledHomeLaneTrades, rolledHomeLaneVolume, rollHomeLaneStat, withHomeLaneObservations,
   type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 import { coinStatsFrameSchema } from "../../launchpad-contract/market-stream.ts";
@@ -111,12 +111,14 @@ test("an older stat never replaces a newer one, and a curve never goes back", ()
   assert.equal(next.l, "migration_ready");
 });
 
-test("a newer stat merges each window field, and a ready curve keeps a full ring", () => {
+test("a newer stat replaces each window it has, its unknowns included, and a ready curve keeps a full ring", () => {
   const current = { ...stat(1), l: "migration_ready" as const, p: 10_000 };
   const next = mergeHomeLaneStat(current, { ...stat(1), k: current.k + 1, l: null, p: 9_800, w: { "1h": ["5.00", null], "5m": [null, 9] } });
-  assert.deepEqual(next.w["1h"], ["5.00", current.w["1h"]![1]]);
-  assert.deepEqual(next.w["5m"], [current.w["5m"]![0], 9]);
-  assert.deepEqual(next.w["24h"], current.w["24h"]);
+  assert.deepEqual(next.w["1h"], ["5.00", null], "the older move is not this moment's");
+  assert.deepEqual(next.w["5m"], [null, 9]);
+  assert.deepEqual([next.w["24h"], next.c], [current.w["24h"], current.c], "a window it lacks stays");
+  const day = mergeHomeLaneStat(next, { ...stat(2), k: next.k + 1, c: null, w: { "24h": [null, null] } });
+  assert.deepEqual([day.w["24h"], day.c], [[null, null], null], "a day window that lost its price has no move, nor an older one");
   assert.equal(next.p, 10_000);
 });
 
@@ -236,32 +238,39 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   const quote = { quote_usd: { price: "345210000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "9" };
   const lane = homeLaneStatOf({
     ...frameOf(), ...quote, checkpoint: 9, timestamp_ms: 10, liquidity_quote: "2000000000000",
-    windows: { "5m": { buyers: 4, sellers: 2, net_quote_flow: "-1500000000" }, "1h": { buyers: 9, sellers: 3, net_quote_flow: "12000000000" }, "6h": { volume_usd: "5" } },
+    windows: { "5m": { buyers: 4, sellers: 2, buy_usd: "2", sell_usd: "7.17" }, "1h": { buyers: 9, sellers: 3, buy_usd: "42", sell_usd: "0.58" }, "6h": { volume_usd: "5" } },
     health: { holders: 7, top10_bps: 1_800, sniper_bps: 400, insider_bps: 100, bundled_bps: null, fees_quote: "3000000000" },
   } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual([lane.t10, lane.sn, lane.ib, lane.bb], [1_800, 400, 100, null]);
   assert.equal(lane.lq, "6904.20", "2,000 SUI of curve liquidity");
+  assert.equal(lane.lqt, 10, "the amount carries its own time");
   assert.equal(lane.fe, "10.35", "3 SUI of fees, cut to the cent");
   assert.deepEqual(lane.fl, { "5m": [4, 2, "-5.17"], "1h": [9, 3, "41.42"] }, "net buy is signed; a window without flow stays out");
   assert.equal(lane.flt, 10, "flow carries its own time");
   const usdc = { quote_usd: { price: "99980000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "6" };
-  const small = homeLaneStatOf({ ...frameOf(), ...usdc, liquidity_quote: "1234567", windows: { "5m": { buyers: 1, sellers: 1, net_quote_flow: "-4000" } } } as Parameters<typeof homeLaneStatOf>[0]);
+  const small = homeLaneStatOf({ ...frameOf(), ...usdc, liquidity_quote: "1234567", windows: { "5m": { buyers: 1, sellers: 1, buy_usd: "0", sell_usd: "0.004" } } } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual([small.lq, small.fl?.["5m"]?.[2]], ["1.23", "0.00"], "a 6-decimal quote; a net sell under a cent shows 0.00, never -0.00");
   const unpriced = homeLaneStatOf({ ...frameOf(), liquidity_quote: "5", windows: { "5m": { buyers: 1, sellers: 0, net_quote_flow: "7" } } } as Parameters<typeof homeLaneStatOf>[0]);
-  assert.deepEqual([unpriced.lq, unpriced.fl], [null, { "5m": [1, 0, null] }], "no quote price, no dollars");
-  // Past the curve the frame has no curve flow, but the tape's bought and sold over every pool give the net.
+  assert.deepEqual([unpriced.lq, unpriced.fl], [null, undefined], "no quote price, no dollars");
   const graduated = homeLaneStatOf({ ...frameOf(), ...quote, windows: {
     "5m": { buyers: null, sellers: null, net_quote_flow: null, buy_quote: "3000000000", sell_quote: "1500000000" },
     "1h": { buyers: 9, sellers: 3, net_quote_flow: "12000000000", buy_quote: "1000000000", sell_quote: "4000000000" },
   } } as Parameters<typeof homeLaneStatOf>[0]);
-  assert.deepEqual(graduated.fl, { "5m": [null, null, "5.17"], "1h": [9, 3, "-10.35"] }, "the tape's net wins over the curve's");
+  assert.equal(graduated.fl, undefined, "a server that sends the quote alone says no net, on the curve or past it");
   assert.equal(homeLaneStatOf(frameOf() as Parameters<typeof homeLaneStatOf>[0]).t10, undefined, "a frame without health says nothing");
 
   const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, t10: 1_900 });
-  assert.deepEqual([next.t10, next.sn, next.lq, next.fl, next.flt], [1_900, 400, lane.lq, lane.fl, 10], "a newer frame updates what it carries and keeps the rest");
+  assert.deepEqual([next.t10, next.sn, next.lq, next.lqt, next.fl, next.flt], [1_900, 400, lane.lq, 10, lane.fl, 10], "a newer frame updates what it carries and keeps the rest");
   const older = mergeHomeLaneStat(next, { ...stat(0), k: 8, t: 9, t10: 100, lq: null, fl: { "5m": [0, 0, "0"] }, flt: 9 });
   assert.deepEqual([older.t10, older.lq, older.fl, older.flt], [1_900, lane.lq, lane.fl, 10], "an older frame never overwrites trader stats");
   assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 13, t: 13, lq: null }).lq, null, "graduation: a newer frame off the curve clears liquidity");
+  const undated = mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, lq: "3" });
+  assert.deepEqual([undated.lq, undated.lqt], ["3", 12], "an amount that is not dated is as old as its own update");
+  const kept = mergeHomeLaneStat(undated, { ...stat(0), k: 13, t: 40 });
+  assert.deepEqual([kept.lq, kept.lqt, kept.t], ["3", 12, 40], "and keeps that time under a later update without it");
+  const flow = mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, fl: { "5m": [1, 0, "2.00"] } });
+  assert.deepEqual([flow.fl, flow.flt], [{ "5m": [1, 0, "2.00"] }, 12], "nor does a flow take the time of the one before it");
+  assert.equal(mergeHomeLaneStat(flow, { ...stat(0), k: 13, t: 40 }).flt, 12);
   assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, sn: null }).sn, null, "a known-unknown replaces a value");
 
   const variants = encodeHomeLaneVariants("graduated", 1, { add: [{ ...coin(0), s: { ...stat(0), t10: 1_800, fl: lane.fl } }], stat: [{ ...stat(1), lq: "1", i: 1 }] });
@@ -327,21 +336,52 @@ test("short windows roll with the clock: a minute counts through minute_ms + 300
   assert.equal(homeLaneRollAt(buckets, MINUTE + 300_000), MINUTE + 300_001);
   assert.equal(homeLaneRollAt(buckets, MINUTE + 300_001), undefined, "nothing left to leave");
   const unpriced = homeLaneBucketsOf(rolling({ windows: { "5m": { ...sums(null, 2), minutes: [{ minute_ms: MINUTE, ...sums(null, 2) }, { minute_ms: MINUTE - 60_000, ...sums("0", 0) }] } } }));
-  assert.deepEqual(unpriced.w["5m"], [[MINUTE + 300_000, null]], "a minute with no trade (net flow only) is no bucket");
+  assert.deepEqual(unpriced.w["5m"], [[MINUTE + 300_000, null, 2, 0]], "a minute with no trade (net flow only) is no bucket");
   assert.deepEqual(rollHomeLaneStat({ ...stat, wu: { "5m": MINUTE + 300_000 } }, unpriced, ROLL_AT).w["5m"], [null, 412], "trades none of which is priced: unknown, not zero");
   const unowned = { ...stat, wu: undefined };
   assert.equal(rollHomeLaneStat(unowned, buckets, MINUTE + 300_001), unowned, "a window the stream's buckets do not own is left alone");
   assert.equal(rollHomeLaneStat({ ...stat, wu: { "5m": MINUTE } }, buckets, MINUTE + 300_001).w["5m"], stat.w["5m"], "nor one another frame's buckets set");
 });
 
-test("a frame without minutes or slices holds its totals until its minute plus the window", () => {
+test("a short window with a trade that has no price shows no dollars, counts it, and shows dollars again once it left", () => {
+  // Under a cent of priced volume cuts to "0.00", which would read as a window known to be empty.
+  const priced = { ...sums("0.004"), unpriced: 0 }, without = { ...sums(null), buys: 0, sells: 1, unpriced: 1 };
+  const buckets = (first: object, last: object) => homeLaneBucketsOf(rolling({ windows: { "5m": { ...sums("0.004", 2), minutes: [
+    { minute_ms: MINUTE - 60_000, ...first }, { minute_ms: MINUTE, ...last },
+  ] } } })).w["5m"]!;
+  const early = MINUTE + 240_000, later = early + 1;
+  const mixed = buckets(without, priced);
+  assert.deepEqual([rolledHomeLaneVolume(mixed, early), rolledHomeLaneTrades(mixed, early)], [null, { buys: 1, sells: 1 }]);
+  assert.deepEqual([rolledHomeLaneVolume(mixed, later), rolledHomeLaneTrades(mixed, later)], ["0.00", { buys: 1, sells: 0 }]);
+  assert.equal(rolledHomeLaneVolume(buckets({ ...without, volume_usd: "100" }, priced), early), null, "the priced part of a minute is no total");
+  assert.deepEqual([rolledHomeLaneVolume(mixed, MINUTE + 300_001), rolledHomeLaneTrades(mixed, MINUTE + 300_001)], ["0", { buys: 0, sells: 0 }]);
+  const { buys, sells, ...uncounted } = priced;
+  assert.equal(rolledHomeLaneTrades(buckets(uncounted, priced), early), null, `a minute that does not say its ${buys} buys and ${sells} sells leaves the count unknown`);
+});
+
+test("the net is of the dollars of each trade's own time, unknown while a side has a trade without a price", () => {
+  // Two SUI bought at $1 each, 1.5 SUI sold at $2 each: a dollar went out, though more SUI came in.
+  const quote = { quote_usd: { price: "200000000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "9" };
+  const net = (sides: object, window: "1m" | "5m" = "5m") => homeLaneStatOf(rolling({ ...quote, windows: {
+    [window]: { ...sums("5", 2), sells: 1, buy_quote: "2000000000", sell_quote: "1500000000", ...sides },
+  } })).fl?.[window]?.[2];
+  assert.equal(net({ buy_usd: "2", sell_usd: "3" }), "-1");
+  assert.equal(net({ buy_usd: "41.2", sell_usd: "8.055" }), "33.14", "subtracted exactly, then cut to the cent");
+  assert.equal(net({ buy_usd: "1", sell_usd: "1.004" }), "0.00", "never -0.00");
+  assert.equal(net({ buy_usd: null, sell_usd: "3" }), null);
+  assert.equal(net({ buy_usd: "2", sell_usd: null }), null);
+  assert.equal(net({}), undefined, "a server without the dollar sides: at its latest price the quote would say +$1.00");
+  assert.equal(net({ buy_usd: "2", sell_usd: "3", slices: [{ slice_ms: MINUTE, ...sums("5", 2), sells: 1 }] }, "1m"), "-1");
+  assert.equal(net({ buy_usd: "2", sell_usd: "3", slices: [{ slice_ms: MINUTE - 40_000, ...sums("1") }, { slice_ms: MINUTE, ...sums("5", 2), sells: 1 }] }, "1m"), undefined,
+    "the calendar minute's net is not of the 60 s the volume beside it sums");
+});
+
+test("a frame without minutes holds its 5m total until its minute plus the window, and one without slices has no last minute", () => {
   const frame = rolling({ windows: { "1m": { ...sums("6.9042"), change_bps: null }, "5m": { ...sums("41.4252", 4), change_bps: "412" } } });
   const stat = homeLaneStatOf(frame);
   const buckets = homeLaneBucketsOf(frame);
-  assert.deepEqual([stat.w["5m"], stat.w["1m"]], [["41.42", 412], ["6.90", null]]);
-  assert.deepEqual(stat.wu, { "5m": MINUTE + 300_000, "1m": MINUTE + 60_000 }, "the docs: a quiet window has no trades once the clock passes m + L");
-  assert.deepEqual(rollHomeLaneStat(stat, buckets, MINUTE + 60_000).w["1m"], ["6.90", null]);
-  assert.deepEqual(rollHomeLaneStat(stat, buckets, MINUTE + 60_001).w["1m"], ["0", null]);
+  assert.deepEqual([stat.w["5m"], stat.w["1m"]], [["41.42", 412], undefined], "the clock's minute is not the last 60 s");
+  assert.deepEqual(stat.wu, { "5m": MINUTE + 300_000 }, "the docs: a quiet window has no trades once the clock passes m + L");
   assert.deepEqual(rollHomeLaneStat(stat, buckets, MINUTE + 300_001).w["5m"], ["0", 412]);
   const quiet = homeLaneStatOf(rolling({ windows: { "5m": { ...sums(null, 0), change_bps: "-5" } } }));
   assert.deepEqual([quiet.w["5m"], quiet.wu, quiet.w["1m"]], [["0", -5], undefined, undefined], "a window that counts no trade is zero; one the frame lacks stays out");
@@ -353,19 +393,32 @@ test("a frame without minutes or slices holds its totals until its minute plus t
   assert.deepEqual(homeLaneStatOf(badMinute).w["5m"], ["41.42", 412], "a 1m block that does not parse never costs the other windows");
 });
 
+test("a coin sent whole without a market cap clears the one the lane had, and an older server's stat without one doesn't", () => {
+  const held = { ...coin(0), s: { ...stat(0), k: 10, t: MINUTE, m: "80.00" } };
+  const frame = (seq: number, body: object) => ({ lane: "new", seq, ...body }) as unknown as Parameters<typeof applyHomeLaneFrame>[1];
+  const lane = applyHomeLaneFrame(EMPTY_HOME_LANE, frame(1, { part: [0, 1], add: [held], order }))!;
+  const cap = (state: ReturnType<typeof applyHomeLaneFrame>) => { const { m, gone } = state!.view!.coins.get(0)!.s; return [m, gone]; };
+  const later = (k: number, m: string | null) => ({ ...held.s, k, t: MINUTE + k, m });
+  assert.deepEqual(cap(applyHomeLaneFrame(lane, frame(2, { stat: [{ i: 0, ...later(11, null) }] }))), ["80.00", undefined]);
+  const lost = applyHomeLaneFrame(lane, frame(2, { add: [{ ...held, s: later(11, null) }] }))!;
+  assert.deepEqual(cap(lost), [null, true]);
+  assert.deepEqual(cap(applyHomeLaneFrame(lost, frame(3, { stat: [{ i: 0, ...later(12, null) }] }))), [null, true]);
+  assert.deepEqual(cap(applyHomeLaneFrame(lost, frame(3, { stat: [{ i: 0, ...later(12, "81.00") }] }))), ["81.00", undefined]);
+  const never = applyHomeLaneFrame(EMPTY_HOME_LANE, frame(1, { part: [0, 1], add: [{ ...held, s: later(10, null) }], order }))!;
+  assert.deepEqual(cap(applyHomeLaneFrame(never, frame(2, { add: [{ ...held, s: later(11, null) }] }))), [null, undefined], "a lane that never had one says nothing of the read's");
+});
+
 test("a newer rolled window replaces the held one, an older one never does, and another newer volume ends the roll", () => {
   const rolled = homeLaneStatOf(rolling());
   const held = { ...stat(0), k: rolled.k, t: rolled.t, w: { ...stat(0).w, "5m": ["99.00", 1] as [string, number] } };
   const merged = mergeHomeLaneStat(held, rolled);
   assert.deepEqual([merged.w["5m"], merged.w["1m"], merged.wu], [rolled.w["5m"], rolled.w["1m"], rolled.wu]);
   const emptied = mergeHomeLaneStat(merged, { ...rolled, w: { "5m": [null, null] }, wu: { "5m": MINUTE + 300_000 } });
-  assert.deepEqual(emptied.w["5m"], [null, 412], "a rolled unknown replaces the held volume; the move is kept");
+  assert.deepEqual(emptied.w["5m"], [null, null], "a rolled unknown replaces the held volume and move");
   const older = mergeHomeLaneStat(merged, { ...rolled, k: rolled.k - 1, w: { "5m": ["1.00", null] }, wu: { "5m": 1 } });
   assert.deepEqual([older.w["5m"], older.wu], [merged.w["5m"], merged.wu], "an older checkpoint keeps the newest buckets' numbers");
   const unrolled = mergeHomeLaneStat(merged, { ...stat(0), k: rolled.k + 1, t: rolled.t + 1, w: { "5m": ["2.00", null] } });
-  assert.deepEqual([unrolled.w["5m"], unrolled.wu], [["2.00", 412], { "1m": MINUTE + 59_999 }], "a newer volume from elsewhere is no longer rolled");
-  const moveOnly = mergeHomeLaneStat(merged, { ...stat(0), k: rolled.k + 1, t: rolled.t + 1, w: { "5m": [null, 9] } });
-  assert.deepEqual([moveOnly.w["5m"], moveOnly.wu], [["41.42", 9], merged.wu], "a move alone keeps the roll");
+  assert.deepEqual([unrolled.w["5m"], unrolled.wu], [["2.00", null], { "1m": MINUTE + 59_999 }], "a newer volume from elsewhere is no longer rolled");
 });
 
 test("rolling windows reach only trader-stats clients; older strict clients get the frame they parse", () => {

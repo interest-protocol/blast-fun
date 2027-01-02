@@ -14,6 +14,7 @@ import {
 } from "./home-schemas.ts";
 import { appHomeSchema } from "./app-home.ts";
 import { socialHomeActivityPath } from "./home.ts";
+import { homeActivityStreamReadSchema } from "./home-read-schemas.ts";
 
 test("home amounts validate nested wire values without coercing", () => {
   const amount = {
@@ -84,6 +85,18 @@ test("activity stream keeps a negative window start but requires complete nested
     homeActivityStreamPageSchema.safeParse({ ...page, clock_ms: "0" }).success,
     false,
   );
+});
+
+test("the reader takes a trade's market cap as sent, left out or null, and a null as unknown", () => {
+  const event = {
+    kind: "trade_buy", activity_id: "1:2:3:0", entry_id: "a:1:2:3:0", occurred_at_ms: 1, digest: null, quote: null, tokens: "1", refund: null, has_why: false,
+    actor: { type: "address", address: `0x${"7".repeat(64)}`, short: "0x7777…7777" },
+    coin: { chain: "sui", network: "mainnet", coin_type: "0x2::a::A", presale_id: null, lifecycle: "live", decimals: 9, symbol: "A", name: "A", icon_url: null },
+  };
+  const read = (over: object) => homeActivityStreamReadSchema.parse({
+    window: "1h", from_ms: 0, to_ms: 1, clock_ms: 1, events: [{ ...event, ...over }], next_cursor: null, as_of: { checkpoint: 0, timestamp_ms: 0, lag_ms: 0 },
+  }).events[0]!.market_cap_usd;
+  assert.deepEqual([read({ market_cap_usd: "45000.00" }), read({}), read({ market_cap_usd: null })], ["45000.00", undefined, undefined]);
 });
 
 test("first-party following modes demand their own payload and retain pagination", () => {

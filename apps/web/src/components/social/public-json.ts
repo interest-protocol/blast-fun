@@ -26,7 +26,8 @@ export async function publicJson<Body>(
   return data;
 }
 
-async function publicJsonResponse<Body>(
+/** The same read with the response's headers beside it. */
+export async function publicJsonResponse<Body>(
   path: string,
   what: string,
   contract: SocialResponseBody<Body>,

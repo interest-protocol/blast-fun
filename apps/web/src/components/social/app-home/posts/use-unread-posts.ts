@@ -5,16 +5,16 @@
  *
  * It asks `/api/social/feed/new` once when Home paints and again when the reader comes back to the
  * browser tab, at most every five minutes, and only on a device that has read Posts before. It does
- * not ride Home's live hints, as the in-feed pill does: those fire within seconds of any trade
- * anywhere, and a reader sitting on Launches would then ask the backend every five seconds for a
- * dot, on every visible Home. The live pill still covers a reader who is on Posts; this only has to
- * be right when an eye lands on the tab strip.
+ * not ride Home's live hints: those fire within seconds of any trade anywhere, and a reader sitting on
+ * Launches would then ask the backend every five seconds for a dot, on every visible Home. This only
+ * has to be right when an eye lands on the tab strip.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { SOCIAL_FEED_NEW_PATH, socialFeedNewResponseSchema } from "@blast/core/web/contracts/feed.ts";
 
 import { readPostsSeen, shouldAsk, writePostsSeen } from "./unread-posts.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /** An answer and the watermark it counted from: a later read moves the watermark and retires it. */
 type Answer = Readonly<{ since: number; unread: boolean }>;
@@ -31,8 +31,8 @@ function storage(): Storage | null {
 async function countNewer(since: number, signal: AbortSignal): Promise<number | null> {
   const response = await fetch(`${SOCIAL_FEED_NEW_PATH}?since=${since}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal });
   if (!response.ok) return null;
-  const parsed = socialFeedNewResponseSchema.safeParse(await response.json().catch(() => null));
-  return parsed.success ? parsed.data.count : null;
+  const parsed = parseSocialResponse(socialFeedNewResponseSchema, await response.json().catch(() => null));
+  return parsed?.data.count ?? null;
 }
 
 /**

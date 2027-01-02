@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, isOff, pressDuring, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pasteText, pressDuring, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { ALON_NOW, ALON_READ, TSUI } from "../../../../test/fixtures/social/commit/alon.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { ACCESS_TOKEN, WALLET_ADDRESS, installWalletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
@@ -106,6 +107,35 @@ test("the terms are rows on screen before anything is typed, and the button hold
   await act(async () => action.click());
   assert.equal(submitted?.quoteAtoms, "25000000000");
   assert.equal(submitted?.payWith, "TSUI");
+});
+
+test("an odd amount stays on screen, marked, and a press commits nothing", async (t) => {
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container); const client = createTestQueryClient();
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const sent: (string | undefined)[] = [];
+  await act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} onBlast={async (input) => { sent.push(input.quoteAtoms); return { ok: true }; }} /></SocialViewerProvider>)));
+  const field = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  const type = (value: string) => act(async () => { setInputValue(field, value); field.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
+  for (const [text, words] of [...ODD_AMOUNTS.filter(([, reason]) => reason !== "Use fewer decimals"), ["20.0000000001", "Use fewer decimals"]] as const) {
+    await type(text);
+    assert.deepEqual([field.value, field.getAttribute("aria-invalid"), goOf(container).textContent], [text, "true", words]);
+    await act(async () => goOf(container).click());
+  }
+  assert.deepEqual(sent, []);
+  // Astra, 2026-12-31: "1 SUI" pasted over an amount left that amount to be sent.
+  for (const text of ["1 234,56", "1,234", "1,2 4", "1 SUI"]) {
+    await type("20.5");
+    await act(async () => { field.select(); pasteText(field, text); });
+    assert.equal(field.value, "", text);
+    await act(async () => goOf(container).click());
+  }
+  assert.deepEqual(sent, []);
+  await type("20.5");
+  await waitFor(() => !isOff(goOf(container)), "a ready button");
+  await act(async () => goOf(container).click());
+  assert.deepEqual(sent, ["20500000000"]);
 });
 
 test("a press sends the amount it began on, or nothing", async (t) => {
@@ -240,7 +270,8 @@ test("presets, Max, decimal precision, estimates and empty/minimum safeguards su
   await act(async () => presets[3]!.click());
   assert.equal(input.value, "50");
   await type("10.0000000019");
-  assert.equal(input.value, "10.000000001");
+  assert.equal(input.value, "10.0000000019", "every digit typed stays");
+  assert.equal(primary().textContent, "Use fewer decimals");
   await type("1");
   assert.equal(input.getAttribute("aria-invalid"), "true"); assert.ok(isOff(primary()));
   await type("60");
@@ -248,7 +279,7 @@ test("presets, Max, decimal precision, estimates and empty/minimum safeguards su
   assert.equal(container.querySelector(".balance")?.getAttribute("data-tone"), "down");
   assert.doesNotMatch(container.textContent!, /Choose another coin/);
   await type("invalid");
-  assert.equal(input.value, ""); assert.ok(isOff(primary()));
+  assert.equal(input.value, "invalid"); assert.ok(isOff(primary()));
   await type("0"); assert.ok(isOff(primary()));
 });
 

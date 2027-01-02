@@ -6,11 +6,13 @@ import { FieldBox, FieldBoxInput, Presets } from "#web/components/blast-ui/kit/F
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import type { MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
-import { FormSetting, TransactionForm, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { FormSetting, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
-import { TradePair, TradePanel } from "./CoinTradeCard.tsx";
+import { TradePanel } from "./CoinTradeCard.tsx";
 import styles from "./order-ticket.module.css";
+import { TicketForm, type TicketPay } from "./TicketForm.tsx";
+import type { TicketFee } from "./ticket-fees.ts";
 
 export type OrderChoice = Readonly<{ value: string; label: string; "aria-label"?: string }>;
 
@@ -71,43 +73,50 @@ export type OrderTicketAction = Readonly<{
   /** Why it cannot go, on the action itself. A press goes to its `field` (`${id}-order-${field}`), or runs `fix`, which `reason` then names. */
   block: Readonly<{ reason: string; field: string; wrong?: boolean; short?: true; fix?: () => void }> | null;
   onPress: () => void;
+  /** Everything the order is made of but the live price. A press that began on another order sends nothing. */
+  terms: string;
 }>;
 
 /**
  * Limit and DCA under Buy and Sell: what you pay, then what sets the order off at the same size, its settings,
- * and as rows what all that will do and cost. The form itself is every trade's own (`TransactionForm`).
+ * and as rows what all that will do and cost. The form itself is the trade card's own (`TicketForm`).
  */
-export function OrderTicket({ id, amount, limit, dca, facts, failure, cancelled = null, action, dock }: Readonly<{
+export function OrderTicket({ id, side, amount, limit, dca, facts, costs, fees, failure, cancelled = null, action }: Readonly<{
   id: string;
+  side: "buy" | "sell";
   /** The market ticket's amount panel, shared so both read the same. */
-  amount: ReactNode;
+  amount: TicketPay;
   limit: LimitTicket | null;
   dca: DcaTicket | null;
-  /** What the order will do, in its own figures, for someone who has never placed one (Jose, 2026-12-23), then what it costs. */
+  /** What the order will do, in its own figures, for someone who has never placed one (Jose, 2026-12-23). */
   facts: readonly FormFact[];
+  /** What it costs, and the same fees for their total. */
+  costs: readonly FormFact[];
+  fees: readonly TicketFee[] | null;
   /** What a press came to, when it failed. */
   failure: string | null;
   /** The trader said no in the wallet: that is no failure. */
   cancelled?: string | null;
   action: OrderTicketAction;
-  /** Wraps the action so it stays in reach (`TradeDock`). */
-  dock?: (action: ReactNode) => ReactNode;
 }>) {
-  return <TransactionForm
+  return <TicketForm
     aria-label={limit ? "Limit order" : "DCA order"}
     data-order-mode={limit ? "limit" : "dca"}
-    inputs={limit ? <TradePair>{amount}<TargetPanel id={id} limit={limit} /></TradePair> : amount}
+    side={side}
+    pay={amount}
+    trigger={limit && <TargetPanel id={id} limit={limit} />}
     settings={limit ? <LimitSettings id={id} limit={limit} /> : dca && <DcaSettings id={id} dca={dca} />}
     facts={facts}
+    costs={costs}
+    fees={fees}
     error={failure}
     notice={cancelled}
     locked={action.working !== null}
     action={orderAction(id, action)}
-    dock={dock}
   />;
 }
 
-function orderAction(id: string, { signIn, verb, waiting, working, block, onPress }: OrderTicketAction): MainActionProps | Readonly<{ link: ReactNode }> {
+function orderAction(id: string, { signIn, verb, waiting, working, block, onPress, terms }: OrderTicketAction): MainActionProps | Readonly<{ link: ReactNode }> {
   if (signIn) return { link: <KitButtonLink href={signIn.href} onClick={signIn.onClick} prefetch={false} variant="primary" size="xl" block>Sign in</KitButtonLink> };
   const goTo = (field: string) => {
     const found = document.getElementById(`${id}-order-${field}`);
@@ -116,10 +125,13 @@ function orderAction(id: string, { signIn, verb, waiting, working, block, onPres
     else found?.focus();
   };
   return {
-    asPressed: true, verb, waiting, working, onPress,
+    asPressed: true, terms, verb, waiting, working, onPress,
     block: block && { reason: block.reason, tone: block.wrong ? "wrong" : "fill", fix: block.fix, goTo: () => goTo(block.field) },
   };
 }
+
+/** A cap may be pasted as "$1.5M" or "20k" too. */
+const isCapText = (text: string) => /^\$?\s*\d*\.?\d*\s*[kmb]?$/i.test(text);
 
 /** The trigger at the amount's own size: the cap on the line, the percent in its box, quick picks under both. */
 function TargetPanel({ id, limit }: Readonly<{ id: string; limit: LimitTicket }>) {
@@ -128,7 +140,7 @@ function TargetPanel({ id, limit }: Readonly<{ id: string; limit: LimitTicket }>
   return <TradePanel kind="pay" label={limit.label} labelFor={field} value={`$${target.cap || "0"}`} balance={null}
     amount={<span className={styles.target}>
       <span aria-hidden="true">$</span>
-      <FieldBoxInput line id={field} inputMode="decimal" autoComplete="off" placeholder="0" value={target.cap} {...decimalFieldProps(target.onCap)} />
+      <FieldBoxInput line id={field} inputMode="decimal" autoComplete="off" placeholder="0" value={target.cap} {...decimalFieldProps(target.onCap, { reads: isCapText })} />
     </span>}
     coin={<PercentInput field={target} />}
     usd={null}
@@ -154,7 +166,7 @@ function CapSetting({ id, label, name, field }: Readonly<{ id: string; label: st
   return <FormSetting label={label} htmlFor={id}>
     <FieldBox surface="toolbar" num className={styles.cap}>
       <span aria-hidden="true">$</span>
-      <FieldBoxInput id={id} aria-label={name} inputMode="decimal" autoComplete="off" placeholder="0" value={field.cap} {...decimalFieldProps(field.onCap)} />
+      <FieldBoxInput id={id} aria-label={name} inputMode="decimal" autoComplete="off" placeholder="0" value={field.cap} {...decimalFieldProps(field.onCap, { reads: isCapText })} />
     </FieldBox>
     <PercentInput field={field} />
     <Picks label={name} field={field} />

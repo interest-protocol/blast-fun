@@ -86,7 +86,7 @@ test("profile loading preserves the destination's own and other-account headers 
   const menu = 'nav[aria-label="Account"]';
   assert.deepEqual(labels(own, menu + " a"), ["Profile", "History", "Presales", "Theses", "Claims", "Vesting", "Invites", "Settings"]);
   assert.deepEqual(labels(own, menu + ' [aria-current="page"]'), ["Profile"]);
-  assert.deepEqual(labels(own, 'a[href*="follow"]'), ["000 followers", "000 following"]);
+  assert.deepEqual(labels(own, 'a[href*="follow"]'), ["0 followers", "0 following"]);
   assert.equal(other.querySelector(menu), null);
   // Someone else's: Follow in Edit's place, Share beside it, and none of the owner's doors.
   const theirs = [...labels(other, "button"), ...labels(other, "a")];

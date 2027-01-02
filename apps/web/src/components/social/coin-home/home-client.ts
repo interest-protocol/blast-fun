@@ -34,8 +34,8 @@ import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
-import { publicJson, publicReadSignal } from "../public-json.ts";
+import { keepDexDay, keepOpenings, keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
+import { publicJson, publicJsonResponse, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
 import { cleanTrending } from "#web/lib/clean-coins.ts";
@@ -47,11 +47,34 @@ import { cleanTrending } from "#web/lib/clean-coins.ts";
  * throws `QueryRefusal` (never retried); a network failure or an unreadable
  * body `QueryTransientError` (retried with backoff).
  */
-function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
-  return publicJson(path, what, contract, {
+export function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
+  return publicJson(path, what, contract, homeReadOptions(what, signal));
+}
+
+function homeReadOptions(what: string, signal?: AbortSignal) {
+  return {
     signal: publicReadSignal(signal),
     networkError: () => new QueryTransientError(`${what} did not answer. Check your connection and try again.`),
-  });
+  };
+}
+
+/** How long a shared answer can go around before the server reads it again: fresh for 10 s, and 20 s more while it is read. */
+const SHARED_AT_MOST_MS = 30_000;
+
+/** How old an answer was as it left: by the server's two clocks, plus the time a cache says it held it. Never less than it really was. */
+function ageOf(headers: Headers, clockMs: number): number {
+  const sentMs = Date.parse(headers.get("date") ?? "");
+  return Number.isNaN(sentMs) ? SHARED_AT_MOST_MS : Math.max(0, sentMs - clockMs) + (Number(headers.get("age")) || 0) * 1_000;
+}
+
+/**
+ * A shared read with the time the server said it (`saidAtMs`), on this device's clock. For what an account can take back,
+ * such as a name: an answer can be half a minute old as it lands, and a device can sleep while one is on its way.
+ */
+export async function readHomeSaid<Body extends Readonly<{ clock_ms: number }>>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body & Readonly<{ saidAtMs: number }>> {
+  const askedAtMs = Date.now();
+  const { data, headers } = await publicJsonResponse(path, what, contract, homeReadOptions(what, signal));
+  return { ...data, saidAtMs: askedAtMs - ageOf(headers, data.clock_ms) };
 }
 
 export function fetchHomePage(query: HomeQuery, cursor: string | null, signal?: AbortSignal, marketDetails = false): Promise<HomeCoinsPage> {
@@ -157,14 +180,16 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
 
 /**
  * The coin page's own read of its coin: a presale by its sale, any other by its coin type. Whoever wants that answer
- * asks through here, because another id or holder limit is another key, and the same coin is read twice.
+ * asks through here, because another id or holder limit is another key, and the same coin is read twice. A screen that
+ * only watches it does too: the last one to ask decides how its answers are kept.
  */
 export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: string | null; presaleId?: string | null }>) {
   const read = presaleId
     ? coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row")
     : coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
   // The day open it carries is good for a minute: after a longer absence the header has no 24h move until this read.
-  return { ...read, refetchOnWindowFocus: readOnReturn };
+  return { ...read, refetchOnWindowFocus: readOnReturn,
+    structuralSharing: (old: unknown, next: unknown) => retainMarketValues(old, keepTraderStats(old, keepDexDay(old, keepOpenings(old, next as MarketPage)))) };
 }
 
 /**
@@ -312,7 +337,11 @@ export function followingPreviewQuery(getAccessToken: Token, scope: string, wind
 export function followingTapeQuery(getAccessToken: Token, scope: string, window: HomeV1Window) {
   return queryOptions({
     queryKey: queryKeys.me.home.tape(scope, window),
-    queryFn: ({ signal }): Promise<FollowingTape> => followingRead(getAccessToken, { mode: "tape", window }, "tape", signal),
+    // `saidAtMs`: no later than the server said it, on this device's clock. The read is the viewer's own, so no cache holds it.
+    queryFn: async ({ signal }): Promise<FollowingTape & Readonly<{ saidAtMs: number }>> => {
+      const saidAtMs = Date.now();
+      return { ...await followingRead(getAccessToken, { mode: "tape", window }, "tape", signal), saidAtMs };
+    },
     staleTime: VIEWER_STALE_MS,
   });
 }

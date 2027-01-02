@@ -8,7 +8,8 @@ import { LaunchFiltersExample } from "../LaunchFilterControls.example.client.tsx
 import styles from "./example-home.module.css";
 import { keysInOrder } from "./hotkeys.ts";
 import { DesktopFilterPopover, DesktopSearch, DesktopSortPopover, type DesktopRangeValues } from "./DesktopSearch.tsx";
-import { TRENDING_SORTS, trendingRanges } from "./home-filter-options.ts";
+import { trendingRanges } from "../money-range.ts";
+import { TRENDING_SORTS, type TrendingSortKey } from "../trending-orders.ts";
 import { LaneFiltersPopover, type DesktopLaneFilter } from "./DesktopLane.tsx";
 import { DESKTOP_TAB_KEYS, DESKTOP_TAB_ORDER } from "./desktop-tabs.ts";
 import {
@@ -17,7 +18,7 @@ import {
   type DesktopView,
 } from "./DesktopTabs.tsx";
 
-type Sort = (typeof TRENDING_SORTS)[number]["value"];
+type Sort = TrendingSortKey;
 
 export type TabsRowStart = Readonly<{
   tab?: DesktopHomeTab;
@@ -87,7 +88,7 @@ function useTabsRowFilters(start: TabsRowStart, tab: DesktopHomeTab, view: Deskt
   const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
   if (tab === "posts" || (tab === "launches" && view === "list")) return null;
   if (tab === "launches") {
-    return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />;
+    return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" />;
   }
   const reset = () => {
     setRanges({});

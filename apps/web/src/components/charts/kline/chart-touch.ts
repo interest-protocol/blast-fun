@@ -1,6 +1,10 @@
-import type { AxisRange, Chart, Crosshair } from "klinecharts";
+import type { AxisRange, Chart, Crosshair, YAxis } from "klinecharts";
+import type { DrawingPointer } from "./chart-mouse.ts";
+import { drawable } from "./price-scale.ts";
 
 type ChartTouchOptions = Readonly<{
+  /** Whether the finger took hold of one of the viewer's drawings: then it drags that, up and down too. */
+  drawing?: DrawingPointer;
   onInspect: (() => void) | null;
   /** The crosshair's x, and its y when it is on the price pane; both undefined when it goes (leave, lift). */
   onCrosshair: (x: number | undefined) => void;
@@ -9,11 +13,17 @@ type ChartTouchOptions = Readonly<{
   minSpacing?: () => number;
 }>;
 
+/** The library keeps this much of the prices' foot, px, for the line between two panes. */
+const SEPARATOR = 8;
+
+/** A finger that lands this near the screen's left edge, px, is on its way back to the last page. */
+const BACK_SWIPE = 20;
+
 /** Keep the library's single-touch controls and make two fingers pan and pinch on both axes. */
 export function bindChartTouch(
   chart: Chart,
   element: HTMLElement,
-  { onInspect, onCrosshair, onPriceRange, minSpacing }: ChartTouchOptions,
+  { drawing, onInspect, onCrosshair, onPriceRange, minSpacing }: ChartTouchOptions,
 ): () => void {
   const container = chart.getDom();
   // A finger drags to pan and holds to scrub (the library's long tap): the crosshair then follows the finger, and goes when it lifts.
@@ -26,6 +36,22 @@ export function bindChartTouch(
   let pair: TouchPair | null = null;
   let pinchRange: AxisRange | null = null;
   let pinching = false;
+  // Where the finger that drags a drawing last was on the prices. The library ends a press only there.
+  let grip: Touch | null = null;
+  const divided = () => {
+    const panes = chart.getPaneOptions();
+    return Array.isArray(panes) && panes.some(({ id }) => id !== "candle_pane" && id !== "x_axis_pane");
+  };
+  const onPrices = ({ clientX, clientY }: Touch) => {
+    const plot = chart.getDom("candle_pane", "main")?.getBoundingClientRect();
+    return !!plot && clientX >= plot.left && clientX < plot.right && clientY >= plot.top && clientY < plot.bottom - (divided() ? SEPARATOR : 0);
+  };
+  /** Puts a dragged drawing back, and ends its press in the library as well: it would follow the next finger. */
+  const breakOff = () => {
+    if (!drawing?.holds()) return;
+    drawing.breakOff();
+    if (container && grip) cancelChartTouch(container, [grip]);
+  };
   // Whether this touch is scrubbing: a hold, or a drag from where the last tap left the crosshair.
   let held = false;
   const crosshair = (data?: unknown) => {
@@ -52,6 +78,13 @@ export function bindChartTouch(
   };
   const beginPinch = (event: TouchEvent) => {
     if (!container) return;
+    const [finger] = event.touches;
+    if (event.touches.length === 1) {
+      drawing?.press();
+      grip = heldTouch(finger!);
+    }
+    // The browser's way back: the chart never hears of it.
+    if (event.touches.length === 1 && finger!.clientX < BACK_SWIPE) return event.stopPropagation();
     if (!pinching && event.touches.length < 2) return;
     const fingers = chartTouches(container, event.touches);
     if (!pinching && fingers.length < 2) return;
@@ -59,6 +92,7 @@ export function bindChartTouch(
     event.stopPropagation();
     if (!pinching) {
       window.clearTimeout(lifted);
+      breakOff();
       cancelChartTouch(container, fingers);
       swipe = null;
       clear();
@@ -85,7 +119,7 @@ export function bindChartTouch(
       const range = pinchRange ?? priceAxis?.getRange();
       const adjusted = priceAxis && range
         ? priceRangeAt(range, pair.y - pane.top, next.y - pane.top, pane.height,
-          Math.max(priceAxis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8, range.range * pair.height / next.height))
+          Math.max(priceAxis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8, range.realRange * pair.height / next.height), priceAxis)
         : null;
       if (adjusted) {
         pinchRange = adjusted;
@@ -98,9 +132,10 @@ export function bindChartTouch(
   const move = (event: TouchEvent) => {
     if (pinching) return movePinch(event);
     const finger = event.touches[0];
+    if (finger && drawing?.holds() && onPrices(finger)) grip = heldTouch(finger);
     if (!swipe || swipe.vertical !== null || !finger || event.touches.length > 1) return;
     const dx = Math.abs(finger.clientX - swipe.x), dy = Math.abs(finger.clientY - swipe.y);
-    if (dx + dy < 5) return;
+    if (dx + dy < 5 || drawing?.holds()) return;
     swipe.vertical = !held && dy >= dx / 2;
     if (swipe.vertical && container) cancelChartTouch(container, [finger]);
   };
@@ -116,6 +151,8 @@ export function bindChartTouch(
     }
     if (event.targetTouches.length) return;
     swipe = null;
+    const finger = event.changedTouches[0];
+    if (event.type === "touchcancel" || (finger && !onPrices(finger))) breakOff();
     lifted = window.setTimeout(clear);
   };
   element.addEventListener("touchstart", touch, { passive: true });
@@ -141,6 +178,9 @@ function cancelChartTouch(container: HTMLElement, fingers: readonly Touch[]) {
   container.ownerDocument.documentElement.dispatchEvent(Object.defineProperty(new Event("touchcancel"), "changedTouches", { value: fingers }));
 }
 
+/** A touch as it is now: some browsers move the same object along with the finger. */
+const heldTouch = ({ identifier, target, clientX, clientY, pageX, pageY }: Touch) => ({ identifier, target, clientX, clientY, pageX, pageY }) as Touch;
+
 type TouchPair = Readonly<{ x: number; y: number; width: number; height: number }>;
 
 function chartTouches(container: HTMLElement | null, touches: TouchList): Touch[] {
@@ -158,11 +198,16 @@ function touchPair(first?: Touch, second?: Touch): TouchPair | null {
   };
 }
 
-/** Keep the price under the grabbed point under its new position. The range already includes the pane gaps. */
-export function priceRangeAt(range: AxisRange, start: number, end: number, height: number, span: number): AxisRange | null {
-  const anchor = range.to - (start / height) * range.range;
-  const to = anchor + (end / height) * span;
-  const from = to - span;
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return null;
-  return { from, to, range: span, realFrom: from, realTo: to, realRange: span, displayFrom: from, displayTo: to, displayRange: span };
+/**
+ * Keep the price under the grabbed point under its new position. The range already includes the pane gaps. `span` and the
+ * move are in the axis's own units (a log axis's powers, a percent axis's percents), which `axis` turns into prices.
+ */
+export function priceRangeAt(range: AxisRange, start: number, end: number, height: number, span: number, axis?: Partial<Pick<YAxis, "realValueToValue">>): AxisRange | null {
+  const anchor = range.realTo - (start / height) * range.realRange;
+  const realTo = anchor + (end / height) * span;
+  const realFrom = realTo - span;
+  const price = (real: number) => axis?.realValueToValue?.(real, { range }) ?? real;
+  const from = price(realFrom), to = price(realTo);
+  if (!drawable({ from, to }, realFrom)) return null;
+  return { from, to, range: to - from, realFrom, realTo, realRange: span, displayFrom: from, displayTo: to, displayRange: to - from };
 }

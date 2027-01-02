@@ -17,7 +17,23 @@
 @media (width > 760px) and (not (pointer: coarse)) { .card { --pick-edit: 2rem; --pick-pencil: none; } }
 
 /* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere; each tab fills it for a thumb. */
+.tabs { display: contents; }
 .modes { display: grid; min-block-size: 2.75rem; }
+/* On a phone both choices share one line, each as wide as its words need, after the sheet's Close. */
+@media (max-width: 760px) {
+  .tabs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3.5fr); gap: var(--blast-space-2); margin-inline-start: var(--ticket-close, 0px); }
+  [data-blast-ui] .tabs [role="tablist"] { --h: 2.25rem; }
+  [data-blast-ui] .tabs [role="tab"] { padding-inline: var(--blast-space-1); }
+}
+/* Under 375px the room between the tabs goes to the tabs, so each is a thumb's width. */
+@media (max-width: 374px) {
+  [data-blast-ui] .tabs [role="tablist"][role="tablist"] { --gap: 0px; }
+}
+/* The narrowest phones: all five are as wide as each other, a thumb's width, with "Market" inside its own. */
+@media (max-width: 350px) {
+  .tabs { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--blast-space-1); }
+  [data-blast-ui] .tabs [role="tab"] { font-size: .75rem; }
+}
 /* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */
 @media (width > 760px) {
   .modes { padding-inline: var(--blast-space-3); }
@@ -56,7 +72,7 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  font-size: var(--amount-font-size, 2.125rem);
+  font-size: max(.75rem, var(--amount-font-size, 2.125rem));
   font-weight: 600;
   line-height: 2.75rem;
   letter-spacing: -.02em;

@@ -25,6 +25,7 @@ import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import { presaleDetailQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
+import { signInHref } from "../sign-in-gate.ts";
 import { requestTradeQuote } from "../trades/trades-client";
 import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome, type WithdrawAsk } from "./CoinSheet";
@@ -432,7 +433,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     sessionPending: walletSessionPending(viewer, read.status, accountId),
     ...tradeWallet(read, viewer.signedIn),
     onSignIn: () => {
-      run("openSignIn");
+      if (!run("openSignIn")) window.location.assign(signInHref(window.location.pathname));
     },
     requestQuote,
     findRoute: findBrowserRoute,

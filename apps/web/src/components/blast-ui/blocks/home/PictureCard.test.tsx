@@ -22,30 +22,13 @@ async function draw(node: React.ReactNode) {
 const byKey = (key: string) => PICTURE_CARD_STATES.find((coin) => coin.key === key)!;
 const ready = { onSell: () => {} };
 
-/**
- * A zero shows where a label asks for it, and nowhere else. A labelled cell's label is drawn
- * whether or not a figure comes, so an empty one is the gap BULL-1 forbids rather than the
- * vanished line it asks for: Jose read exactly that blank on dev (2026-12-10) as missing data. So
- * the desktop card's cells count their zeros — `Holders` reads `0` and `Vol 24h` reads `$0`, as
- * the coin page and the List columns already do. The inline lines, where the figure is its own
- * label, keep dropping a zero, which is what the phone card is here for. A figure nobody has read
- * stays empty on both.
- */
-test("a counted zero fills a labelled cell and never an inline line", async () => {
+/** Both cards write the row's own line, where a zero is left out (trader-arcade BULL-1). The card's label still says it. */
+test("a counted zero never makes a figure on a card's line, and is still said", async () => {
   // Long Nap: no trades in the window, zero holders, "$0" volume.
   const quiet = byKey("NAP");
   const desktop = await draw(<ul><DesktopCoinCard coin={quiet} onQuickBuy={() => {}} quickBuy={null} /></ul>);
   assert.match(desktop.text, /\$5\.2K/, "the market cap headline stays");
-  const cell = (label: string) => [...desktop.container.querySelectorAll(".cell")].find((one) => one.querySelector(".label")?.textContent === label)!;
-  assert.equal(cell("Holders").querySelector("[data-holder-count]")?.getAttribute("data-holder-count"), "0");
-  const shown = (one: Element) => {
-    const copy = one.cloneNode(true) as Element;
-    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
-    return (copy.querySelector(".value")?.textContent ?? "").trim();
-  };
-  assert.equal(shown(cell("Holders")), "0", "nobody holding reads 0");
-  assert.equal(shown(cell("Vol 24h")), "$0", "a quiet window reads $0");
-  // Both are spoken once, by the card's link label.
+  assert.doesNotMatch(desktop.text, /Vol|\$0\b/, `no volume line, got "${desktop.text}"`);
   const label = desktop.container.querySelector("a.gc-a")?.getAttribute("aria-label") ?? "";
   assert.match(label, /0 holders/);
   assert.match(label, /24h volume: \$0/);
@@ -53,21 +36,51 @@ test("a counted zero fills a labelled cell and never an inline line", async () =
   await desktop.done();
   const phone = await draw(<PhoneCoinCard coin={quiet} onQuickBuy={() => {}} quickBuy={null} />);
   assert.doesNotMatch(phone.text, /Vol|\$0\b|0%/, `no volume, zero or 0% line, got "${phone.text}"`);
-  assert.equal(phone.container.querySelector("[data-holder-count]"), null, "the inline holder line leaves a zero out");
   assert.match(phone.text, /\$5\.2K/, "the market cap headline stays");
   await phone.done();
 });
 
 test("the headline shows the change with its window, and the bar turns gold from 90%", async () => {
-  const card = await draw(<ul><DesktopCoinCard coin={byKey("WHEEL")} onQuickBuy={() => {}} quickBuy={null} variant="graduating" /></ul>);
+  const card = await draw(<ul><DesktopCoinCard coin={byKey("WHEEL")} onQuickBuy={() => {}} quickBuy={null} /></ul>);
   assert.match(card.text, /\$68\.8K\s?\+38\.2%\s?24h/);
   assert.ok(card.container.querySelector("[data-gold] progress"), "94% draws the gold bar");
   assert.match(card.container.querySelector(".gc-a")?.getAttribute("aria-label") ?? "", /\+38\.2% in 24 hours.*bonding 94%/);
   await card.done();
-  const falling = await draw(<ul><DesktopCoinCard coin={byKey("SLIDE")} onQuickBuy={() => {}} quickBuy={null} variant="graduating" /></ul>);
+  const falling = await draw(<ul><DesktopCoinCard coin={byKey("SLIDE")} onQuickBuy={() => {}} quickBuy={null} /></ul>);
   assert.equal(falling.container.querySelector("[data-gold]"), null, "21% stays on the pink ramp");
   assert.equal(falling.container.querySelector(".k-delta")?.getAttribute("data-dir"), "down");
   await falling.done();
+});
+
+test("a card names its coin when another in the list has the same ticker", async () => {
+  const wheel = byKey("WHEEL");
+  for (const sharesTicker of [true, undefined]) {
+    const coin = { ...wheel, standout: { sharesTicker } };
+    for (const node of [<ul key="desktop"><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>, <PhoneCoinCard coin={coin} key="phone" onQuickBuy={() => {}} quickBuy={null} />]) {
+      const card = await draw(node);
+      const picture = card.container.querySelector(".gc-img, .lg-img")!;
+      assert.equal(picture.textContent!.includes(wheel.name), sharesTicker === true);
+      await card.done();
+    }
+  }
+});
+
+test("a desktop card says who launched the coin and their earlier launches, on a line that is there before they are", async () => {
+  const wheel = byKey("WHEEL");
+  const creator = { name: "@rclubdev", avatar: null, named: true, launches: "4 launches · 1 graduated", say: "by @rclubdev, earlier 4 launches, 1 graduated" };
+  const lines = async (coin: typeof wheel) => {
+    const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
+    const text = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.lastElementChild!.textContent;
+    const pointed = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.lastElementChild!.querySelector(".gc-av")?.getAttribute("title");
+    const count = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.childElementCount;
+    await card.done();
+    return { text, count, pointed };
+  };
+  const [before, after] = [await lines({ ...wheel, creator: undefined, stats: undefined }), await lines({ ...wheel, creator, stats: undefined })];
+  assert.equal(before.text, "");
+  assert.equal(before.count, after.count);
+  assert.match(after.text!, /@rclubdev.*by @rclubdev, earlier 4 launches, 1 graduated4 launches$/, "the graduates are spoken, and shown on pointing");
+  assert.equal(after.pointed, creator.say, "a narrow card has no room for the launches, so its creator's picture says them");
 });
 
 test("the phone card's progress carries the mark a theme colours it by", async () => {
@@ -124,25 +137,6 @@ test("the card's Sell stays on touch screens, where a row's inline Sell hides", 
   }
 });
 
-test("the desktop card separates the holder change from its time window", async () => {
-  for (const [count, text, label] of [
-    [1, "+1 in 5m", "1 more holder over 5 minutes"],
-    [-2, "−2 in 5m", "2 fewer holders over 5 minutes"],
-    [1_234, "+1,234/5m", "1,234 more holders over 5 minutes"],
-  ] as const) {
-    const coin = { ...byKey("HOLD"), holderChange: { count, expiresAtMs: Date.now() + 60_000 } };
-    const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
-    const change = card.container.querySelector("[data-holder-change]");
-    assert.ok(change?.closest("[data-holder-count]")?.querySelector("svg"), "the icon identifies the count above the change");
-    assert.equal(change?.querySelector('[aria-hidden="true"]')?.textContent, text);
-    const said = change?.querySelector(".vh");
-    assert.ok(said, "the chip carries its sentence");
-    assert.equal(said.textContent, label);
-    assert.equal(said.closest('[aria-hidden="true"]'), null, "and no hidden ancestor silences it");
-    await card.done();
-  }
-});
-
 test("a confirmed 0.0% shows with its window, and a missing change says why", async () => {
   const slide = byKey("SLIDE");
   const flat = await draw(<PhoneCoinCard coin={{ ...slide, change: { text: "0.0%", dir: "flat" } }} onQuickBuy={() => {}} quickBuy={null} />);
@@ -160,8 +154,8 @@ test("a confirmed 0.0% shows with its window, and a missing change says why", as
   assert.equal(young.container.querySelector("a button"), null, "the phone dash is not a button inside the link");
   assert.ok(young.container.querySelector('.lg-cw > div button[data-figure-explanation]'), "a tap on the phone dash opens its reason");
   await young.done();
-  // No market cap read yet, with a change: the dash explains itself outside the link; once the
-  // reading arrives the lines go back inside it.
+  // No market cap read yet, with a change: the dash explains itself outside the link, and goes once the
+  // reading arrives.
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -171,7 +165,7 @@ test("a confirmed 0.0% shows with its window, and a missing change says why", as
   assert.match(container.textContent ?? "", /market cap/i, "the missing market cap still says why");
   await act(async () => root.render(<PhoneCoinCard coin={slide} onQuickBuy={() => {}} quickBuy={null} />));
   assert.equal(container.querySelector("[data-figure-explanation]"), null);
-  assert.ok(container.querySelector("a.lg-card b"), "with both readings the headline is inside the link");
+  assert.equal(container.querySelector(".headline .marketCap")?.textContent, slide.marketCap);
   await act(async () => root.unmount());
   container.remove();
 });

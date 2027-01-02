@@ -12,8 +12,19 @@ import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
-/** The row figures that can stand out in their lane; each selected figure is bold. */
-export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
+/**
+ * What a row is beside the others in its list. The figures that stand out are bold. `sharesTicker`: another coin there has
+ * the same ticker, so a card shows the name too.
+ */
+export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity" | "sharesTicker", boolean>>>;
+
+/** The viewer's own figures on a coin, in the places of its market cap and its change. */
+export type HeldFigures = Readonly<{
+  /** What theirs is worth, as shown; empty while nobody can say. */
+  worth: string;
+  /** What they are up or down on it ("+$14.10"). Null while their cost is unknown. Left out where the list is about the coin's own move. */
+  gain?: Move | null;
+}>;
 
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen
@@ -34,6 +45,8 @@ export type DesktopCoin = Readonly<{
   marketCap: string | null;
   /** The price of a coin with no market cap here (SUI, for one), shown where others show the cap; null while it has none. */
   soloPrice?: string | null;
+  /** Why its market cap is marked: almost no money is behind it. */
+  thinCap?: string;
   holders?: number | null;
   holderChange?: RecentHolderChange;
   change: Move | null;
@@ -56,6 +69,7 @@ export type DesktopCoin = Readonly<{
   /** A presale raising now: tagged, led by its fill, its raise in the market cap's place. */
   presale?: SaleRaise;
   spark?: readonly number[];
+  sparkSeries?: string;
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail, "Past" for the last line seen, its price held level since. */
   sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live" | "Past";
   /** What the line covers when that is not its window: a coin recorded for less than a day ("3h"), a past line's reach ("12d"). */
@@ -71,6 +85,8 @@ export type DesktopCoin = Readonly<{
   statsPending?: boolean;
   /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
+  /** Set in a list of the viewer's positions. */
+  held?: HeldFigures;
 }>;
 
 /**
@@ -141,12 +157,10 @@ function greenBuy(usd: string | number): boolean {
   return value !== null && atLeastPow10(value, 2);
 }
 
-/** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */
+/** A trade's size as it rises: a sell's keeps one size, a buy of $100 or more is larger, and $1K and up shorten to K. */
 export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge"; text: string }> {
   const tier = pop.side === "sell" || pop.usd === null ? "small" : pop.huge ? "huge" : greenBuy(pop.usd) ? "big" : "small";
   const amount = pop.usd === null ? pop.quote : readableUsd(String(pop.usd));
-  // Once a return sits beside the proceeds, a minus on the proceeds looks like a loss.
-  if (pop.side === "sell" && pop.sellPosition) return { tier, text: amount || "Sell" };
   const text = amount ? `${pop.side === "sell" ? "−" : "+"}${amount}` : pop.side === "buy" ? "Buy" : "Sell";
   return { tier, text };
 }
@@ -181,15 +195,30 @@ export function missingChange(coin: Pick<DesktopCoin, "young" | "changeMissing" 
     : `Price change over the last ${period}: no reading yet` };
 }
 
-/** What leads a row or card: the market cap, or the price of a coin that has none here. */
-export function leadFigure(coin: Pick<DesktopCoin, "marketCap" | "soloPrice">): Readonly<{ word: "market cap" | "price"; text: string }> | null {
+/** What leads a row or card: what the viewer's coins are worth among their positions, else the market cap, or the price of a coin that has none here. */
+export function leadFigure(coin: Pick<DesktopCoin, "marketCap" | "soloPrice" | "held">): Readonly<{ word: "yours worth" | "market cap" | "price"; text: string }> | null {
+  if (coin.held) return coin.held.worth ? { word: "yours worth", text: coin.held.worth } : null;
   if (coin.marketCap) return { word: "market cap", text: coin.marketCap };
   return coin.soloPrice ? { word: "price", text: coin.soloPrice } : null;
 }
 
+/** What stands beside the lead: the viewer's gain among their positions, else the coin's move. */
+export function moveFigure({ change, held }: Pick<DesktopCoin, "change" | "held">): Move | null {
+  return held?.gain === undefined ? change : held.gain;
+}
+
+/** Whether `moveFigure` is about the viewer's coins, which have no window and miss nothing the coin could explain. */
+export const showsGain = ({ held }: Pick<DesktopCoin, "held">) => held?.gain !== undefined;
+
+/** The viewer's gain as a row's label speaks it: "up $14.10 on what you paid". */
+export function spokenGain({ held }: Pick<DesktopCoin, "held">): string | null {
+  const gain = held?.gain;
+  return gain ? `${gain.dir === "flat" ? "even" : `${gain.dir} ${gain.text.replace(/^[+\u2212]/, "")}`} on what you paid` : null;
+}
+
 /** As `missingChange`, for a coin the read has not priced yet. */
-export function missingMarketCap(coin: Pick<DesktopCoin, "name" | "soloPrice">) {
-  return { note: coin.soloPrice === undefined ? `No market cap read for ${coin.name} yet` : `No price for ${coin.name} right now` };
+export function missingMarketCap(coin: Pick<DesktopCoin, "name" | "soloPrice" | "held">) {
+  return { note: coin.soloPrice === undefined && !coin.held ? `No market cap read for ${coin.name} yet` : `No price for ${coin.name} right now` };
 }
 
 /**
@@ -208,19 +237,30 @@ export function countNoun(text: string, one: string, many: string): string {
 
 /** Every activity figure the row's gray line shows, in its words. */
 function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
-  const { volume, tradeSides, liquidity } = activity;
+  const { lastTrade, volume, tradeSides, liquidity } = activity;
   const sides = tradeSides && (shownCount(tradeSides.buys) || shownCount(tradeSides.sells)) ? tradeSides : null;
   return [
-    shownCount(volume.text) ? volume.label : null,
+    shownCount(volume.text) ? volume.label : lastTrade?.label,
     sides?.label,
     shownCount(liquidity?.text) ? liquidity!.label : null,
   ].filter((label): label is string => Boolean(label));
 }
 
 /** What a list row says for a market cap or change it does not show: the same reasons a card's dash gives. */
-export function missingFigureWords(coin: Pick<DesktopCoin, "name" | "marketCap" | "soloPrice" | "change" | "young" | "changeMissing" | "changePeriod">): string[] {
-  return [leadFigure(coin) ? null : missingMarketCap(coin).note, coin.change ? null : missingChange(coin).note]
+export function missingFigureWords(coin: Pick<DesktopCoin, "name" | "marketCap" | "soloPrice" | "change" | "young" | "changeMissing" | "changePeriod" | "held">): string[] {
+  return [leadFigure(coin) ? null : missingMarketCap(coin).note, showsGain(coin) || coin.change ? null : missingChange(coin).note]
     .filter((words): words is string => words !== null);
+}
+
+const leadWords = (coin: DesktopCoin) => {
+  const lead = leadFigure(coin);
+  return lead ? [`${lead.word} ${lead.text}`] : [];
+};
+
+/** The viewer's gain, or the coin's move with what it covers. */
+export function moveWords(coin: Pick<DesktopCoin, "change" | "changePeriod" | "held">): string[] {
+  const words = showsGain(coin) ? spokenGain(coin) : coin.change && `${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`;
+  return words ? [words] : [];
 }
 
 /** A lane row link's spoken summary (rich or line row), in the board's order. */
@@ -229,9 +269,10 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   if (coin.priceUsd) {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
-  if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  if (coin.held || coin.marketCap) parts.push(...leadWords(coin));
+  if (coin.thinCap) parts.push(coin.thinCap);
   if (coin.holders) parts.push(holdersLabel(coin.holders));
-  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
+  parts.push(...moveWords(coin));
   if (!coin.presale) parts.push(...missingFigureWords(coin));
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.presale) parts.push(...saleRaiseWords(coin.presale, coin.progress));

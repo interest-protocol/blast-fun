@@ -1,50 +1,60 @@
 import type { TradeQuoteSnapshot } from "./trade-quotes.ts";
 import { isOffered } from "../trades/trade-quote-view.ts";
 import { match } from "ts-pattern";
-import { exactText, groupDigits, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { exactText, groupDigits, isGrouped, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeSide } from "@blast/core/web/contracts/trades.ts";
+import { amountBlock, parseTradeAmount, U64_MAX, type AmountRefusal } from "#web/components/launchpad/trade/amount.ts";
 import { amountPicks, percentPick, type AmountPick, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 
-export type TradeAmount = Readonly<{ typed: string; mode: "typed" | "all" | "half" | "quarter"; unit?: "usd" | "token"; fixedAtoms?: bigint }>;
+/** What a trade spends is what its field says, and nothing beside it. `whole`: Max wrote it. */
+export type TradeAmount = Readonly<{ typed: string; whole?: true }>;
 export type TradeDraft = TradeAmount & Readonly<{ side: "buy" | "sell" }>;
-export const EMPTY_TRADE_AMOUNT: TradeAmount = { typed: "", mode: "typed", unit: "token" };
+export const EMPTY_TRADE_AMOUNT: TradeAmount = { typed: "" };
 
 type SpendCoin = Readonly<{ atoms: bigint; decimals: number }>;
 
 export function typedPlaces(decimals: number): number { return Math.min(decimals, 6); }
 
-export function fmtLive(text: string, places = 6): string {
-  const [whole = "", fraction] = String(text).replace(/[^0-9.]/g, "").split(".");
-  const digits = whole.replace(/^0+(?=\d)/, "");
-  const head = digits !== "" ? groupDigits(digits) : fraction !== undefined ? "0" : "";
-  return head + (fraction !== undefined && places > 0 ? `.${fraction.slice(0, places)}` : "");
+/** What needs no word of its own: nothing yet and zero are only missing. */
+const MISSING: readonly AmountRefusal[] = ["empty", "zero"];
+
+/** A field's text as atoms, by the one parser every amount goes through: null for anything it cannot read exactly (`typedProblem`), and never another number than the one on screen. `max`: what the chain that sends it can carry. */
+export function parseAtoms(text: string, decimals: number, max = U64_MAX): bigint | null {
+  const parsed = parseTradeAmount(text, decimals, max);
+  if (parsed.ok) return parsed.atomic;
+  return parsed.reason === "zero" ? 0n : null;
 }
 
-export function parseAtoms(text: string, decimals: number): bigint | null {
-  const parsed = /^(\d*)(?:\.(\d*))?$/.exec(String(text).replace(/,/g, "").trim());
-  if (!parsed || (parsed[1] === "" && (parsed[2] ?? "") === "")) return null;
-  const fraction = (parsed[2] ?? "").slice(0, decimals).padEnd(decimals, "0");
-  return BigInt(parsed[1] || "0") * 10n ** BigInt(decimals) + BigInt(fraction || "0");
+/** Why typed text is no amount of a coin with `decimals`, in the button's words. */
+export function typedProblem(text: string, decimals: number): TradeBlock | null {
+  const parsed = parseTradeAmount(text, decimals);
+  return parsed.ok || MISSING.includes(parsed.reason) ? null : amountBlock(parsed.reason);
 }
 
 /** The field reads at typing precision; dust below it keeps every place, so a positive balance never reads "0". */
 export function atomsToField(atoms: bigint, decimals: number): string {
   const places = typedPlaces(decimals);
   const floored = unitsAt({ n: atoms, scale: decimals }, places, "floor");
-  if (floored === 0n && atoms > 0n) return fmtLive(exactText({ n: atoms, scale: decimals }), decimals);
-  return fmtLive(exactText({ n: floored, scale: places }), places);
+  if (floored === 0n && atoms > 0n) return groupDigits(exactText({ n: atoms, scale: decimals }));
+  return groupDigits(exactText({ n: floored, scale: places }));
 }
 
-/** Typing stops at six places, except inside the zero run before dust: while the six-place text is all zeros and finer places were typed, every coin place stays, so editing a dust Max (delete the last digit, type another) never disables the trade or shifts its value. */
-export function typedAmount(raw: string, decimals: number): TradeAmount {
-  const short = fmtLive(raw, typedPlaces(decimals));
-  const full = fmtLive(raw, decimals);
-  const inZeroRun = /^[0.,]*$/.test(short) && full !== short;
-  return { typed: inZeroRun ? full : short, mode: "typed", unit: "token" };
+/** A number on its way: "12", "1.", ".5". */
+const TYPING = /^\d*(?:\.\d*)?$/;
+
+/** What is typed or pasted, less its grouping. Anything that is no number stays as it came, and the button says what is wrong with it: cleaned up here, -5 and 1e-3 would go as 5 and 13. */
+export const plainText = (raw: string): string => (isGrouped(raw) ? raw.replaceAll(",", "") : raw);
+
+/** The same, regrouped while it is a number on its way. */
+export function groupedText(raw: string): string {
+  const plain = plainText(raw);
+  return TYPING.test(plain) ? groupDigits(plain.replace(/^0+(?=\d)/, "").replace(/^\./, "0.")) : plain;
 }
 
-/** Percentages floor only fractional atoms; a preset never loses coin precision in its text field. */
+export const typedAmount = (raw: string): TradeAmount => ({ typed: groupedText(raw) });
+
+/** Percentages floor only fractional atoms; a preset never loses coin precision in its text field, Max included. */
 export function sellPresetAtoms(value: string, coin: SpendCoin): bigint {
   if (value === "max") return coin.atoms;
   const [whole = "0", fraction = ""] = value.split(".");
@@ -52,34 +62,17 @@ export function sellPresetAtoms(value: string, coin: SpendCoin): bigint {
   return coin.atoms * bps / 10_000n;
 }
 
+/** A share of the balance, written out to its last digit ("4,583.904703412"). Max is the balance of this moment: one that grows later never makes it more. */
 export function sellPresetAmount(value: string, coin: SpendCoin): TradeAmount {
-  const atoms = sellPresetAtoms(value, coin);
-  return { typed: value === "max" ? atomsToField(atoms, coin.decimals) : groupDigits(exactText({ n: atoms, scale: coin.decimals })), mode: value === "max" ? "all" : "typed", unit: "token" };
+  const typed = groupDigits(exactText({ n: sellPresetAtoms(value, coin), scale: coin.decimals }));
+  return value === "max" ? { typed, whole: true } : { typed };
 }
 
-/**
- * Max of an exact balance: the field shows it at typing precision, as every Max does, and the trade sells
- * every atom. Its full precision ("4,583.904703412") ran past a narrow field.
- */
-export function exactMaxAmount(coin: SpendCoin): TradeAmount {
-  return { ...sellPresetAmount("max", coin), fixedAtoms: coin.atoms };
-}
-
-export function balanceModeAtoms(mode: Exclude<TradeAmount["mode"], "typed">, balance: bigint | null): bigint | null {
-  if (balance === null) return null;
-  return balance / match(mode).with("quarter", () => 4n).with("half", () => 2n).with("all", () => 1n).exhaustive();
-}
-
-export function tokenAmountAtoms(amount: TradeAmount, coin: SpendCoin): bigint | null {
-  if (amount.mode === "typed") return parseAtoms(amount.typed, coin.decimals);
-  return amount.fixedAtoms ?? balanceModeAtoms(amount.mode, coin.atoms);
-}
-
-export function selectedSellPreset(amount: TradeAmount, coin: SpendCoin, percents: QuickPercents): AmountPick | null {
-  if (amount.mode === "all") return amount.fixedAtoms === undefined || amount.fixedAtoms === coin.atoms ? "max" : null;
-  const atoms = tokenAmountAtoms(amount, coin);
+export function selectedSellPreset({ typed }: TradeAmount, coin: SpendCoin, percents: QuickPercents): AmountPick | null {
+  const atoms = parseAtoms(typed, coin.decimals);
   if (atoms === null || atoms <= 0n) return null;
-  return onlyPick(percents.map(percentPick).filter((pick) => atoms === tokenAmountAtoms(sellPresetAmount(pick, coin), coin)));
+  if (atoms === coin.atoms) return "max";
+  return onlyPick(percents.map(percentPick).filter((pick) => atoms === sellPresetAtoms(pick, coin)));
 }
 
 /** Two shares of a few atoms can floor to one amount: then neither is marked. */
@@ -142,6 +135,8 @@ export function tradeTicketCta(input: Readonly<{
   balanceKnown?: boolean;
   busy?: boolean;
   amount: bigint | null;
+  /** What is typed is no amount at all (`typedProblem`). */
+  problem?: TradeBlock | null;
   overBalance: boolean;
   snapshot: TradeQuoteSnapshot;
   nowMs: number;
@@ -153,6 +148,7 @@ export function tradeTicketCta(input: Readonly<{
   if (!input.signedIn) return SIGN_IN;
   if (input.balanceKnown === false) return off({ reason: "Your wallet could not load", tone: "wrong" });
   if (input.busy) return { ...off(undefined, copy.busyLabel), busy: true };
+  if (input.problem) return off(input.problem);
   if (input.amount === null || input.amount <= 0n) return off({ reason: "Enter an amount", field: "pay" });
   if (input.overBalance) return off(copy.insufficient(false));
   return quotedCta(input, copy, off);

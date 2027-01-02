@@ -2,40 +2,35 @@
  * Trending's table rows from the Home read and its live figures.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { holdersText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
-import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { moveFigure, showsGain, spokenGain, type DesktopCoin, type QuickBuySetting, type TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, comparableMove, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, shownMove, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades, type HomeCoinView } from "../home-coin-view";
+import { changeView, comparableMove, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The table's second change column: the day, or the hour when the day is picked (as the boards show). */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1m": "24h", "5m": "24h", "1h": "24h", "6h": "24h", "24h": "1h" };
 
-/** The move a list ranks by. A daily fallback never becomes the selected short period's change. */
+/** The move a cell shows and a list ranks by. A daily fallback never becomes the selected short period's change. */
 export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): number | null {
   if (figures.changeWindow !== window) return null;
   return comparableMove(row, figures, windowHasTrades(row, figures, window, nowMs));
 }
 
-/** The move a cell shows over `window`: an untraded coin's too, which no list ranks. */
-export function shownWindowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): HomeCoinView["change"] {
-  if (figures.changeWindow !== window) return null;
-  return shownMove(row, figures, windowHasTrades(row, figures, window, nowMs));
-}
-
 /**
- * A row's figure for a browser-ranked Trending sort (Gainers or a List header's); null ranks last.
+ * A row's figure for a browser-ranked Trending sort (Movers, Most holders or a List header's); null ranks last.
  * The trader stats rank by the value their cell shows, so a sold dev ranks as the riskiest.
  */
 export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string, window: TrendingWindow, nowMs: number): number | null {
   switch (sort) {
     case "gainers": return windowMove(row, figures, window, nowMs);
-    case "holders": return figures.holders;
+    case "mostHeld": return figures.holders;
     case "tx": case "net": case "top10": case "dev": {
       const stat = rowStats(row, figures)[sort];
       return stat && !stat.none ? stat.value : null;
@@ -59,9 +54,15 @@ export function followedFigure(row: AppHomeCoin, figures: LiveFigures, sort: str
   return rankFigure(row, figures, sort, window, nowMs);
 }
 
+/** The viewer's gain in the change column's place. */
+function gainChange(coin: DesktopCoin): TrendingChange {
+  const gain = moveFigure(coin);
+  return gain ? { ...gain, say: spokenGain(coin)! } : { text: "", dir: "flat", say: "", note: coin.held?.worth === HIDDEN_AMOUNT ? "Hidden" : "What you paid for this isn\u2019t known" };
+}
+
 export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): TrendingChange {
   const period = SPOKEN_WINDOW[window];
-  const view = shownWindowMove(row, figures, window, nowMs);
+  const view = changeView(windowMove(row, figures, window, nowMs));
   if (view) {
     const figure = view.text.replace(/^[+−-]/, "");
     const move = view.dir === "flat" ? figure : `${view.dir} ${figure}`;
@@ -138,7 +139,7 @@ export function trendingRow(input: TrendingRowInput): DesktopTrendingRow {
     sub: coin.age ? `${coin.symbol} · ${coin.age}` : coin.symbol,
     blast: row.launch_id !== null || row.presale_id !== null,
     price: price ? { text: price, say: priceParts(price).plain } : null,
-    c1,
+    c1: showsGain(coin) ? gainChange(coin) : c1,
     c2: trendingChange(row, other, OTHER_WINDOW[timeframe], nowMs),
     ...chartOf(input, c1, dayChange),
     volume: figures.volume.text,

@@ -68,6 +68,22 @@ test("choices are compared as they stand on the screen, not as they are written"
   assert.deepEqual(await layoutFaults(await tabs("flex-direction:column;align-items:center")), []);
 });
 
+test("a row beyond a scrolling list only overlaps the footer if both are visible", async () => {
+  const page = await open('<div style="overflow-y:auto;height:40px"><div style="height:40px"></div><span>Token</span></div><div>Deposit</div>');
+  const overlaps = async () => (await layoutFaults(page)).filter((fault) => fault.startsWith("words lie over words:"));
+  assert.deepEqual(await overlaps(), []);
+  await page.locator("div").first().evaluate((list) => { list.style.overflowY = "visible"; });
+  assert.equal((await overlaps()).length, 1);
+});
+
+test("a button outside a scrolling list is not covered by the footer", async () => {
+  const page = await open('<div style="overflow-y:auto;height:40px"><div style="height:40px"></div><button style="width:80px;height:36px">Sell</button></div><div style="position:relative;width:90px;height:40px;background:#ddd"></div>');
+  const covered = async () => (await layoutFaults(page)).filter((fault) => fault.startsWith("a control is covered:"));
+  assert.deepEqual(await covered(), []);
+  await page.locator("div").first().evaluate((list) => { list.style.overflowY = "visible"; });
+  assert.equal((await covered()).length, 1);
+});
+
 test("a plain page has no fault", async () => {
   const page = await open('<h1>Coins</h1><p>MOON <b>$12.40</b></p><button style="padding:8px 16px">Buy</button><div style="animation:fade 1s infinite">Live</div>');
   assert.deepEqual([...await layoutFaults(page), ...await choicesThatMove(page), ...await motionThatStays(page)], []);
@@ -100,6 +116,11 @@ test("sees the browser's own focus ring", async () => {
 test("sees a control too small for a finger, and counts the room around it", async () => {
   const page = await open('<style>button{border:0;padding:0;display:block;margin:40px;height:36px;width:60px;position:relative}.pad::after{content:"";position:absolute;inset:-8px}</style><button>Copy</button><button style="height:44px;width:24px">Max</button><button class="pad">Sell</button>');
   assert.deepEqual(await smallTargets(page), ["Copy", "Max"].map((name) => `a control is too small for a finger: button "${name}"`));
+});
+
+test("a control under a dock is not measured by the gaps beside the dock", async () => {
+  const dock = (cover: string) => `<style>button{border:0;padding:0;position:absolute;top:100px;left:40px;height:18px;width:60px}main{position:relative;height:800px}main::after{content:"";position:fixed;inset:0;z-index:1}</style><main><button>Top 10</button></main>${cover}`;
+  assert.deepEqual(await smallTargets(await open(dock('<nav style="position:fixed;z-index:2;top:112px;left:0;width:100%;height:60px"></nav>'))), []);
 });
 
 const IMG = '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width:48px;height:48px;display:block">';

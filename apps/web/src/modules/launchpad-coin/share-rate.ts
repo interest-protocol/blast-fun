@@ -8,6 +8,7 @@ import { SingleFlight } from "@blast/server/modules/mission-control/card-images/
 import { boundedPageText } from "#web/lib/backend-api/private-page-read.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { backendSharedPageRead } from "#web/modules/partner-api/v1/relay.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /**
  * A quote coin's dollar rate for a shared image: `rate` is USD per whole quote coin, or null when the prices read has
@@ -43,8 +44,8 @@ async function readRate(type: string, now: () => number): Promise<ShareRate> {
 
 /** The quote's rate from a prices answer: its fresh dollar price, none when it has no entry, unknown when stale or malformed. */
 export function rateFromPrices(body: unknown, type: string, now: number): ShareRate {
-  const parsed = socialPricesResponseSchema.safeParse(body);
-  if (!parsed.success) return { rate: null, known: false };
+  const parsed = parseSocialResponse(socialPricesResponseSchema, body);
+  if (!parsed) return { rate: null, known: false };
   const entry = parsed.data.prices.find((price) => price.coin_type === type);
   if (!entry) return { rate: null, known: true };
   const price = entry.price_usd && Number(entry.price_usd) > 0 ? entry.price_usd : null;

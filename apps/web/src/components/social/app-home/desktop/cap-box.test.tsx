@@ -15,9 +15,9 @@ window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEvent
 
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { DesktopLane } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx");
+const { DesktopLane, LaneFiltersPopover } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx");
 const { NO_CHOICE } = await import("../app-home-model.ts");
-const { laneFilterOf, nextLaneChoice } = await import("./desktop-home-model.ts");
+const { laneFilterOf, nextLaneChoice, popoverNames } = await import("./desktop-home-model.ts");
 
 type Choice = typeof NO_CHOICE;
 const saved: { choice: Choice } = { choice: NO_CHOICE };
@@ -30,8 +30,8 @@ function Lane() {
     setChoice(next);
   };
   return (
-    <DesktopLane empty="No new launches" filter={laneFilterOf("new", choice)} filtersOpen lane="new" title="New"
-      onFilterChange={(next, changed) => choose(nextLaneChoice("new", choice, next, changed))} onFiltersOpenChange={() => undefined}>
+    <DesktopLane empty="No new launches" lane="new" filters={<LaneFiltersPopover filter={laneFilterOf("new", choice)} lane="new" open place="lane"
+      onFilterChange={(next, changed) => choose(nextLaneChoice("new", choice, next, changed))} onOpenChange={() => undefined} />}>
       {null}
     </DesktopLane>
   );
@@ -134,5 +134,15 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   await act(async () => reset.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
   assert.equal(box().value, "");
   assert.deepEqual(saved.choice.rows, {});
+  await act(async () => root.unmount());
+});
+
+test("a filter the rows do not go by says so in the popover", async () => {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  await act(async () => root.render(<LaneFiltersPopover filter={{ liquidity: 1_000, age: 60, verified: true }} lane="new" notApplied={popoverNames(new Set(["liq", "mc", "known"]))}
+    onFilterChange={() => undefined} onOpenChange={() => undefined} open place="tabs" />));
+  const names = [...window.document.querySelectorAll('.k-flabel, .flt-t')].map((label) => label.textContent).filter((name) => /Launched|Market|Liquidity|Verified/.test(name!));
+  assert.deepEqual(names.sort(), ["Launched within", "Liquidity, not applied", "Market cap, not applied", "Verified, not applied"]);
   await act(async () => root.unmount());
 });

@@ -1,0 +1,30 @@
+.panel, .body { display: grid; gap: 1rem; min-inline-size: 0; }
+.panel { align-content: start; }
+.back { justify-self: start; }
+.who { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; }
+.face { position: relative; display: grid; flex: none; }
+.name { min-inline-size: 0; overflow: hidden; color: var(--ink); font-size: 1.0625rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+
+.identity { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-block-size: 2.25rem; margin-block-start: -.5rem; color: var(--ink-2); font-size: .8125rem; }
+.tagged { flex: 1 0 100%; }
+.follow { margin-inline-start: auto; }
+
+/* What they hold leads; what they made answers it on the same line. */
+.position { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; font-variant-numeric: tabular-nums; }
+.position strong { font-size: 1.75rem; font-weight: 700; line-height: 2rem; }
+.position small { margin-inline-start: .5rem; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+.position b { font-size: 1rem; font-weight: 650; }
+.position [data-tone="up"] { color: var(--up); }
+.position [data-tone="down"] { color: var(--down); }
+
+.thesis { margin: 0; padding-inline-start: .75rem; border-inline-start: .125rem solid var(--hair); color: var(--ink-2); font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+
+.figures { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: .75rem; margin: 0; font-variant-numeric: tabular-nums; }
+.figures dt { color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.figures dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }
+
+.note { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.profile.profile { justify-self: start; margin-inline-start: -.75rem; }
+@media (max-width: 760px) {
+  .body { overflow-y: auto; min-block-size: 0; padding: 0 1rem 1rem; }
+}

@@ -266,7 +266,6 @@
   /* The line's links reach this far here. */
   [data-phone-home] .wrap > .row > [data-signals] > :not(svg) { display:none; }
 }
-[data-density="focus"] [data-phone-home] .wrap > .row > [data-signals] { display:none; }
 
 [data-phone-home] .wrap > .row:global(.k-row) {
   flex:1 1 100%; block-size:var(--launch-height); min-block-size:0; padding:.25rem;
@@ -288,7 +287,6 @@
   align-self:center; /* As much room under the picture as over it. */
 }
 [data-phone-home] .row .tile :global(.k-tile) { --k-s:var(--art, var(--picture)); --k-r:20%; width:var(--k-s); height:var(--k-s); }
-[data-density="focus"] [data-phone-home] .wrap .row .tile { --picture:2.5rem; }
 [data-phone-home] .row .verified { left:0; right:auto; }
 /* The Boosted mark stands on the picture's other lower corner. Its 44px end before the words, and the corner over the
    picture's middle is cut from them, so a press there still opens the coin. */
@@ -298,16 +296,20 @@
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--row-icon);
 }
 [data-phone-home] .row :global(.lr-soc) { color:var(--row-icon); }
+/* Copy's own reach over the rank, which takes no press, leaves the ticker that much more. */
+[data-phone-home] .row .rank + .copy { margin-inline-start:-.75rem; }
 /* Bound both sides of the gap so a long ticker and the actions never share a tap. */
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
 [data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
-[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy) { margin-inline-end:var(--trade-width); }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
   [data-phone-home] .wrap .row { --trade-width:8.25rem; }
   /* Sell starts where Copy ends here. One pixel keeps their taps apart and moves no text. */
   [data-phone-home] .row .copy { right:1px; }
+  /* Copy's 44px start over the ticker's last letter, so eight letters stay whole. */
+  [data-phone-home] .row .copy { margin-inline-start:-.5rem; }
 }
 @container phone-coin (width < 24rem) {
   /* Keep the symbol and Copy in place before and after wallet verification. */
@@ -316,7 +318,9 @@
 /* Only the buttons take a press. The box around them, and Sell's place before the trader owns the coin, let it through. */
 [data-phone-home] .wrap .actions { pointer-events:none; }
 [data-phone-home] .wrap .actions > * { pointer-events:auto; }
-/* A first buy can execute a trade. Keep the whole copy target beside both lines. */
+/* So does the place a Sell has left, while it is kept: after the sale, or once the reader hid Buy. */
+[data-phone-home] .wrap .actions > .sell:has(> [inert]) { pointer-events:none; }
+/* A first buy can execute a trade. Keep the whole target beside both lines, and off the price line. */
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
   position:relative;
   padding-inline-end:48px;
@@ -330,12 +334,9 @@
   inset:-4px 0 auto auto;
   margin:0;
 }
-[data-density="focus"] .wrap .actions { bottom:0; }
 /* A press on the figures opens the coin: Buy and Sell answer only from under their digits down. That leaves the buttons
-   their whole 44px, and 40px in Focus, whose row is shorter. The sides and the foot leave room for the keyboard's ring. */
+   their whole 44px. The sides and the foot leave room for the keyboard's ring. */
 [data-phone-home] .wrap .actions > * { clip-path:inset(max(0px, 44px - var(--launch-height, max(4rem, 44px + 1.25rem)) + 1.25rem) -.25rem -.25rem); }
-[data-density="focus"] [data-phone-home] .wrap .actions > * { clip-path:inset(max(0px, 44px - var(--launch-height, max(3.5rem, 44px + .75rem)) + 1rem) -.25rem -.25rem); }
-[data-density="focus"] .wrap .row .figures:global(.lr-end) { top:0; }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }
   [data-phone-home] .wrap .row :global(.k-row-main) { margin-inline-end:6rem; }
@@ -366,14 +367,21 @@
 }
 
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
-/* The second line stands level with Buy, as the first does with the market cap. Focus has no room for that. */
+/* The second line stands level with Buy, as the first does with the market cap. */
 [data-density="standard"] [data-phone-home] .wrap .row :global(.k-row-main) > :last-child:not(:first-child) { margin-block-start:.25rem; }
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
 [data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
 [data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
+@container phone-coin (width < 23rem) {
+  [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) :global(.coinPostQuantumLink) { display:none; }
+}
+/* No Home list is this narrow: under 20rem the figures stand under the name (below), which leaves Copy its room. Only a
+   list in wider margins goes without. The coin page copies the address too. */
+@media (width >= 20rem) {
+  @container phone-coin (width < 18rem) { [data-phone-home] .wrap .row .copy { display:none; } }
+}
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
 [data-phone-home] .wrap .tile { transform:translateX(2px); } /* On the page's left line, with the tabs and buttons above. */
-[data-density="focus"] [data-phone-home] .wrap .tile { transform:none; }
 [data-phone-home] .wrap .row .tile :global(.k-tile) { flex-shrink:0; }
 
 [data-phone-home] .tile :global(.lr-ring > .lr-rsvg) { width:125%; height:125%; inset:-12.5%; }
@@ -385,4 +393,36 @@
   [data-phone-home] .wrap .row.row .figures:global(.lr-end):not(#_) { top:4rem; }
   [data-phone-home] .wrap .row.row .tile { align-self:flex-start; }
   [data-phone-home] .wrap .row.row > [data-signals] { display:none; }
+}
+
+/* The caution mark hangs in front of the market cap. */
+.cap { position: relative; }
+
+/* What the reader took out of this list's rows (`ColumnParts`). */
+[data-phone-home] :global([data-hide~="graph"]) .wrap > .row > [data-signals],
+[data-phone-home] :global([data-hide~="cap"]) .row .figures > :global(.lr-mc),
+[data-phone-home] :global([data-hide~="change"]) .row .figures > :global(.k-delta),
+[data-phone-home] :global([data-hide~="details"]) .row :global(.k-row-main > .k-row-sub),
+[data-phone-home] :global([data-hide~="links"]) .wrap .row.row :is(.copy, :global(.lr-soc)) { display:none; }
+/* The ticker alone stands in the middle of its picture. */
+[data-phone-home] :global([data-hide~="details"]) .wrap .row :global(.k-row-main) { align-self:center; min-block-size:0; }
+
+/* Focus: a big picture, and the name and the figures around the row's middle. */
+@media (width >= 20rem) {
+  [data-density="focus"] [data-phone-home] .wrap { --row-clear:calc((var(--launch-height) - 44px - 1.25rem) / 2); }
+  [data-density="focus"] [data-phone-home] .wrap .row .tile { --picture:3.75rem; width:var(--picture); height:var(--picture); margin-inline:.25rem; transform:none; }
+  [data-density="focus"] [data-phone-home] :global([data-hide~="graph"]) .wrap .row .tile { --picture:3.5rem; }
+  [data-density="focus"] [data-phone-home] :global([data-hide~="graph"][data-hide~="details"]) .wrap .row .tile { --picture:3.25rem; }
+  [data-density="focus"] [data-phone-home] .wrap .row :global(.k-row-main) { align-self:center; min-block-size:0; }
+  [data-density="focus"] [data-phone-home] .wrap .row .figures:global(.lr-end) { top:var(--row-clear); }
+  [data-density="focus"] [data-phone-home] .wrap .actions { bottom:var(--row-clear); }
+  /* Without Buy the figures stand level with the name's middle. */
+  [data-density="focus"] [data-phone-home] :global([data-hide~="buy"]) .wrap .row .figures:global(.lr-end) { top:calc(50% - .5rem); }
+  [data-density="focus"] [data-phone-home] .wrap > .row > [data-signals] { top:calc(var(--row-clear) - .25rem); inset-inline-end:calc(var(--trade-width) - 1.5rem); }
+  [data-density="focus"] [data-phone-home] .wrap > .row > [data-signals] > svg { block-size:1.625rem; }
+  @container phone-coin (width >= 21rem) {
+    [data-density="focus"] [data-phone-home] .row :is(:global(.lr-l1 > .lr-tk:not([data-long])), :global(.k-row-title)) { font-size:1.125rem; }
+    [data-density="focus"] [data-phone-home] .row .figures > :global(.lr-mc) { font-size:1.1875rem; }
+    [data-density="focus"] [data-phone-home] .row :global(.k-row-sub) { font-size:.8125rem; }
+  }
 }

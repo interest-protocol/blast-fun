@@ -12,7 +12,7 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { inFollowing } from "./app-home-following";
 import { statKey, type Board } from "./app-home-live";
 import { HomeRetry } from "./HomeRetry";
-import type { Portfolio } from "./portfolio/use-portfolio";
+import type { Holdings } from "./use-personal-rows";
 import type { HomeController } from "./use-home-controller";
 import { useLaunchFollows, useSignedOut } from "./use-following-rows";
 import styles from "./LaunchFilters.module.css";
@@ -85,7 +85,7 @@ export function launchMembership(previous: Membership | null, owner: string | nu
   return { owner, keys: positions };
 }
 
-export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner, positionPresales }: Pick<Portfolio, "positions" | "positionOwner" | "positionPresales">, signIn: () => void) {
+export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner, positionPresales, heldOf }: Holdings, signIn: () => void, worth?: string | null) {
   const { signedOut, onlyHeld, onlyFollowed, select } = switches;
   const follows = useLaunchFollows(onlyFollowed);
   const [previous, setPrevious] = useState<Membership | null>(null);
@@ -95,7 +95,7 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const heldKeys = membership?.keys ?? current;
   const followedKeys = onlyFollowed ? follows.keys : undefined;
   const { error, waiting } = filterStatus(heldKeys, onlyFollowed, follows);
-  const controls = <LaunchFilterControls held={onlyHeld} followed={onlyFollowed}
+  const controls = <LaunchFilterControls held={onlyHeld} followed={onlyFollowed} worth={signedOut ? undefined : worth}
     onHeld={signedOut ? signIn : () => select(!onlyHeld, onlyFollowed)}
     onFollowed={signedOut ? signIn : () => select(onlyHeld, !onlyFollowed)} />;
   // A holdings refresh can briefly return pending. Only a different selection owns a new order.
@@ -107,7 +107,7 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const ids = launchReadIds(members, [positionPresales, follows.presaleIds]).join();
   const readIds = useMemo(() => new Set(ids ? ids.split(",") : []), [ids]);
   const reason = launchEmptyReason(heldKeys, followedKeys, follows.following, follows.limit);
-  return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason, members, readIds,
+  return { controls, key, notice, waiting, held: onlyHeld, heldOf: onlyHeld ? heldOf : undefined, followed: onlyFollowed, reason, members, readIds,
     clear: () => select(false, false), failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
 }

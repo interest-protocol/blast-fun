@@ -14,6 +14,7 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, isHomeWindow, type HomeCoin
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
@@ -25,6 +26,7 @@ import {
   curveOf,
   isKnownDeployer,
   isPresaleNotTrading,
+  optionalBoundedRead,
   type Candidate,
   type HomeDiscoverBase,
   type HomeReadContext,
@@ -34,6 +36,7 @@ import { visibleKinds } from "./sql.ts";
 import { creatorLineOf, readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 import { readAppHomeMetrics } from "./app-home-metrics.ts";
+import { readLastTrades } from "./last-trade.ts";
 import { pastLineOf, readPastLines } from "./past-lines.ts";
 import { appHomeColumns, paidLaneCoins, readFilteredHomeBoards, type AppHomeBases, type HomeBoardColumns } from "./app-home-filtered.ts";
 
@@ -245,7 +248,10 @@ export function curveTradesOf(facts: Candidate["facts"], { sides, kinds }: Pick<
   return counts.trade_buy + counts.trade_sell > 0 ? { buys: counts.trade_buy, sells: counts.trade_sell } : undefined;
 }
 
-type LiveOptions = Pick<AppHomeOptions, "liveMetrics">;
+type LiveOptions = Pick<AppHomeOptions, "liveMetrics"> & Pick<HomeReadContext, "boundedRead">;
+
+/** One at a time in this process, so slow ones hold at most one of the replica's connections. */
+const LAST_TRADES = { source: "app_home_last_trades", step: "last_trades", slot: createSemaphore(1) };
 
 /** The app Home for one window from its bases. */
 export async function readAppHome(
@@ -307,7 +313,7 @@ async function assembleBoards(
     [source, [...new Map(lanes.map((row) => [keyOf(row.candidate), row])).values()]] as const);
   const picked = bySource.flatMap(([, lanes]) => lanes.map(({ candidate }) => candidate));
   const pickedTypes = picked.map(({ facts }) => facts.coin_type);
-  const [metrics, assembled, details, heat, creators, madeFor, pros, pastLines] = await Promise.all([
+  const [metrics, assembled, details, heat, creators, madeFor, pros, pastLines, described] = await Promise.all([
     // First, so its budget is not spent behind the board's other reads when they take turns (`limitedReads`).
     options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible, context.trackedPoolMarket) : undefined,
     Promise.all(bySource.map(async ([source, lanes]) => {
@@ -325,6 +331,10 @@ async function assembleBoards(
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
     readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica, picked.map(({ facts }) => tradedPoolKeys(facts))), null), { window }),
+    // Both sides or nothing: with one kind hidden, a last trade would tell of the other. `last_trade_ms` stays the details' own, which every sort reads.
+    options.boundedRead && ["trade_buy", "trade_sell"].every((kind) => visible.includes(kind))
+      ? optionalBoundedRead(LAST_TRADES, options.boundedRead, (name, read) => readStep("app_home", name, read, { window }), (replica, lapsed) => readLastTrades(replica, picked.map(({ facts }) => facts), newest, lapsed))
+      : undefined,
   ]);
   const rowsOf = (column: AppHomeColumn, candidate: Candidate, lastTrades?: ReadonlyMap<string, number>): AppHomeCoin[] => {
     const source = sourceOf(column, candidate);
@@ -332,9 +342,11 @@ async function assembleBoards(
     if (!coin) return [];
     const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
     const curveTrades = curveTradesOf(candidate.facts, source);
+    const lastTrade = described?.get(coin.coin_type);
     return [{ ...row,
       ...metrics?.(row),
       ...(curveTrades && { curve_trades: curveTrades }),
+      ...(lastTrade && { last_trade: lastTrade }),
       ...(column === "graduated" && lastTrades && { last_trade_ms: Math.max(lastTrades.get(coin.coin_type) ?? 0, row.last_trade_ms ?? 0) || null }),
       ...creatorLineOf(coin.coin_type, creators, madeFor),
       ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),

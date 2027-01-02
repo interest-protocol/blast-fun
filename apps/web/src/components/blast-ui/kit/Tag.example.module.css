@@ -17,3 +17,5 @@
   padding: 16px;
   will-change: transform;
 }
+
+.figure { position: relative; margin-inline-start: 1.25rem; }

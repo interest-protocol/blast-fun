@@ -6,8 +6,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 40;
 
 const handle = createPrivateApiCatchAll([
+  ["/api/social/me/following/pads/coins/:launch_id/traders", ["GET"]],
+  ["/api/social/me/following/pads/coins/:launch_id/holders", ["GET"]],
+  ["/api/social/me/following/pads/coins/:launch_id/trades", ["GET"]],
   ["/api/social/app/perps/markets/lines", ["GET"]],
   ["/api/social/me/home/theses/eligibility", ["GET", "HEAD"]],
+  ["/api/social/me/pads/coins/:launch_id/trades", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/live", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/candles", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/book", ["GET"]],
@@ -29,8 +33,10 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/portfolio/position", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/coins", ["GET", "HEAD"]],
   ["/api/social/me/home/theses", ["GET", "HEAD", "POST"]],
+  ["/api/social/home/theses/holdings", ["GET", "HEAD"]],
   ["/api/social/me/home/trades", ["GET", "HEAD"]],
   ["/api/social/me/home/following", ["POST"]],
+  ["/api/social/home/traders/week", ["GET", "HEAD"]],
   ["/api/social/me/presales/created", ["GET", "HEAD"]],
   ["/api/social/me/notifications/read", ["POST"]],
   ["/api/social/me/notifications/unread", ["GET", "HEAD"]],

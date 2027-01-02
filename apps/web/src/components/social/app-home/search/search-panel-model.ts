@@ -5,8 +5,12 @@ import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import { coinTypeStartsWith, normalizeTradeCoinQuery } from "@blast/core/web/contracts/trades.ts";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/presales.ts";
 
+import { hotStart, RECENT_GROUP } from "#web/components/blast-ui/blocks/home/search/search-topics.ts";
 import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
@@ -15,6 +19,9 @@ import { PICKS_KEY } from "../../search/forget-people.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
 import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
+import { ownDayBps } from "../../coin-home/live-market.ts";
+import { isTradeCoin } from "../../coins/swap-model.ts";
+import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model.ts";
 import { changeView, openingKind, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -36,26 +43,35 @@ export function coinSearchQuery(raw: string): string {
 
 const has = (text: string | null | undefined, term: string) => (text ?? "").toLowerCase().includes(term);
 
+/** One of Home's coins, with what its Buy needs. */
+export type SearchHomeCoin = HomeCoinView & Readonly<{ trade?: SocialTradeCoin }>;
+
+export function searchHomeCoin(view: HomeCoinView, row: AppHomeCoin, nowMs: number): SearchHomeCoin {
+  const home = row as unknown as HomeCoin;
+  const route = homeBuyRoute(home, nowMs);
+  return route ? { ...view, trade: tradeCoinOf(home, route) } : view;
+}
+
 /** Home's coins whose ticker or name holds the term (or whose type starts with a typed `0x…` of 4+), ticker-prefix first. */
-export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): HomeCoinView[] {
+export function homeCoinMatches(coins: readonly SearchHomeCoin[], term: string): SearchHomeCoin[] {
   const seen = new Set<string>();
   const unique = coins.filter((coin) => !seen.has(coin.address) && seen.add(coin.address));
   if (!term) return unique;
   const type = normalizeTradeCoinQuery(term);
   const hit = unique.filter((coin) => has(coin.symbol, term) || has(coin.name, term)
     || coinTypeStartsWith(coin.address, type));
-  const lead = (coin: HomeCoinView) => (coin.symbol.toLowerCase().startsWith(term) ? 0 : 1);
+  const lead = (coin: SearchHomeCoin) => (coin.symbol.toLowerCase().startsWith(term) ? 0 : 1);
   return hit.sort((a, b) => lead(a) - lead(b));
 }
 
 /** A matching coin: drawn from Home's live figures when Home has it, else from what the coins route found. */
-export type CoinMatch = Readonly<{ home: HomeCoinView }> | Readonly<{ found: SearchCoinListing; href: string }>;
+export type CoinMatch = Readonly<{ home: SearchHomeCoin }> | Readonly<{ found: SearchCoinListing; href: string }>;
 
 /**
  * One list of the coins that match, real ones first (`realCoinsFirst`). The coins route's order stands, by 24-hour
  * volume, and Home's own matches it did not name follow. A found coin with no page is left out.
  */
-export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string, answered = true): CoinMatch[] {
+export function coinMatches(coins: readonly SearchHomeCoin[], found: readonly SearchCoinListing[], coinQuery: string, answered = true): CoinMatch[] {
   const term = coinQuery.toLowerCase();
   // A whole coin type names one coin, in its own letter case. `…::qsui::QSU` is a whole type too: once the service
   // answered that it names none, it is text. Until then a coin that only starts with it must not be one press away.
@@ -129,18 +145,19 @@ export function namesTickerBetter(coins: readonly SearchPanelRow[], pressed: Sea
 }
 
 /** Some Home rows do not know the coin's marks: the search service does. */
-function withMarks(coin: HomeCoinView, listing?: SearchCoinListing): HomeCoinView {
+function withMarks(coin: SearchHomeCoin, listing?: SearchCoinListing): SearchHomeCoin {
   const postQuantum = listing?.postQuantum ?? coin.postQuantum;
   return {
     ...coin,
     ...coinMarks(coin.address, coin.verified || listing?.verifiedTeam),
     ...(postQuantum && { postQuantum }),
+    ...(listing?.trade && { trade: listing.trade }),
   };
 }
 
-const homeListing = (coin: HomeCoinView) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified });
+const homeListing = (coin: SearchHomeCoin) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified });
 
-export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
+export function homeCoinRow(coin: SearchHomeCoin): SearchPanelRow {
   const value = coin.marketCap;
   return {
     key: `c:${coin.address}`,
@@ -153,6 +170,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
     sub: coin.symbol,
     label: [coin.name, coin.symbol, value ? `market cap ${value}` : null, coin.change ? `${coin.change.text} over ${coin.changePeriod}` : null].filter(Boolean).join(", "),
     ...(value || coin.change ? { figures: { value: value ?? "", change: coin.change } } : {}),
+    ...(coin.trade && { trade: coin.trade }),
   };
 }
 
@@ -163,7 +181,7 @@ export const HOT_COINS_MAX = 8;
  * The Hot strip's cards: Home's coins in the order Home ranks them, each with the line and
  * figures its row already carries.
  */
-export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT_COINS_MAX): HotCoinCard[] {
+export function hotCoinCards(coins: readonly SearchHomeCoin[], limit: number = HOT_COINS_MAX): HotCoinCard[] {
   const seen = new Set<string>();
   return coins
     .filter((coin) => !seen.has(coin.address) && seen.add(coin.address))
@@ -182,6 +200,7 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
       sparkTrend: coin.sparkTrend,
       value: coin.marketCap,
       change: coin.change,
+      ...(coin.trade && { trade: coin.trade }),
       label: [
         coin.name,
         coin.symbol,
@@ -204,7 +223,7 @@ export function showsHot(term: string, topic: SearchTopic): boolean {
 
 /** A found coin's market cap, and its move with what it covers when that is less than a day. */
 export function listedFigures(market: DatedMarket | null) {
-  const move = changeView(market?.change_24h_bps ?? null);
+  const move = changeView(market ? ownDayBps(market) : null);
   const period = market ? shorterPeriod(market, "24h", market.readAtMs) : undefined;
   return { cap: searchMarketCap(market), change: move && { ...move, ...(period && { period }) } };
 }
@@ -225,6 +244,7 @@ export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string
     sub: coin.symbol,
     label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, match && change ? `${change.text} over ${movePeriod(match, "24h", match.readAtMs)}` : null].filter(Boolean).join(", "),
     ...(cap || change ? { figures: { value: cap ?? "", change } } : {}),
+    ...("trade" in coin && coin.trade && { trade: coin.trade }),
   };
 }
 
@@ -327,7 +347,7 @@ export function panelGroups({ raw, topic, recents, coins, people, posts, answere
   const all = topic === "all";
   const limit = coinRowLimit(topic);
   const groups: SearchPanelGroup[] = [];
-  if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
+  if (!term) groups.push({ id: RECENT_GROUP, title: "Recent", rows: recentRows(recents, topic) });
   const below = answered || !all;
   const coinGroup = { id: "coins", title: "Coins", rows: term && (all || topic === "coins") ? coins : [] };
   const peopleGroup = { id: "people", title: "People", rows: all || topic === "people" ? withWallet(raw, below ? people : []).slice(0, all ? 3 : limit) : [] };
@@ -337,15 +357,13 @@ export function panelGroups({ raw, topic, recents, coins, people, posts, answere
 }
 
 /**
- * Each option's id ("group/key"), in the order the highlight walks them: the Hot cards first,
- * where they show, then the rows. A coin can sit under Hot and Recent at once, so the group
+ * Each option's id ("group/key"), in the order the highlight walks them: Recent, the Hot cards
+ * where they show, then the other rows. A coin can sit under Hot and Recent at once, so the group
  * is part of the id.
  */
 export function panelRowIds(groups: readonly SearchPanelGroup[], hot: readonly HotCoinCard[] = []): string[] {
-  return [
-    ...hot.map((coin) => `${HOT_GROUP}/${coin.key}`),
-    ...groups.flatMap((group) => group.rows.map((row) => `${group.id}/${row.key}`)),
-  ];
+  const rows = groups.flatMap((group) => group.rows.map((row) => `${group.id}/${row.key}`));
+  return rows.toSpliced(hotStart(groups), 0, ...hot.map((coin) => `${HOT_GROUP}/${coin.key}`));
 }
 
 /** The group id the Hot cards are numbered under. */
@@ -372,11 +390,16 @@ function isRow(value: unknown): value is SearchPanelRow {
     && typeof face === "object" && face !== null && face.kind === "coin";
 }
 
+/** A kept coin's Buy stands only when it reads whole and names that coin. */
+function keptTrade({ trade, ...row }: SearchPanelRow): SearchPanelRow {
+  return isTradeCoin(trade) && row.key === `c:${trade.coin_type}` ? { ...row, trade } : row;
+}
+
 /** The coins kept on this device; anything else there is left out. */
 export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(PICKS_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter(isRow).slice(0, PICKS_MAX) : [];
+    return Array.isArray(parsed) ? parsed.filter(isRow).slice(0, PICKS_MAX).map(keptTrade) : [];
   } catch {
     return [];
   }
@@ -387,7 +410,8 @@ export function rememberPick(storage: PickStorage | null, picks: readonly Search
   if (!row.key.startsWith("c:")) return [...picks];
   const kept: SearchPanelRow = { key: row.key, href: row.href, face: row.face, name: row.name, sub: row.sub, label: `${row.name}, ${row.sub}`,
     // The one stage that never changes.
-    ...(row.kind === "graduated" && { kind: row.kind }) };
+    ...(row.kind === "graduated" && { kind: row.kind }),
+    ...(row.trade && { trade: { ...row.trade, usd_price: null } }) };
   const next = [kept, ...picks.filter((pick) => pick.key !== row.key)].slice(0, PICKS_MAX);
   try {
     storage?.setItem(PICKS_KEY, JSON.stringify(next));
@@ -410,6 +434,7 @@ export function pickedListing(pick: SearchPanelRow): SearchCoinListing | null {
     key: coinType, coinType, name: pick.name, symbol: pick.sub, iconUrl: pick.face.src ?? null, usdPrice: null,
     // A sale coin's page is its sale's, and its market is read by that id.
     presaleId: pick.href.startsWith(SALE_PAGE) ? pick.href.slice(SALE_PAGE.length) : null,
+    ...(pick.trade && { trade: pick.trade }),
   };
 }
 

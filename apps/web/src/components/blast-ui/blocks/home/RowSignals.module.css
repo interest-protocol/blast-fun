@@ -18,7 +18,8 @@
 }
 .counts { display:flex; gap:.25rem; color:var(--up); }
 .counts .sells { color:var(--down); }
-[data-density="focus"] .signals { display:none; }
+/* Focus draws the line alone. */
+[data-density="focus"] .counts { display:none; }
 :global(.lr2) > .signals {
   flex-direction:column-reverse;
   justify-content:center;
@@ -39,6 +40,5 @@
     [data-desktop-home] .signals.signals > svg { width:3.25rem; height:1rem; }
   }
 }
-[data-density="focus"] [data-desktop-home] .signals { display:none; }
 
 .empty { color:var(--muted); font-size:.75rem; }

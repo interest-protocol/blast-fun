@@ -30,7 +30,6 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useReadWhileOpen } from "#web/lib/use-read-while-open.ts";
 import { swapDock } from "#web/components/blast-ui/blocks/home/swap/swap-dock.tsx";
 import type { PickerFeedback, SwapDialogView, SwapPicker, SwapSide, SwapSteps } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
-import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -52,7 +51,7 @@ import { boardCoins } from "../desktop/desktop-home-model.ts";
 import { useHomeTradingWallet } from "../use-trading-portfolio.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
-import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
+import { EMPTY_TRADE_AMOUNT, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, affordsOpening, canPickCoin, canPress, choosePair, heldSui, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SEARCH_ROWS, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, unheldCoin, usdFigure,
@@ -196,12 +195,12 @@ export function SwapSession(props: SwapSessionProps) {
       setPair(next);
       if (next.pay.coinType !== pair.pay.coinType) {
         const opens = switchedAmount(next, route.direction);
-        setField(typedAmount(opens, next.pay.decimals), opens !== "");
+        setField(typedAmount(opens), opens !== "");
       }
     };
     return (
       <Suspense fallback={<SwapLoading state={state} />}>
-        <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${turn}:${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
+        <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${turn}:${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount(""))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
           {(controls) => <SwapView controls={controls} state={state} />}
         </CurveSwap>
       </Suspense>
@@ -237,7 +236,7 @@ function useSuggestion({ starts, paysSui, address, active, held, known }: Readon
 /** The two coins and the amount. The trader sets them; a sale that starts trading and a wallet that leaves change them too. */
 function usePair({ request, held, known, active, ...trader }: Pick<ViewState, "request" | "held" | "active"> & Trader & Readonly<{ /** The wallet's coins are read. */ known: boolean }>) {
   const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
-  const [field, showField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
+  const [field, showField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : ""));
   const { suggest, tooMuch } = useSuggestion({ starts: field.typed === OPEN_AMOUNT, paysSui: chosen.pay.coinType === SUI_COIN_TYPE, address: trader.address, active, held, known });
   if (tooMuch) showField(EMPTY_TRADE_AMOUNT);
   const [buyingSale, setBuyingSale] = useState(false);
@@ -246,12 +245,12 @@ function usePair({ request, held, known, active, ...trader }: Pick<ViewState, "r
     // The coin trades now, and the pair is an ordinary one.
     setPair(pair);
     // The trader was typing in the presale's form: an older amount of Swap's own must not appear under a live button.
-    showField(typedAmount("", pair.pay.decimals));
+    showField(typedAmount(""));
   }
   const { left, another, turn } = useWalletTurn(trader, active);
   // The coins stay. What the last wallet held, and a Max of it, say nothing about the next one.
   if (left) setPair({ ...pair, pay: unheldCoin(pair.pay), get: pair.get && unheldCoin(pair.get) });
-  if (another || (left && field.mode !== "typed")) showField(typedAmount("", pair.pay.decimals));
+  if (another || (left && field.whole)) showField(typedAmount(""));
   /** `opens`: the amount is the board's, not the trader's. */
   const setField = (next: TradeAmount, opens = false) => {
     showField(next);
@@ -423,7 +422,7 @@ function waitingControls(pair: SwapPair): SwapControls {
   return {
     cta: { label: "", enabled: false, busy: false, action: "trade" },
     successful: false, waiting: false, review: null, quoteError: null, rows: { facts: NO_FACTS }, reading: pair.get !== null,
-    locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false, usesExactBalance: false,
+    locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false,
     panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
   };
 }
@@ -491,7 +490,7 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
     if (coin === null) return;
     const next = choosePair(pair, side, coin);
     setPair(next.pair);
-    if (next.clear) setField(typedAmount("", next.pair.pay.decimals));
+    if (next.clear) setField(typedAmount(""));
     onRecent(coin);
     setPicking(null);
   };
@@ -529,12 +528,12 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
   return state.children({
     view,
     form: sale && <SwapPresale sale={sale} state={state} />,
-    onAmount: (text) => setField(typedAmount(text, controls.inCoin.decimals)),
+    onAmount: (text) => setField(typedAmount(text)),
     onBack: () => setPicking(null),
     onChoose: choose,
     onFlip: () => { if (!view.flip.off) controls.flip(); },
     onPick: (side) => { if (canPick(side)) setPicking({ side, query: "" }); },
-    onPreset: (pick) => setField(presetField(pick, controls.inCoin, controls.usesExactBalance)),
+    onPreset: (pick) => setField(pick === null ? EMPTY_TRADE_AMOUNT : sellPresetAmount(pick, controls.inCoin)),
     onPress,
     onQuery: (text) => setPicking((current) => current && { ...current, query: text }),
     onQueryEnter: () => {
@@ -602,13 +601,6 @@ function useSettledQuery(text: string, enabled: boolean): string {
     return () => clearTimeout(timer);
   }, [next]);
   return next === "" ? "" : settled;
-}
-
-/** V1's preset rule: Max of an exact balance is that balance, fixed. */
-function presetField(value: AmountPick, coin: WalletCoinView, exact: boolean): TradeAmount {
-  const preset = sellPresetAmount(value, coin);
-  if (!exact || preset.mode !== "all") return preset;
-  return exactMaxAmount(coin);
 }
 
 /** The bought coin's price line: the screen's live figure, else the coin's own, else one USD quote. */

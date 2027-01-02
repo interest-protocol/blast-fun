@@ -1,0 +1,53 @@
+/* The last trade's size, beside the price it moved. It takes no room and no press. */
+[data-blast-ui] .rise {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--up);
+  font-size: .9375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.25rem;
+  letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+[data-blast-ui] .rise[data-side="sell"] { color: var(--down); }
+/* From $100, and once more for the largest. */
+[data-blast-ui] .rise[data-tier="big"] { font-size: 1.0625rem; font-weight: 700; }
+[data-blast-ui] .rise[data-tier="huge"] { font-size: 1.1875rem; font-weight: 750; }
+
+/* The figure it belongs to takes its colour while it is there. On a card the figure reads it: it says which part it is. */
+[data-blast-ui] :has(> .rise) { position: relative; }
+[data-blast-ui] :has(> .rise[data-side="buy"]) { --traded: var(--up); }
+[data-blast-ui] :has(> .rise[data-side="sell"]) { --traded: var(--down); }
+[data-blast-ui] :is(:global(.lr-mc), :global([role="cell"]) > span):has(> .rise) { color: var(--traded); }
+
+/* On a row it ends where the price begins, or where the price's caution mark does. The price line behind it steps back. */
+[data-blast-ui] :is(:global(.lr-mc), :global([role="cell"]) > span) > .rise { inset-inline-end: calc(100% + .5rem); }
+[data-blast-ui] :is(:global(.lr-mc), :global([role="cell"]) > span):has(> .rise):has(svg) > .rise { inset-inline-end: calc(100% + 1.5rem); }
+[data-blast-ui] :is(:global(.k-row), :global(.tr-r)):has(.rise) > :is([data-signals], :global(.tr-sp)) { opacity: .15; }
+
+/* On a card the price stands at one end of its line and the change at the other. The change makes way. */
+[data-blast-ui] .rise[data-over] { flex-direction: row-reverse; align-items: center; gap: .25rem; }
+[data-blast-ui] :has(> .rise[data-over]) { --beside-trade: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-blast-motion="Full"]) [data-blast-ui] .rise { animation: rise 1.5s linear both; }
+  :global(html[data-blast-motion="Full"]) [data-blast-ui] .rise[data-slow] { animation-duration: 3s; }
+  /* The class they never have is there because each rule must name one of this file's own. */
+  [data-blast-ui] :is([data-signals], :global(.tr-sp)):not(.rise) { transition: opacity var(--t2) var(--ease-std); }
+  /* The coin's picture nods with its trade. */
+  :global(html[data-blast-motion="Full"]) [data-blast-ui] :is(:global(.lr2), :global(.m-qbw)):has(.rise) [data-coin-tile] { animation: nod var(--t4) ease-out; }
+}
+@keyframes rise {
+  0% { opacity: 0; transform: translateY(.5rem); animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+  18% { opacity: 1; transform: none; }
+  70% { opacity: 1; transform: none; animation-timing-function: ease-in; }
+  to { opacity: 0; transform: translateY(-.25rem); }
+}
+@keyframes nod { 40% { scale: 1.06; } }

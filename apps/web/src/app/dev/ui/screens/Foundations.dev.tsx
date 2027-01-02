@@ -9,7 +9,7 @@ import { capturedLanes } from "./home-snapshot.dev.tsx";
 import styles from "./screens.module.css";
 
 const colors = ["bg", "card", "ink", "market-detail", "pink-text", "up", "down"] as const;
-const coins = capturedLanes[0]![2].slice(0, 2);
+const coins = capturedLanes[0]![1].slice(0, 2);
 const rows = coins.map((coin) => ({ coin, lane: "new" as const }));
 
 type Measured = readonly [label: string, size: string, line: string, weight: string];
@@ -38,7 +38,7 @@ function TypeSample({ phone = false }: Readonly<{ phone?: boolean }>) {
     <section className={styles.typeSample}>
       <h3>{phone ? "Phone" : "Desktop"}</h3>
       <div ref={block}>
-        {phone ? <RowsExample rows={rows} /> : <LaneExample coins={coins} lane="new" title="New" />}
+        {phone ? <RowsExample rows={rows} /> : <LaneExample coins={coins} lane="new" />}
       </div>
       <table className={styles.typeTable}>
         <colgroup><col className={styles.roleColumn} /><col /><col /><col /></colgroup>

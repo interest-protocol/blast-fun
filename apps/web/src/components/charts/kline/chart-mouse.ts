@@ -9,15 +9,23 @@ const PLACED_MS = 500;
 /** Whether the last press took hold of one of the viewer's drawings, for the plot to leave that press to it. */
 export function drawingPointer() {
   let held = false;
+  // Until the next press: a double click tells of itself once its second press is already let go.
+  let hit = false;
   let placedAt = -Infinity;
+  let drop = () => {};
   return {
+    /** A second finger or a call broke the press off: the drawing goes back to where it was. */
+    breakOff() { if (held) drop(); held = false; },
+    onBreakOff(tell: () => void) { drop = tell; return () => { drop = () => {}; }; },
     /** A press begins, before the library finds what is under it: a hover can be stale once the wheel moved the plot. */
-    press() { held = false; },
-    hold() { held = true; },
+    press() { held = hit = false; },
+    hold() { held = hit = true; },
     placed() { placedAt = performance.now(); },
+    /** Let go, and kept where it was put. */
+    release() { held = false; },
     holds: () => held,
     /** The press was on a drawing, or placed its last point. */
-    busy: () => held || performance.now() - placedAt < PLACED_MS,
+    busy: () => hit || performance.now() - placedAt < PLACED_MS,
   };
 }
 export type DrawingPointer = ReturnType<typeof drawingPointer>;
@@ -29,27 +37,32 @@ type MouseControls = {
   price: (range: AxisRange | null) => void;
   reset: () => void;
   navigated: () => void;
+  zoomedAtRight: () => void;
 };
 
 function markAt(event: Event) {
   return event.target instanceof Element && event.target.closest('[data-traders], [data-chart-signal], [data-chart-last-trade="candle"]');
 }
 
-export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, currentPrice, minSpacing, price, reset, navigated }: MouseControls) {
+export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, currentPrice, minSpacing, price, reset, navigated, zoomedAtRight }: MouseControls) {
   const plot = chart.getDom("candle_pane", "main")!;
   const stage = host.parentElement!;
   const { min, max } = chart.getLayoutOptions().barSpaceLimit;
   const unbindWheel = bindChartWheel(stage, {
     capture: true,
-    accepts: event => host.contains(event.target as Node) || !!markAt(event),
+    accepts: event => host.contains(event.target as Node) || !!markAt(event)
+      || (event.target instanceof Element && !!event.target.closest("[data-chart-legend]")),
     pan(pixels) { chart.scrollByDistance(-pixels); navigated(); },
     zoom(pixels, clientX) {
-      const x = pointerX(clientX, plot.getBoundingClientRect().left) ?? plot.clientWidth / 2;
+      // Keep the live gutter fixed. In history the right offset is zero.
+      const x = clientX === null
+        ? (chart.getSize("candle_pane", "main")?.width ?? plot.clientWidth) - chart.getOffsetRightDistance()
+        : pointerX(clientX, plot.getBoundingClientRect().left) ?? plot.clientWidth / 2;
       const before = chart.getBarSpace().bar;
       const factor = zoomFactor(pixels, before / minSpacing());
       const margin = 1e-10;
       const limit = factor < 1 ? max : min;
-      if (factor === 1 || Math.abs(before - limit) <= margin) return;
+      if (factor === 1 || Math.abs(before - limit) <= margin) return false;
       const anchor = { x, y: 0 };
       const scale = Math.min(max / before, 1 / factor);
       chart.zoomAtCoordinate(scale, anchor);
@@ -58,7 +71,9 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
         const inside = factor < 1 ? max - margin : min + margin;
         chart.zoomAtCoordinate(inside / before, anchor);
       }
-      if (chart.getBarSpace().bar !== before) navigated();
+      if (chart.getBarSpace().bar === before) return false;
+      if (clientX === null) zoomedAtRight();
+      else navigated();
     },
   });
   // Only count native zoom/scroll actions during a gesture. A data write can emit them too.
@@ -124,15 +139,15 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
     // The price tag can differ from the close of an old candle. Use it only inside both axes.
     const now = scaling && chart.getVisibleRange().realTo >= chart.getDataList().length ? currentPrice() : null;
     const start = now !== null && now >= range.from && now <= range.to
-      ? height * (range.to - now) / range.range : event.clientY - plot.getBoundingClientRect().top;
-    const minimum = Math.min(range.range, axis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8);
+      ? height * (range.realTo - (axis.valueToRealValue?.(now, { range }) ?? now)) / range.realRange : event.clientY - plot.getBoundingClientRect().top;
+    const minimum = Math.min(range.realRange, axis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8);
     const place = (from: typeof range, y: number, span: number) => {
-      const next = priceRangeAt(from, start, y, height, span);
+      const next = priceRangeAt(from, start, y, height, span, axis);
       if (next) price(next);
     };
     if (scaling) {
       event.stopPropagation();
-      return (_, dy) => place(range, start, Math.max(minimum, range.range * Math.exp(dy / height)));
+      return (_, dy) => place(range, start, Math.max(minimum, range.realRange * Math.exp(dy / height)));
     }
     let previous = 0;
     // Prices can rescale during the sideways part. Move them from where they stand when they start to follow.
@@ -150,7 +165,7 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
       if (dx !== previous) chart.scrollByDistance(dx - previous);
       previous = dx;
       navigated();
-      if (pricePane && held) place(held, start + (priceTravel ?? 0), held.range);
+      if (pricePane && held) place(held, start + (priceTravel ?? 0), held.realRange);
     };
   }, event => {
     if (onAxis(event)) price(null);

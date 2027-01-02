@@ -112,7 +112,6 @@ export const queryKeys = {
   appHome: (window: string) => [ROOT, "public", "app-home", window] as const,
   home: {
     all: [ROOT, "public", "home"] as const,
-    holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
     /** `GET /api/launchpad/theses`: the theses written on a launch before its coin had the one box. */
     launchTheses: (launchId: string) => [ROOT, "public", "home", "launch-theses", launchId] as const,
     /** `GET /api/social/home/theses?feed=`: the theses over every coin, on one, or by one author. */
@@ -128,6 +127,8 @@ export const queryKeys = {
     thread: (presaleId: string, window: string) => [ROOT, "public", "home", "thread", presaleId, window] as const,
     discussion: (presaleId: string) => [ROOT, "public", "home", "discussion", presaleId] as const,
     traders: (window: string) => [ROOT, "public", "home", "traders", window] as const,
+    /** `GET /api/social/home/activity-stream`: the day's newest trades across every coin. */
+    liveTrades: [ROOT, "public", "home", "live-trades"] as const,
   },
 
   /**
@@ -191,6 +192,8 @@ export const queryKeys = {
      */
     home: {
       all: [ROOT, "me", "home"] as const,
+      /** `GET /api/social/home/traders/week`: what the traders share with this viewer. */
+      weekTraders: (scope: string) => [ROOT, "me", "home", scope, "week-traders"] as const,
       following: (scope: string, window: string, page: number, limit: number) => [ROOT, "me", "home", scope, "following", window, page, limit] as const,
       /** The same source read page after page into one list (the app Home's Following filter on Trending). */
       followingPages: (scope: string, window: string, limit: number) => [ROOT, "me", "home", scope, "following-pages", window, limit] as const,
@@ -246,7 +249,9 @@ export const queryKeys = {
     /** `GET /api/social/me/home/theses/eligibility?coin=`: the position a thesis would carry, so a completed trade reads it again. */
     thesisEligibility: (scope: string, coinType: string) => [ROOT, "me", "portfolio", "thesis-eligibility", scope, coinType] as const,
     /** `GET /api/social/me/home/theses`: the theses of the people the account follows. */
-    thesesFollowing: { all: [ROOT, "me", "theses-following"] as const, list: (scope: string) => [ROOT, "me", "theses-following", scope] as const },
+    thesesFollowing: { all: [ROOT, "me", "theses-following"] as const, list: (scope: string, coin?: string) => [ROOT, "me", "theses-following", scope, ...(coin ? [coin] : [])] as const },
+    /** `GET /api/social/home/theses/holdings`: what the authors of these theses share with this viewer, amounts and all with `bags`; `scope` is empty when signed out. */
+    thesisHoldings: (scope: string, bags: boolean, thesisIds: readonly string[]) => [ROOT, "me", "thesis-holdings", scope, bags, thesisIds] as const,
     /** `GET /api/social/me/home/theses/eligibility`: when the account may post its next thesis. A post writes it, so it is read once a visit. */
     thesisTurn: (scope: string) => [ROOT, "me", "thesis-turn", scope] as const,
     /** The account's own thesis on its way out, a mutation: every box of the coin waits for it, not only the one it was sent from. */

@@ -189,10 +189,11 @@ export function sizedPersonTrades({ trades }: Pick<SizedTradesPage, "trades">, d
   });
 }
 
-/** `held` with the tape's trades of `min` or more, newest first: a tape holds only the coin's newest rows and rolls past them. */
+/** `held` with the tape's trades of `min` or more, newest first: a tape holds only the coin's newest rows and rolls past
+ * them. One that came with a name in place of a wallet is not kept: nothing would say any more that the name stands. */
 export function keepSizedTrades(held: readonly PersonTrade[], tape: readonly PersonTrade[], min: MinTradeSize): readonly PersonTrade[] {
   const known = new Set(held.map(trade => trade.id));
-  const fresh = tape.filter(trade => !known.has(trade.id) && clearsMinimum(trade, min));
+  const fresh = tape.filter(trade => trade.address !== null && !known.has(trade.id) && clearsMinimum(trade, min));
   if (!fresh.length) return held;
   return [...fresh, ...held].sort((a, b) => b.timestampMs - a.timestampMs).slice(0, KEPT_TRADES);
 }

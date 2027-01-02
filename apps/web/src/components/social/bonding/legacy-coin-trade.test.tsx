@@ -73,7 +73,7 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
   };
   assert.equal(dialog(), null);
   await open();
-  const input = dialog()?.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
+  const input = dialog()?.querySelector<HTMLInputElement>('input[data-keypad]');
   assert.ok(input);
   await act(async () => {
     setInputValue(input, "100");
@@ -96,5 +96,5 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
   assert.equal(send.mock.callCount(), 0, "the late quote must not reach signing");
   assert.equal(held?.signal?.aborted, true, "the executable quote request is cancelled");
   await open();
-  assert.equal(dialog()?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "100");
+  assert.equal(dialog()?.querySelector<HTMLInputElement>('input[data-keypad]')?.value, "100");
 });

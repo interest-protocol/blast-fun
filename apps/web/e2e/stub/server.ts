@@ -17,16 +17,16 @@ import type { HintSink } from "../../../../packages/server/src/lib/hint-subscrip
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { accountRoutes } from "./account-reads.ts";
-import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
+import { LANES, poolOf, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve, curveAfterBuy } from "./chain.ts";
-import { Board } from "./home-read.ts";
-import { coinMarketRoutes, nextCurveTrade, nextPoolTrade, setBusyChart } from "./coin-market.ts";
+import { Board, type QuietCoin } from "./home-read.ts";
+import { coinMarketRoutes, nextCurveTrade, nextPoolTrade, sentTradesFrame, forgetSentTrades, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
 import { pageRoutes } from "./page-reads.ts";
-import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
+import { readRoutes, resetReads, setPortfolioDust, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
 import { resetTheses, thesisRoutes } from "./theses.ts";
 import { resetTrades, tradeLog, tradeRoutes } from "./trades.ts";
@@ -146,6 +146,7 @@ const live: StubLive = {
     const coin = board.bySymbol(symbol);
     checkpoint++;
     const id = activityId ?? `${checkpoint}:0:${coin.n}:0`;
+    board.trades.unshift({ id, n: coin.n, side, sui, usd: usd ?? sui * 3.2, actor, atMs: Date.now() });
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2), fees });
     return id;
   },
@@ -286,6 +287,15 @@ function stubRank({ symbols, splits, volumes }: ControlBody): Response {
   return json({ ok: true });
 }
 
+/** Another wallet's buy on a coin's curve, as the coin's own page hears it. */
+function curveTrade(body: Record<string, unknown>) {
+  const symbol = String(body.symbol), reserves = curveAfterBuy(board, symbol, BigInt(String(body.quoteAmount)));
+  if (!reserves) return json({ moved: false }, 400);
+  const now = Date.now(), { trade, summary } = nextCurveTrade(board.bySymbol(symbol), now, reserves), { cursor, checkpoint: at, pool_key } = trade;
+  receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade, summary });
+  return json({ moved: true });
+}
+
 /** Spec control: loopback HTTP, JSON in and out. */
 async function control(request: Request, path: string): Promise<Response> {
   const body = request.method === "POST" ? (await request.json().catch(() => ({}))) as ControlBody : {} as ControlBody;
@@ -310,6 +320,7 @@ async function control(request: Request, path: string): Promise<Response> {
       resetFullnode();
       setPortfolioEmpty(false);
       setBusyChart(null);
+      forgetSentTrades();
       return json({ ok: true });
     case "mode":
       if (body.mode !== undefined) board.freeze = body.mode === "freeze";
@@ -318,22 +329,33 @@ async function control(request: Request, path: string): Promise<Response> {
       return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "pool-trade": {
-      const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string };
-      const now = Date.now(), trade = nextPoolTrade(board.bySymbol(symbol), now, input), { cursor, checkpoint: at, pool_key } = trade;
+      const { symbol, counted = true, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string; move?: number; counted?: boolean };
+      const now = Date.now(), coin = board.bySymbol(symbol), trade = nextPoolTrade(coin, now, input), { cursor, checkpoint: at, pool_key } = trade;
       receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
+      if (counted) receive({ ...sentTradesFrame(coin, { checkpoint: at, timestamp_ms: now, pool_key }), provenance: provenance(at, now) });
       return json({ ok: true });
     }
-    case "curve-trade": {
-      const reserves = curveAfterBuy(board, String(body.symbol), BigInt(String(body.quoteAmount)));
-      if (!reserves) return json({ moved: false }, 400);
-      const now = Date.now(), { trade, summary } = nextCurveTrade(board.bySymbol(String(body.symbol)), now, reserves), { cursor, checkpoint: at, pool_key } = trade;
-      receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade, summary });
-      return json({ moved: true });
-    }
+    case "curve-trade": return curveTrade(body);
     case "tick": return json(live.tick(body as never));
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
+    case "graduate": {
+      // As the backend does it: the curve's own frame says it closed, and the next publication, seconds later, seats the coin in Graduated.
+      const curve = poolOf(board.bySymbol(String(body.symbol)));
+      const now = Date.now(), at = ++checkpoint;
+      receive({ type: "lifecycle", cursor: `${at}:0:0:0`, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key: curve, lifecycle: "migrated" });
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      board.graduate(String(body.symbol));
+      checkpoint++;
+      lanesRevision++;
+      lanesListener?.(lanesSnapshot());
+      return json({ ok: true });
+    }
     case "boost": board.boosts.set(board.bySymbol(String(body.symbol)).n, Date.now() + Number(body.forMs)); return json({ ok: true });
+    case "quiet": board.quiet.set(board.bySymbol(String(body.symbol)).n, body.coin as QuietCoin);
+      lanesRevision++;
+      lanesListener?.(lanesSnapshot());
+      return json({ ok: true });
     case "advance-curve": {
       const moved = advanceCurve(board, String(body.symbol), BigInt(String(body.quoteAmount)));
       return json({ moved }, moved ? 200 : 400);
@@ -342,7 +364,7 @@ async function control(request: Request, path: string): Promise<Response> {
     case "trades": return json({ trades: tradeLog });
     case "fullnode": return json({ unanswered });
     case "busy-chart": setBusyChart(String(body.symbol)); return json({ ok: true });
-    case "portfolio": setPortfolioEmpty(Boolean(body.empty)); return json({ empty: Boolean(body.empty) });
+    case "portfolio": setPortfolioEmpty(Boolean(body.empty)); setPortfolioDust(Boolean(body.dust)); return json({ empty: Boolean(body.empty) });
     default: return json({ error: "unknown control" }, 404);
   }
 }

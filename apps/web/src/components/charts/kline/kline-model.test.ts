@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
-import { barReader } from "./candle-bars.ts";
+import { heikinAshi, INSPECTED_BARS, axisWith, barChanges, barFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, momentLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader, dollarBars, dollarPeak, provenHigh } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -12,12 +12,19 @@ function series(source: "curve" | "venue", candles: ReadonlyArray<[number, strin
     source,
     page: {
       poolKey: `${source}:0x1`, source, venue: source === "curve" ? "blast" : "cetus", interval: "1m", migration: null,
-      candles: candles.map(([bucketStart, open, high, low, close, volumeQuote]) => ({ bucketStart, open, high, low, close, volumeQuote, trades: 1 })),
+      candles: candles.map(([bucketStart, open, high, low, close, volumeQuote]) => ({ bucketStart, open, high, low, close, volumeQuote, trades: volumeQuote > 0n ? 2 : 0 })),
     },
   };
 }
 
 const bar = (timestamp: number, open: number, high: number, low: number, close: number, volume = 1): Bar => ({ timestamp, open, high, low, close, volume });
+
+/** The candles as drawn, without what each says of its own trades. */
+const plain = (bars: readonly (Bar | null)[]) => bars.map((item) => {
+  const rest: Partial<Record<keyof Bar, unknown>> = { ...item! };
+  delete rest.traded;
+  return rest;
+});
 
 test("a coin's bars are priced per whole token, in USD when the quote rate is known, and the migration bucket is one bar", () => {
   // SUI at 3.12 USDC is 0.00312 quote atoms per SUI atom (9 vs 6 decimals).
@@ -29,6 +36,25 @@ test("a coin's bars are priced per whole token, in USD when the quote rate is kn
   ], 9, 9, null);
   assert.deepEqual(joined, [bar(T0, 1, 4, 0.5, 3, 3), bar(T0 + MINUTE, 3, 3, 3, 3, 0)]);
 });
+
+for (const [interval, step] of [["15s", 15_000], ["30s", 30_000], ["30m", 1_800_000], ["12h", 43_200_000]] as const) {
+  test(`${interval} history and incoming trades share the same boundaries, OHLC and volume`, () => {
+    const start = Date.UTC(2026, 10, 26, 12);
+    const source = series("venue", [
+      [start, "1", "3", "1", "3", 2n],
+      [start + step - 1_000, "3", "4", "0.5", "2", 3n],
+      [start + step, "2", "5", "2", "5", 1n],
+    ]);
+    const history = klineBars([{ ...source, page: { ...source.page, interval: "1s" } }], 0, 0, null, interval);
+    assert.deepEqual(history, [bar(start, 1, 4, .5, 2, 5), bar(start + step, 2, 5, 2, 5)]);
+    assert.deepEqual(plain(foldTrades([bar(start, 1, 3, 1, 3, 2)], interval, [
+      { timestampMs: start + step - 3, price: 4, volume: 1 },
+      { timestampMs: start + step - 2, price: .5, volume: 1 },
+      { timestampMs: start + step - 1, price: 2, volume: 1 },
+      { timestampMs: start + step, price: 5, volume: 1 },
+    ])), history);
+  });
+}
 
 test("Live shows a quiet coin's last close from before the window as a flat bar at its start", () => {
   const quiet = { ...series("curve", []), carriedClose: { timestampMs: T0, price: "2" } };
@@ -87,8 +113,8 @@ test("a newer tail updates in place; changed history resets", () => {
 test("a trade extends its open bar or opens the next one at the previous close", () => {
   const bars = [bar(T0, 1, 2, 1, 2, 10)];
   assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4 }), bar(T0, 1, 2.5, 1, 2.5, 14));
-  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + MINUTE + 1, price: 1.5, volume: 3 }), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
-  assert.deepEqual(foldTrade(bars, "1s", { timestampMs: T0 + 1_500, price: 3, volume: 1 }), bar(T0 + 1_000, 2, 3, 2, 3, 1));
+  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + MINUTE + 1, price: 1.5, volume: 3 }), { ...bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3), traded: { high: 1.5, low: 1.5 } });
+  assert.deepEqual(foldTrade(bars, "1s", { timestampMs: T0 + 1_500, price: 3, volume: 1 }), { ...bar(T0 + 1_000, 2, 3, 2, 3, 1), traded: { high: 3, low: 3 } });
   assert.equal(foldTrade(bars, "1m", { timestampMs: T0 - 1, price: 9, volume: 1 }), null, "history already holds it");
   const counted = [{ ...bars[0]!, bought: 6 }];
   assert.equal(foldTrade(counted, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4, bought: 1.6 })?.bought, 7.6);
@@ -103,21 +129,22 @@ test("a trade extends its open bar or opens the next one at the previous close",
 test("every trade history has not caught up with stays on the open bars, in time order", () => {
   const history = [bar(T0, 1, 2, 1, 2, 10)];
   const trades = [{ timestampMs: T0 + 2_500, price: 1.5, volume: 2 }, { timestampMs: T0 + 1_200, price: 3, volume: 1 }];
-  assert.deepEqual(foldTrades(history, "1s", trades), [history[0]!, bar(T0 + 1_000, 2, 3, 2, 3, 1), bar(T0 + 2_000, 3, 3, 1.5, 1.5, 2)]);
+  assert.deepEqual(plain(foldTrades(history, "1s", trades)), [history[0]!, bar(T0 + 1_000, 2, 3, 2, 3, 1), bar(T0 + 2_000, 3, 3, 1.5, 1.5, 2)]);
   assert.deepEqual(foldTrades(history, "1m", trades), [bar(T0, 1, 3, 1, 1.5, 13)]);
   assert.equal(foldTrades(history, "1m", []), history);
 });
 
-test("a quiet coin's series is continuous: flat bars at the previous close through the current bucket, the newest buckets only", () => {
-  const M = 60_000;
-  const bar = (minute: number, close: number, volume = 1, open = close): Bar => ({ timestamp: minute * M, open, high: Math.max(open, close), low: Math.min(open, close), close, volume });
-  assert.deepEqual(fillGaps([bar(0, 2), bar(3, 5)], "1m", 5 * M + 30_000),
-    [bar(0, 2), bar(1, 2, 0), bar(2, 2, 0), bar(3, 5, 1, 2), bar(4, 5, 0), bar(5, 5, 0)], "each bar opens at the previous close and the tail runs to now");
-  assert.deepEqual(fillGaps([], "1m", 0), []);
-  assert.deepEqual(fillGaps([{ ...bar(0, 2), timestamp: 20_000 }, bar(1, 3)], "1m", M), [bar(0, 2), bar(1, 3, 1, 2)], "a carried close snaps to its bucket");
-  const sparse = fillGaps([bar(0, 1), bar(9, 2)], "1m", 9 * M, 4);
-  assert.deepEqual(sparse.map((row) => row.timestamp / M), [0, 6, 7, 8, 9], "only the newest buckets up to the cap are filled");
-  assert.equal(fillGaps([bar(0, 1), bar(MAX_FILLED_BARS * 3, 2)], "1m", MAX_FILLED_BARS * 3 * M).length, MAX_FILLED_BARS + 1);
+test("Live places traded seconds side by side across idle time, keeping exact times and flat-price trades", () => {
+  const first = bar(0, 2, 2, 2, 2, 1);
+  const flat = { ...first, timestamp: 3_000 };
+  const last = bar(2_000_000, 5, 5, 5, 5, 1);
+  const waiting = liveBars([first, flat]);
+  assert.deepEqual(waiting, [first, flat]);
+  const next = liveBars([first, flat, last]);
+  assert.deepEqual(next, [first, flat, { ...last, open: 2, low: 2, traded: { high: 5, low: 5 } }]);
+  assert.equal(barChanges(waiting, next).kind, "update");
+  assert.deepEqual(liveBars([]), []);
+  assert.deepEqual(liveBars([{ ...first, timestamp: 400 }, flat]), waiting, "a carried close snaps to its bucket");
 });
 
 test("an older quiet bucket the server fills later reloads the chart so the plot shows it", () => {
@@ -142,6 +169,9 @@ test("the readout counts four or more leading zeros and gives volume short", () 
 test("axis dates read as short local dates, and a label that would run off the plot is dropped", () => {
   const at = Date.UTC(2026, 10, 26, 14, 30);
   assert.equal(chartDate(at, "HH:mm", "UTC"), "14:30");
+  assert.equal(chartDate(at + 15_000, "HH:mm:ss", "UTC"), "14:30:15");
+  assert.match(chartDate(at + 30_000, "YYYY-MM-DD HH:mm:ss", "UTC"), /Nov 26.*14:30:30/);
+  assert.match(chartDate(at + 45_000, "MM-DD HH:mm:ss", "UTC"), /Nov 26.*14:30:45/);
   assert.match(chartDate(at, "MM-DD", "UTC"), /Nov 26/);
   assert.match(chartDate(at, "YYYY-MM-DD HH:mm", "UTC"), /Thu.*Nov 26.*14:30/);
   const ticks = [{ coord: 5, text: "01:00" }, { coord: 100, text: "05:00" }, { coord: 196, text: "Nov 26" }];
@@ -176,13 +206,18 @@ test("a floor volume bar is its share of the tallest bar in view, at least a pix
   assert.equal(floorBarHeight(5, 0, 60), 0, "a quiet view draws nothing");
 });
 
-test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on a 10K market cap", () => {
+test("a price that barely moves keeps an axis half a percent tall, and a real move fills it", () => {
   const tight = { from: 10_970, to: 10_979, range: 9, realFrom: 10_970, realTo: 10_979, realRange: 9, displayFrom: 10_970, displayTo: 10_979, displayRange: 9 };
   const steady = steadyAxisRange(tight);
-  assert.ok(Math.abs(steady.range - 10_974.5 * .02) < 1e-9 && Math.abs((steady.from + steady.to) / 2 - 10_974.5) < 1e-9);
+  assert.ok(Math.abs(steady.range - 10_974.5 * .005) < 1e-9 && Math.abs((steady.from + steady.to) / 2 - 10_974.5) < 1e-9);
   assert.equal(steady.displayRange, steady.range);
   const wide = { ...tight, from: 9_000, realFrom: 9_000, displayFrom: 9_000, range: 1_979, realRange: 1_979, displayRange: 1_979 };
   assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
+  assert.equal(steadyAxisRange(tight, LIVE_AXIS_SHARE), tight, "seconds charts fit a move below 0.1%");
+  const flat = { from: .55, to: .55, range: 0, realFrom: .55, realTo: .55, realRange: 0, displayFrom: .55, displayTo: .55, displayRange: 0 };
+  const quiet = steadyAxisRange(flat, LIVE_AXIS_SHARE);
+  assert.ok(Math.abs(quiet.range - .55 * .0005) < 1e-9, "a flat price keeps a five basis point window");
+  assert.ok(Math.abs((quiet.from + quiet.to) / 2 - .55) < 1e-9);
 });
 
 test("the price axis reaches the price now when the candles in view closed elsewhere", () => {
@@ -236,8 +271,19 @@ test("the current-price tag covers no axis label and no high or low mark", () =>
   assert.deepEqual(priceMarks(bars, 200, y, 100), { high: false, low: true }, "a close far above is drawn at the top edge, over the high mark");
 });
 
+test("the high mark never runs through the prices written over a phone's plot", () => {
+  const bars = [bar(T0, 100, 110, 95, 104), bar(T0 + MINUTE, 104, 106, 95.5, 100)];
+  const y = (top: number) => (value: number) => top + (110 - value) * 10;
+  assert.deepEqual(priceMarks(bars, null, y(36), 260, false, 36), { high: false, low: true });
+  assert.deepEqual(priceMarks(bars, null, y(48), 530, false, 36), { high: true, low: true }, "a tall plot leaves it a row");
+  assert.deepEqual(priceMarks(bars, null, y(8), 260), { high: true, low: true }, "nothing is written over a wide plot");
+});
+
 test("a held bar is faint only when nothing traded in it", () => {
   assert.equal(barTone({ open: 1, close: 1, volume: 0 }), "held", "a carried bucket");
+  assert.equal(barTone({ open: 1, close: 1, volume: 5 }, .99), "up");
+  assert.equal(barTone({ open: 1, close: 1, volume: 5 }, 1.01), "down");
+  assert.equal(barTone({ open: 1, close: 1, volume: 0 }, .99), "held");
   assert.equal(barTone({ open: 1, close: 1, volume: 5 }), "flat", "a trade at the last price is still a trade");
   assert.equal(barTone({ open: 1, close: 2, volume: 5 }), "up");
   assert.equal(barTone({ open: 2, close: 1, volume: 5 }), "down");
@@ -248,30 +294,11 @@ test("a few bars widen and sit mid-plot; many fill it from the right", () => {
   assert.deepEqual(barFit(612, 2), { space: 48, offset: 258 }, "two weekly candles");
   assert.deepEqual(barFit(612, 1), { space: 48, offset: 282 });
   assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
-  assert.deepEqual(barFit(612, 1_000), { space: 5, offset: 12 }, "dense histories keep readable candles and scroll");
-});
-
-test("a four-hour overview retains the first trade when all bars fit on a split desktop", () => {
-  const period = { type: "hour", span: 4 };
-  for (const [width, count] of [[374, 144], [501, 208]] as const) {
-    const { space, offset } = chartBarFit(width, 72, count, period);
-    assert.ok(offset >= 6 && width - 72 - offset - space * count >= 6, "both ends stay visible");
+  for (const [plot, space] of [[362, 5], [612, 5], [792, 6], [1312, 10]] as const) {
+    assert.deepEqual(barFit(plot, 130), barFit(plot, 20_000), "however long the history is, it opens as close");
+    assert.deepEqual(barFit(plot, 20_000), { space, offset: 12 }, `${plot} px: 130 candles, or fewer at 5 px each`);
   }
-  const wide = chartBarFit(374, 96, 144, period);
-  assert.ok(wide.space >= 1.5 && wide.offset >= 6 && 96 + 2 * wide.offset + 144 * wide.space <= 374);
-  const fit = chartBarFit(744, 72, 144, period);
-  assert.equal(fit.space * 144 + fit.offset, 660);
-  assert.equal(chartBarFit(744, 72, 144, { type: "day", span: 4 }).space, 5);
-  assert.equal(chartBarFit(744, 72, 144, { type: "hour", span: 1 }).space, 5);
-  assert.equal(chartBarFit(744, 72, 500, period).space, 5);
 });
-
-test("narrow plots retain readable candles without stretching sparse histories", () => {
-  assert.deepEqual(barFit(280, 134), { space: 2, offset: 12 }, "show the launch as well as the latest close");
-  assert.deepEqual(barFit(280, 1000), { space: 4, offset: 12 });
-  assert.deepEqual(barFit(280, 2), { space: 48, offset: 92 });
-});
-
 
 test("quiet initial windows show the last trade without removing elapsed buckets", () => {
   const bars = Array.from({ length: 1_000 }, (_, i) => ({ volume: i === 200 ? 1 : 0 }));
@@ -318,6 +345,12 @@ test("graduation keeps the time axis legible on a phone", () => {
   assert.equal(graduationLabelX(180, 322, [tick]), 180);
 });
 
+test("a trade pressed in the list always has its word on the time axis, over a timestamp if need be", () => {
+  const tick = { coord: 105, text: "12:15" };
+  assert.equal(momentLabelX(61, 322, [tick]), 51.5, "beside the timestamp while there is room");
+  assert.equal(momentLabelX(105, 322, [tick]), 105);
+  assert.equal(momentLabelX(2, 322, [{ coord: 30, text: "12:15" }]), 16, "never cut at an edge");
+});
 
 test("a crowded axis keeps every second number, and the same prices as it moves", () => {
   const ticks = (from: number, gap: number) => Array.from({ length: 10 }, (_, index) => ({ coord: 400 - index * gap, value: String(from + index * 10), text: "" }));
@@ -326,4 +359,109 @@ test("a crowded axis keeps every second number, and the same prices as it moves"
   assert.deepEqual(kept(970, 34), [980, 1_000, 1_020, 1_040, 1_060]);
   assert.equal(kept(960, 60).length, 10, "a roomy axis keeps them all");
   assert.equal(fewerTicks(ticks(960, 34).slice(0, 2)).length, 2, "two give the axis its scale");
+});
+
+test("the plot of a chart left open for hours is drawn again once it holds far more than its series", () => {
+  const second = (at: number): Bar => ({ timestamp: at * 1_000, open: 1, high: 1, low: 1, close: 1, volume: 1 });
+  const series = (from: number) => Array.from({ length: 300 }, (_, index) => second(from + index));
+  let shown: readonly Bar[] = series(0);
+  let redrawn = 0;
+  let longest = 0;
+  for (let from = 1; from <= 3_600; from++) {
+    const changes = barChanges(shown, series(from));
+    if (changes.kind === "reset") redrawn++;
+    shown = changes.kind === "reset" ? series(from) : changes.kept;
+    longest = Math.max(longest, shown.length);
+  }
+  assert.ok(longest <= 1_200, `${longest} bars held`);
+  assert.ok(redrawn <= 4, `${redrawn} redraws in an hour`);
+});
+
+test("nothing carries from the curve to the pool, or over a trade without a price, into any candle", () => {
+  const curve = bar(T0, 1, 1, 1, 1, 1);
+  const pool = { ...bar(T0 + 9_000, 9, 9, 9, 9, 1), starts: true as const };
+  const next = bar(T0 + 20_000, 8, 8, 8, 8, 1);
+  const own = [curve, pool];
+  assert.deepEqual(liveBars(own), own);
+  assert.deepEqual(heikinAshi(liveBars(own)), own, "an averaged candle holds only the pool's prices");
+  assert.equal(liveBars([...own, next])[2]!.open, 9, "the pool's own candles still connect");
+  assert.equal(foldTrade(own, "1s", { timestampMs: next.timestamp, price: 8, volume: 1 })!.open, 9);
+  const moved = T0 + 5_000;
+  const both = bar(moved, 1, 9, 1, 9, 2);
+  assert.deepEqual(heikinAshi([curve, both, next], moved), [curve, both, next], "a candle of both pools is not averaged");
+  assert.deepEqual(heikinAshi([next], moved, both), [next]);
+  assert.equal(heikinAshi([both, next])[1]!.open, (5 + 5) / 2);
+  const lost = [{ ...curve, breaks: true as const }, bar(T0 + 9_000, 9, 9, 9, 9, 1)];
+  assert.deepEqual(heikinAshi(liveBars(lost)), lost);
+  assert.deepEqual(dollarBars([{ ...lost[0]!, rate: 2, trades: 1 }, { ...lost[1]!, rate: 2, trades: 1 }], 2, 1).map(({ open, close, breaks }) => [open, close, breaks]), [[2, 2, true], [18, 18, undefined]]);
+  assert.equal(barChanges([curve], lost).kind, "update", "the newest candle learns it without a redraw");
+});
+
+test("the pool starts at its own first trade, and a bucket it shares with the curve does not", () => {
+  const read = barReader(0, 0, "1m");
+  const starts = (sources: Parameters<typeof read>[0]) => read(sources).map((item) => item.starts ?? false);
+  const curve = series("curve", [[T0, "1", "5", "1", "5", 1n]]);
+  const venue = series("venue", [[T0 + MINUTE, "5", "5", "3", "3", 1n], [T0 + 2 * MINUTE, "3", "3", "3", "3", 1n]]);
+  assert.deepEqual(starts([venue]), [false, false], "a coin that never had a curve here has nothing to part");
+  assert.deepEqual(starts([curve, venue]), [false, true, false]);
+  assert.deepEqual(starts([curve, { ...venue, carriedClose: { timestampMs: T0 + 30_000, price: "3" } }]), [false, true, false, false], "a close carried in already is the pool's");
+  assert.deepEqual(starts([curve, series("venue", [[T0, "5", "5", "3", "3", 1n]])]), [false], "the curve opened it");
+});
+
+test("a pool that opens at the curve's last price traded there, and an open the curve carried in did not", () => {
+  const rated = (at: number, open: number, high: number, low: number, close: number, rate: number) => ({ ...bar(at, open, high, low, close), rate, trades: 2 });
+  const curve = rated(T0, 1, 5, 1, 5, 1);
+  const opened = { ...rated(T0 + MINUTE, 5, 5, 3, 3, 1.01), starts: true as const };
+  const usd = (bars: Parameters<typeof dollarBars>[0]) => dollarBars(bars, 1, 1);
+  assert.equal(usd([curve, opened])[1]!.high, 5.05);
+  assert.equal(provenHigh(usd([curve, opened]), true, true, null), 5.05);
+  const shared = rated(T0 + MINUTE, 5, 5, 3, 3, 1.01);
+  assert.equal(usd([curve, shared])[1]!.high, 5);
+  assert.equal(provenHigh(usd([curve, shared]), true, true, null), 5, "both pools in one bucket: the open is the curve's close before it");
+  assert.equal(dollarPeak([curve, opened], true)!.usd, 5.05, "the lifetime high counts it too");
+  assert.equal(dollarPeak([curve, shared], true)!.usd, 5);
+});
+
+test("a live trade without a price draws nothing and parts the candles around it", () => {
+  const first = bar(T0, 1, 1, 1, 1);
+  const at = (seconds: number, price: number | null) => ({ timestampMs: T0 + seconds * 1_000, price, volume: price ? 1 : 0 });
+  assert.deepEqual(foldTrades([first], "1s", [at(2, null)]), [{ ...first, breaks: true }]);
+  assert.deepEqual(foldTrades([first], "1s", [at(5, 9), at(2, null)]), [{ ...first, breaks: true }, bar(T0 + 5_000, 9, 9, 9, 9)]);
+  assert.deepEqual(foldTrades([], "1s", [at(2, null)]), []);
+  assert.deepEqual(foldTrades([first], "1s", [at(-2, null)]), [first], "one before the newest candle is history");
+});
+
+test("Heikin Ashi carries the prior average across quiet seconds, never across missing data or migration", () => {
+  const first = { timestamp: T0, open: 1, high: 6, low: 1, close: 4, volume: 2 };
+  const last = { timestamp: T0 + MINUTE, open: 8, high: 8, low: 8, close: 8, volume: 1 };
+  const plotted = heikinAshi([first, last]);
+  assert.deepEqual(plotted, [{ ...first, open: 2.5, close: 3 }, { ...last, open: 2.75, low: 2.75 }]);
+  assert.deepEqual(heikinAshi([last], undefined, plotted[0]), plotted.slice(1));
+  assert.deepEqual(heikinAshi([first, last], last.timestamp)[1], last);
+  for (const gap of [{ ...first, volume: 0 }, { ...first, unseen: true as const }]) {
+    assert.deepEqual(heikinAshi([gap, last]), [gap, last]);
+    assert.deepEqual(heikinAshi([last], undefined, gap), [last]);
+  }
+});
+
+test("a joined open is never told as a traded high or low, in either unit or on the marks", () => {
+  // A second's one trade at 1 after 3, and SUI from $1 to $2 meanwhile.
+  const before = { ...bar(T0, 3, 3, 3, 3), rate: 1, trades: 1 };
+  const after = { ...bar(T0 + 90 * MINUTE, 1, 1, 1, 1), rate: 2, trades: 1 };
+  const [, live] = liveBars([before, after]);
+  assert.deepEqual([live!.open, live!.high, live!.low, live!.close, live!.traded, live!.volume], [3, 3, 1, 1, { high: 1, low: 1 }, 1]);
+  const [, usd] = dollarBars([before, live!], 2, 1);
+  assert.deepEqual([usd!.open, usd!.high, usd!.low, usd!.close, usd!.traded], [3, 3, 2, 2, { high: 2, low: 2 }]);
+  const y = (value: number) => 200 - value * 50;
+  assert.deepEqual(priceMarks([usd!], null, y, 400), { high: false, low: true }, "the candle it came from is out of view");
+  assert.deepEqual(priceMarks([before, usd!], null, y, 400), { high: true, low: true }, "a trade in view did reach it");
+  assert.equal(heikinAshi([before, live!])[1]!.traded, undefined, "an average is nobody's trade");
+  const more = foldTrade([before, live!], "1s", { timestampMs: after.timestamp + 5, price: 2, volume: 1 })!;
+  assert.deepEqual([more.high, more.low, more.traded], [3, 1, { high: 2, low: 1 }]);
+});
+
+test("a chart left on older candles keeps its place for a long time, but not every bar since", () => {
+  const bars = Array.from({ length: INSPECTED_BARS + 300 }, (_, i) => bar(T0 + i * 1_000, 1, 1, 1, 1, 1));
+  const after = (passed: number) => barChanges(bars, bars.slice(passed), true).kind;
+  assert.deepEqual([after(1_000), after(INSPECTED_BARS), after(INSPECTED_BARS + 1)], ["update", "update", "reset"]);
 });

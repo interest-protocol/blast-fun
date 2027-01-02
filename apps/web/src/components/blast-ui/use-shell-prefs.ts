@@ -12,10 +12,11 @@ import { EASE_IN_OUT, EASE_OUT, T2, T4 } from "./motion-tokens";
 import { SHELL_PHONE_QUERY } from "./nav";
 
 import {
+  applyShellPrefs,
   DEFAULT_SHELL_PREFS,
   readShellPrefs,
   SHELL_PREF_KEYS,
-  shellPrefAttributes,
+  TABLE_SIZE_VARS,
   shellPrefsFromAttributes,
   syncThemeColor,
   writeShellPref,
@@ -71,15 +72,22 @@ export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs
   writeShellPref(storage(), name, value);
   const root = blastUiRoot();
   const next = { ...snapshot(), [name]: value };
-  if (root) {
-    for (const [attribute, attributeValue] of Object.entries(shellPrefAttributes(next))) {
-      if (attributeValue === null) root.removeAttribute(attribute);
-      else root.setAttribute(attribute, attributeValue);
-    }
-  }
+  if (root) applyShellPrefs(root, next);
   // The phone's status bar follows the chosen theme (`FEATURE-MAP-R3.md` §1).
   if (typeof document !== "undefined") syncThemeColor(document, next.theme, window.matchMedia(DARK_QUERY).matches);
   notifyShellPrefs();
+}
+
+/** An edge on the move: the page follows, and nothing is remembered until the drag ends. */
+export function previewTableSize(name: keyof typeof TABLE_SIZE_VARS, rem: number | null): void {
+  const root = blastUiRoot();
+  if (rem === null) root?.style.removeProperty(TABLE_SIZE_VARS[name]);
+  else root?.style.setProperty(TABLE_SIZE_VARS[name], rem + "rem");
+}
+
+/** Remembers one for the next page this device opens; the page on screen stays as it is until `setShellPref`. */
+export function rememberShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs[K]): void {
+  writeShellPref(storage(), name, value);
 }
 
 /** One of the wallet's own amounts on a screen: dots while balances are hidden. */

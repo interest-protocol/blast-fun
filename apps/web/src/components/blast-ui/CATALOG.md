@@ -88,6 +88,8 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 
 [CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`
 
+Every coin picture on the site.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-media-poster` | Static poster | both |
@@ -241,7 +243,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Claim | both |
-| `my-coins-icon` | My coins | both |
+| `coins-icon` | Coins | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `boosted-icon` | Boosted: someone paid for the place | both |
 | `coin-sell-burn-icon` | Sell burn | both |
@@ -332,6 +334,7 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | `return-title` | Above a page title | both |
 | `return-title-screen` | Above a screen that starts with its title | both |
 | `return-centred` | Centred under a card, as on the sign-in page: the whole word shows | both |
+| `return-arrow` | The arrow alone, at the start of a phone's coin header | phone |
 | `return-button` | Inside a drawer, a sheet or a panel: named, arrow only, off | both |
 
 ### PageHeader
@@ -546,12 +549,7 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | Example | Title | Frame |
 | --- | --- | --- |
 | `board-post-open` | Post open | both |
-| `board-post-reply` | Post reply | both |
-| `board-post-share` | Post share | both |
 | `board-phone-post-open` | Phone post open | both |
-| `board-phone-post-action` | Phone post action | both |
-| `board-phone-post-rocket` | Phone post rocket | both |
-| `board-call` | Call | both |
 | `board-new-posts` | New posts | both |
 | `board-wallet-chain` | Wallet chain | both |
 | `board-wallet-choice` | Wallet choice | both |
@@ -665,6 +663,7 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `disclosure-collapsed` | Collapsed | both |
 | `disclosure-field` | Pick a coin in a form | both |
 | `disclosure-field-invalid` | No coin picked yet | both |
+| `disclosure-heading` | A heading that picks its list | both |
 | `disclosure-native` | Opens a details element | both |
 
 ### Field
@@ -766,6 +765,17 @@ The board's keyboard hint (`.k-key`), desktop only: the kit hides it under 761 p
 | --- | --- | --- |
 | `keychip-inline` | Hotkey, inline | desktop |
 | `keychip-on-action` | Hotkey on a pink action | desktop |
+
+### Keypad
+
+[kit/Keypad.tsx](kit/Keypad.tsx) · examples [kit/Keypad.example.tsx](kit/Keypad.example.tsx) · `/dev/ui#kit/Keypad`
+
+A number pad of the app's own, for a form that must keep the rest of the page in view: the phone's keyboard would cover it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `keypad` | Keypad: hold Delete to clear | phone |
+| `keypad-off` | While the wallet is asked | phone |
 
 ### KitButton
 
@@ -929,6 +939,16 @@ A native range input with the kit's track: ink fill up to the thumb, 44px tall h
 | --- | --- | --- |
 | `range-slider-replay` | Position in a video (40%) | both |
 
+### ResizeEdge
+
+[kit/ResizeEdge.tsx](kit/ResizeEdge.tsx) · examples [kit/ResizeEdge.example.tsx](kit/ResizeEdge.example.tsx) · `/dev/ui#kit/ResizeEdge`
+
+The edge of a panel, dragged to resize it; a double click gives it back its own size.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `resize-edge` | Edges that drag to resize a panel | desktop |
+
 ### RetryButton
 
 [kit/RetryButton.tsx](kit/RetryButton.tsx) · examples [kit/RetryButton.example.tsx](kit/RetryButton.example.tsx) · `/dev/ui#kit/RetryButton`
@@ -970,7 +990,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 
 [kit/SortButton.tsx](kit/SortButton.tsx) · examples [kit/SortButton.example.tsx](kit/SortButton.example.tsx) · `/dev/ui#kit/SortButton`
 
-The board's table header sort (`.ct-sort`): the column label, and an arrow while it sorts the table (up for lowest first).
+The board's table header sort (`.ct-sort`): the column label, and an arrow before it while it sorts the table (up for lowest first), so the label never moves.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1041,6 +1061,7 @@ The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pi
 | `tag-verified-desktop` | Verified, desktop rich row | desktop |
 | `tag-verified-sizes` | Verified, small, default, large, unlabelled | both |
 | `tag-blast` | Launched on Blast helmet and the verified check, with tips (icon only) | desktop |
+| `tag-caution-mark` | Caution mark on a market cap: before the figure, and inline | desktop |
 | `tag-pills` | Pills: default and live | both |
 | `tag-button-caution` | Caution tag that explains | both |
 
@@ -1277,6 +1298,18 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | --- | --- | --- |
 | `bubble-map` | Wallet map: groups, a developer, services and holders in no group | both |
 
+### BuyerMetric
+
+[blocks/coin/BuyerMetric.tsx](blocks/coin/BuyerMetric.tsx) · examples [blocks/coin/BuyerMetric.example.tsx](blocks/coin/BuyerMetric.example.tsx) · `/dev/ui#blocks/coin/BuyerMetric`
+
+The Checks card's New to Blast row.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
+| `coin-buyers-pending` | New to Blast on its way | both |
+| `coin-buyers` | New to Blast | both |
+
 ### CardActions
 
 [blocks/coin/CardActions.tsx](blocks/coin/CardActions.tsx) · examples [blocks/coin/CardActions.example.tsx](blocks/coin/CardActions.example.tsx) · `/dev/ui#blocks/coin/CardActions`
@@ -1357,7 +1390,7 @@ The chart's candle style, beside the candle sizes as on Pump.fun, Fomo and Hyper
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-chart-style-candles` | Chart style: candles (the default) | desktop |
+| `coin-chart-style-candles` | Chart style: candles (history default) | desktop |
 | `coin-chart-style-area` | Chart style: area | desktop |
 
 ### CheckVerdict
@@ -1410,6 +1443,38 @@ The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
 
+### CoinFlow
+
+[blocks/coin/CoinFlow.tsx](blocks/coin/CoinFlow.tsx) · examples [blocks/coin/CoinFlow.example.tsx](blocks/coin/CoinFlow.example.tsx) · `/dev/ui#blocks/coin/CoinFlow`
+
+How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-flow` | Moves, with buys against sells in dollars | both |
+| `coin-flow-day` | A listed coin with a count of its day alone | both |
+| `coin-flow-day-priced` | A launch's day in dollars, some of it without a price, until its windows are sent | both |
+| `coin-flow-day-quiet` | A listed coin nobody traded today keeps its block | both |
+| `coin-flow-unpriced` | A day with a trade without a price has no net and no bar | both |
+| `coin-flow-dated` | A quiet coin: yesterday's count says its day, and the windows it has outlived are dashes | both |
+| `coin-flow-quote` | A coin priced in another coin than SUI | both |
+| `coin-flow-large` | The largest moves and figures | both |
+| `coin-flow-quiet` | No trades in the window | both |
+| `coin-flow-unknown` | A launch without an answer: dashes hold every place | both |
+| `coin-flow-waiting` | Still reading | both |
+
+### CoinHeaderChips
+
+[blocks/coin/CoinHeaderChips.tsx](blocks/coin/CoinHeaderChips.tsx) · examples [blocks/coin/CoinHeaderChips.example.tsx](blocks/coin/CoinHeaderChips.example.tsx) · `/dev/ui#blocks/coin/CoinHeaderChips`
+
+The coin header's line under the name: how old the coin is, where it trades, its checks (`children`, a `CheckVerdict` in the header) and then its links.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-header-chips` | Age, venue and links | both |
+| `coin-header-chips-checks` | The checks on their way | both |
+| `coin-header-chips-ageless` | Nobody knows its age: a dash holds its place | both |
+
 ### CoinHistoryEmpty
 
 [blocks/coin/CoinHistoryEmpty.tsx](blocks/coin/CoinHistoryEmpty.tsx) · examples [blocks/coin/CoinHistoryEmpty.example.tsx](blocks/coin/CoinHistoryEmpty.example.tsx) · `/dev/ui#blocks/coin/CoinHistoryEmpty`
@@ -1453,12 +1518,13 @@ Reserve the market and execution columns without a quote, account or action.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-details` | Token details | both |
-| `coin-project-links` | Project links | both |
-| `coin-project-links-share` | Project links with share card and short link | both |
-| `coin-project-links-followed` | Project links, coin followed | both |
-| `coin-project-links-follow-retry` | Project links, followed coins failed to load | both |
-| `coin-follow-alone` | Follow on a coin with no share card or links | both |
+| `coin-project-links` | Every kind of project link, then the explorer | both |
+| `coin-project-links-none` | A coin that names no links keeps its explorer | both |
+| `coin-actions` | Header actions: follow, share and a small window | both |
+| `coin-actions-followed` | Header actions, coin followed | both |
+| `coin-actions-waiting` | Header actions while the card waits for a price | both |
+| `coin-actions-follow-retry` | Header actions, followed coins failed to load | both |
+| `coin-details` | What a narrow screen keeps in Coin details | both |
 
 ### CoinNameForm
 
@@ -1491,7 +1557,6 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | --- | --- | --- |
 | `coin-held` | Open gain | both |
 | `coin-loss` | Open loss | both |
-| `coin-with-orders` | Position with open orders | both |
 | `coin-untracked` | Unknown cost basis | both |
 | `coin-transfer` | Every token received | both |
 | `coin-received-part` | Part of the tokens received | both |
@@ -1553,6 +1618,17 @@ The risk card: Blast's lockup and helmet field, the coin, the verdict, the ten l
 | `coin-risk-card-no-top10` | Risk card: Top 10 not measured | both |
 | `coin-share-open-risk` | Share button with the risk check | both |
 
+### CoinScrollHeader
+
+[blocks/coin/CoinScrollHeader.tsx](blocks/coin/CoinScrollHeader.tsx) · examples [blocks/coin/CoinScrollHeader.example.tsx](blocks/coin/CoinScrollHeader.example.tsx) · `/dev/ui#blocks/coin/CoinScrollHeader`
+
+The small header a phone keeps in reach while the page is scrolled or its table is up: the way back, the coin and its market cap.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-scroll-header` | A phone's small coin header, as it stands over the scrolled page or an open table | phone |
+| `coin-scroll-header-delayed` | The same while live prices are away: the mark stands beside the figure | phone |
+
 ### CoinShareCard
 
 [blocks/coin/CoinShareCard.tsx](blocks/coin/CoinShareCard.tsx) · examples [blocks/coin/CoinShareCard.example.tsx](blocks/coin/CoinShareCard.example.tsx) · `/dev/ui#blocks/coin/CoinShareCard`
@@ -1577,9 +1653,9 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
-| `coin-terminal-verdict` | Docked trade bar with the risk level beside Buy | both |
-| `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
-| `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
+| `coin-terminal-verdict` | Docked trade bar: the risk level beside Buy on a tablet, Buy and Sell alone on a phone | both |
+| `coin-terminal-compact-header` | Coin page header: who the coin is, then its figures | both |
+| `coin-terminal-compact-header-graduated` | Graduated coin header: its venue and links | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
 
 ### CoinTradeCard
@@ -1601,6 +1677,25 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 | `trade-card-long-route` | A long route, opened | both |
 | `trade-card-review` | The price changed: a second press | both |
 | `trade-card-failed` | A press that failed | both |
+
+### CoveredPicture
+
+[blocks/coin/CoveredPicture.tsx](blocks/coin/CoveredPicture.tsx) · examples [blocks/coin/CoveredPicture.example.tsx](blocks/coin/CoveredPicture.example.tsx) · `/dev/ui#blocks/coin/CoveredPicture`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `covered-picture` | Blurred until asked | both |
+
+### DevCoins
+
+[blocks/coin/DevCoins.tsx](blocks/coin/DevCoins.tsx) · examples [blocks/coin/DevCoins.example.tsx](blocks/coin/DevCoins.example.tsx) · `/dev/ui#blocks/coin/DevCoins`
+
+Every other coin a dev made: how far each got, and whether they stayed in it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `dev-coins` | A dev’s other coins: how far each got, and whether they stayed | both |
+| `dev-coins-pending` | On their way | both |
 
 ### DevSignals
 
@@ -1650,6 +1745,26 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 | `coin-fees-claimed` | Fully claimed | both |
 | `coin-fee-amounts` | One party's balance in both tokens | both |
 
+### FilterRow
+
+[blocks/coin/FilterRow.tsx](blocks/coin/FilterRow.tsx) · examples [blocks/coin/FilterRow.example.tsx](blocks/coin/FilterRow.example.tsx) · `/dev/ui#blocks/coin/FilterRow`
+
+The one row over a coin's list: what is shown, on the left, and how to change it, on the right (`tools`).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-filter-row` | Choices, an order and a search | both |
+
+### FilterSheet
+
+[blocks/coin/FilterSheet.tsx](blocks/coin/FilterSheet.tsx) · examples [blocks/coin/FilterSheet.example.tsx](blocks/coin/FilterSheet.example.tsx) · `/dev/ui#blocks/coin/FilterSheet`
+
+The funnel at the end of a list's filters, and every choice behind it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-filter-sheet` | Every choice of a list, behind its funnel | both |
+
 ### HeaderFacts
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
@@ -1658,10 +1773,9 @@ A coin header's market facts, beside the cap and the price: a short muted label 
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `header-facts-graduated` | Every figure: volume, holders and the high | both |
-| `header-facts-bonding` | On the curve | both |
-| `header-facts-no-high` | A listed coin: its chart starts late, so no high | both |
-| `header-facts-missing` | No figure for the volume: its place and label stay | both |
+| `header-facts-graduated` | Every figure | both |
+| `header-facts-missing` | A figure its read did not bring: a dash holds the place | both |
+| `header-facts-uncounted` | A listed coin: no place for holders nobody counts, and its high is since Blast began tracking it | both |
 | `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore
@@ -1676,24 +1790,6 @@ The press under a coin's list that brings rows the page does not have yet.
 | `coin-history-loading` | Loading another page | both |
 | `coin-history-retry` | Retry older trades | both |
 
-### HolderResults
-
-[blocks/coin/HolderResults.tsx](blocks/coin/HolderResults.tsx) · examples [blocks/coin/HolderResults.example.tsx](blocks/coin/HolderResults.example.tsx) · `/dev/ui#blocks/coin/HolderResults`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-holders-wallets` | Individual wallets and grouped accounts | both |
-| `coin-holders-dev-launcher` | The launcher passed the creator fees to another wallet | both |
-| `coin-holders-dev-unread` | The dev's line before its balance is read | both |
-| `coin-holders-dev-unknown` | The dev's balance could not be read | both |
-| `coin-holders-dev-sold` | The dev holds none | both |
-| `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
-| `coin-holders-changed` | Wallet balances moved between pages | both |
-| `coin-holders-more-pending` | Loading another page | both |
-| `coin-holders-more-retry` | Retry the next page | both |
-| `coin-holders-limited` | End of the available ranking | both |
-| `coin-holders-recovery` | Waiting for the next read | both |
-
 ### HoldersShortcut
 
 [blocks/coin/HoldersShortcut.tsx](blocks/coin/HoldersShortcut.tsx) · examples [blocks/coin/HoldersShortcut.example.tsx](blocks/coin/HoldersShortcut.example.tsx) · `/dev/ui#blocks/coin/HoldersShortcut`
@@ -1704,31 +1800,6 @@ A holder count that opens the coin page's Holders tab, scrolled into view and fo
 | --- | --- | --- |
 | `holders-shortcut` | Holder count that opens the Holders tab | both |
 | `holders-shortcut-header` | In the coin header's facts | both |
-
-### HoldersSkeleton
-
-[blocks/coin/HoldersSkeleton.tsx](blocks/coin/HoldersSkeleton.tsx) · examples [blocks/coin/HoldersSkeleton.example.tsx](blocks/coin/HoldersSkeleton.example.tsx) · `/dev/ui#blocks/coin/HoldersSkeleton`
-
-The Holders tape waiting for its read.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-holders-pending` | Loading holders | both |
-
-### HoldersTape
-
-[blocks/coin/HoldersTape.tsx](blocks/coin/HoldersTape.tsx) · examples [blocks/coin/HoldersTape.example.tsx](blocks/coin/HoldersTape.example.tsx) · `/dev/ui#blocks/coin/HoldersTape`
-
-Holder balances and public wallet actions with one expandable published thesis per wallet.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-holders-signals` | Tagged and untagged positions | both |
-| `coin-holders` | Accounted position | both |
-| `coin-holders-vested` | Locked recipient | both |
-| `coin-holders-services` | Service wallets tagged among positions | both |
-| `coin-holders-stale` | Previous snapshot | both |
-| `coin-holders-empty` | No holders | both |
 
 ### LinkedHolders
 
@@ -1852,7 +1923,7 @@ Limit and DCA under Buy and Sell: what you pay, then what sets the order off at 
 
 [blocks/coin/OrdersCard.tsx](blocks/coin/OrdersCard.tsx) · examples [blocks/coin/OrdersCard.example.tsx](blocks/coin/OrdersCard.example.tsx) · `/dev/ui#blocks/coin/OrdersCard`
 
-The coin's open limit and DCA orders, under the position.
+The coin's open limit and DCA orders, in the You tab.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1863,6 +1934,46 @@ The coin's open limit and DCA orders, under the position.
 | `orders-detail` | One order open | both |
 | `orders-cancel` | Confirming a cancel | both |
 | `orders-error` | Orders could not load | both |
+
+### PeopleTable
+
+[blocks/coin/PeopleTable.tsx](blocks/coin/PeopleTable.tsx) · examples [blocks/coin/PeopleTable.example.tsx](blocks/coin/PeopleTable.example.tsx) · `/dev/ui#blocks/coin/PeopleTable`
+
+Everybody in one coin: its holders, or its traders by profit.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-people-holders` | Holders: worth, share, profit, entry, how long, what they did lately, and wallets likely of one owner | both |
+| `coin-people-traders` | Top traders, the viewer’s own place on top | both |
+| `coin-people-recent` | Top traders of a coin launched elsewhere: its latest swaps, by volume | both |
+| `coin-people-counted` | Holders of a coin launched elsewhere: only what is known | both |
+| `coin-people-stale` | Another order on its way | both |
+| `coin-people-pending` | Holders on their way, in a row’s own columns | both |
+| `coin-people-traders-pending` | Top traders on their way | both |
+
+### PersonCell
+
+[blocks/coin/PersonCell.tsx](blocks/coin/PersonCell.tsx) · examples [blocks/coin/PersonCell.example.tsx](blocks/coin/PersonCell.example.tsx) · `/dev/ui#blocks/coin/PersonCell`
+
+Who a row is about: face, tags and name, the same three in every tab of a coin's table.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-person` | A named trader with tags | both |
+| `coin-person-wallet` | A wallet nobody named | both |
+| `coin-person-sui-name` | A wallet with a .sui name | both |
+| `coin-person-pending` | On the way | both |
+
+### PhoneChangesRow
+
+[blocks/coin/PhoneChangesRow.tsx](blocks/coin/PhoneChangesRow.tsx) · examples [blocks/coin/PhoneChangesRow.example.tsx](blocks/coin/PhoneChangesRow.example.tsx) · `/dev/ui#blocks/coin/PhoneChangesRow`
+
+How the coin moved over each time, under a phone's chart.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-changes` | From five minutes to the first price | phone |
+| `phone-changes-young` | Eight hours old, one missing price | phone |
 
 ### PlotSkeleton
 
@@ -1881,19 +1992,6 @@ The price grid and axes, with no line that could read as a trade.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-split-loading` | Loading pool fee split | both |
-
-### PoolTraders
-
-[blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
-
-`own`: the viewer's own rows (`ownKeys`), whose money hides with their balances.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-pool-traders` | Volume by trader | both |
-| `coin-pool-swaps` | Listed pool swaps | both |
-| `coin-pool-partial` | Recent volume | both |
-| `coin-pool-pending` | Top traders on their way, in a row's own columns | both |
 
 ### PositionStamp
 
@@ -1920,7 +2018,7 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PostedThesis.tsx](blocks/coin/PostedThesis.tsx) · examples [blocks/coin/PostedThesis.example.tsx](blocks/coin/PostedThesis.example.tsx) · `/dev/ui#blocks/coin/PostedThesis`
 
-A person's words about a coin: who and when, what became of their position, what the price did since on the right edge, then the words, first and large.
+A person's words about a coin.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1943,11 +2041,11 @@ The market cap stays in USD.
 
 [blocks/coin/PromoteLink.tsx](blocks/coin/PromoteLink.tsx) · examples [blocks/coin/PromoteLink.example.tsx](blocks/coin/PromoteLink.example.tsx) · `/dev/ui#blocks/coin/PromoteLink`
 
-In a coin's header: the way down to the page's Promote card (`CoinPromotions`), and the coin's own short link, copied in one press.
+In a coin's header: the way down to the page's Promote card (`CoinPromotions`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `promote-link` | Coin without a name | both |
+| `promote-link` | The way to the Promote card | both |
 | `promote-link-named` | Coin with a name: copy its link | both |
 | `promote-link-long` | Coin whose shortest name is the longest allowed | both |
 
@@ -2027,6 +2125,17 @@ The whole supply on one line: who holds which part of it, in the map's own colou
 | `supply-split-sliver` | Supply: a group too small to measure still shows | both |
 | `supply-key` | Supply key: all groups together, and services | both |
 
+### TabFigures
+
+[blocks/coin/TabFigures.tsx](blocks/coin/TabFigures.tsx) · examples [blocks/coin/TabFigures.example.tsx](blocks/coin/TabFigures.example.tsx) · `/dev/ui#blocks/coin/TabFigures`
+
+What a tab of the coin's table comes to, over its list: a few figures, each under its name.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `tab-figures` | What a dev did, one figure on its way and one not known | both |
+| `tab-figures-led` | Two that lead: what the viewer holds and made | both |
+
 ### ThesisActions
 
 [blocks/coin/ThesisActions.tsx](blocks/coin/ThesisActions.tsx) · examples [blocks/coin/ThesisActions.example.tsx](blocks/coin/ThesisActions.example.tsx) · `/dev/ui#blocks/coin/ThesisActions`
@@ -2052,7 +2161,7 @@ The one thesis, everywhere it appears: Home, a coin, a profile, its own page.
 | `thesis-feed` | Holder theses: gain, loss, no figures | both |
 | `thesis-launch` | Launch theses: stance, creator, checked wallet | both |
 | `thesis-edges` | Edges: long name, unbroken text, links, three figures, no time | both |
-| `position-well` | Wells: a holding, a coin link with a footer, compact figures | both |
+| `position-well` | Wells: a holding, a coin link, compact figures | both |
 
 ### TradeLevelSettings
 
@@ -2086,20 +2195,15 @@ Which way a trade went, in every card over a chart mark: an arrow and the word, 
 | `coin-trade-unavailable` | Trading unavailable | both |
 | `coin-trade-diagnostic` | Trading unavailable with an error code | both |
 
-### TraderResults
+### TraderLink
 
-[blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`
+[blocks/coin/TraderLink.tsx](blocks/coin/TraderLink.tsx) · examples [blocks/coin/TraderLink.example.tsx](blocks/coin/TraderLink.example.tsx) · `/dev/ui#blocks/coin/TraderLink`
 
-`names`: a name for an unnamed wallet by address (the viewer's own wallets); the wallet still opens its own page.
+A trader's name, wherever a coin page lists people.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-traders-exit` | Full exit | both |
-| `coin-traders-hidden` | The viewer’s own row while balances are hidden | both |
-| `coin-traders-retry` | Recover and show empty ranking | both |
-| `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
-| `coin-buyers-pending` | New to Blast on its way | both |
-| `coin-buyers` | New to Blast | both |
+| `trader-link` | A trader's name | both |
 
 ### TraderSignals
 
@@ -2197,6 +2301,18 @@ One Blast identity above the menu actions, independent of the selected signer.
 | --- | --- | --- |
 | `home-display` | Top 10 and row density | desktop |
 
+### FiltersOn
+
+[blocks/home/FiltersOn.tsx](blocks/home/FiltersOn.tsx) · examples [blocks/home/FiltersOn.example.tsx](blocks/home/FiltersOn.example.tsx) · `/dev/ui#blocks/home/FiltersOn`
+
+The filters a list has on, over its rows: a press turns one off.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `filters-on` | One filter on | both |
+| `filters-on-many` | Every filter on: they wrap | both |
+| `filters-on-not-applied` | One the server refused | both |
+
 ### HeldNews
 
 [blocks/home/HeldNews.tsx](blocks/home/HeldNews.tsx) · examples [blocks/home/HeldNews.example.tsx](blocks/home/HeldNews.example.tsx) · `/dev/ui#blocks/home/HeldNews`
@@ -2212,12 +2328,13 @@ What a still touch list keeps back ("3 new coins"), docked over its first row so
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
 
-Independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately.
+Launches' and Trending's independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `launch-filters` | All launches | both |
 | `launch-filters-held` | Positions | both |
+| `launch-filters-worth` | Positions with what they are worth, and while that loads | phone |
 | `launch-filters-followed` | Following | both |
 | `launch-filters-both` | Positions and Following | both |
 
@@ -2276,6 +2393,31 @@ One market event on Home's live pill: the coin and a short phrase with its figur
 | --- | --- | --- |
 | `ticker-hint-lines-phone` | Ticker market events, every kind (phone) | phone |
 | `ticker-hint-lines-desktop` | Ticker market events, every kind (desktop) | desktop |
+
+### TradeLine
+
+[blocks/home/TradeLine.tsx](blocks/home/TradeLine.tsx) · examples [blocks/home/TradeLine.example.tsx](blocks/home/TradeLine.example.tsx) · `/dev/ui#blocks/home/TradeLine`
+
+A trade on one line: who, what they did, and the coin, which the whole line opens.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trade-line-feed` | A trade among theses | desktop |
+| `trade-line-side` | A trade beside the lists | desktop |
+
+### TrendingBar
+
+[blocks/home/TrendingBar.tsx](blocks/home/TrendingBar.tsx) · examples [blocks/home/TrendingBar.example.tsx](blocks/home/TrendingBar.example.tsx) · `/dev/ui#blocks/home/TrendingBar`
+
+Trending's controls over its list: the lists inside it, the timeframe, and the filters for your own coins.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trending-bar` | Trending over its list | phone |
+| `trending-bar-1m` | Movers over one minute | phone |
+| `trending-bar-own` | Most holders with Positions and Following on: 1h and 24h only | phone |
+| `trending-bar-empty` | Following on, follows nobody | phone |
+| `trending-bar-desktop` | The desktop's one row | desktop |
 
 ### BridgeView
 
@@ -2336,6 +2478,17 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `blast-mode-bar-round-eight` | Blast mode's bar, eight buys | desktop |
 | `blast-mode-bar-round-sells` | Blast mode's bar, three sells on their way | desktop |
 
+### BoardLayout
+
+[blocks/home/desktop/BoardLayout.tsx](blocks/home/desktop/BoardLayout.tsx) · examples [blocks/home/desktop/BoardLayout.example.tsx](blocks/home/desktop/BoardLayout.example.tsx) · `/dev/ui#blocks/home/desktop/BoardLayout`
+
+Everything about the shape of the desktop's Launches board, behind one button: which lists are columns, their order and how they stand.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `board-layout` | Layout: Blast's three columns | desktop |
+| `board-layout-full` | Layout: six columns, and how they stand | desktop |
+
 ### BuyMode
 
 [blocks/home/desktop/BuyMode.tsx](blocks/home/desktop/BuyMode.tsx) · examples [blocks/home/desktop/BuyMode.example.tsx](blocks/home/desktop/BuyMode.example.tsx) · `/dev/ui#blocks/home/desktop/BuyMode`
@@ -2348,11 +2501,22 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `buy-mode-notes` | Blast mode, what a coin answers when nothing is sent | desktop |
 | `buy-mode-parts` | Blast mode, a trade under a coin's name | desktop |
 
+### ColumnParts
+
+[blocks/home/desktop/ColumnParts.tsx](blocks/home/desktop/ColumnParts.tsx) · examples [blocks/home/desktop/ColumnParts.example.tsx](blocks/home/desktop/ColumnParts.example.tsx) · `/dev/ui#blocks/home/desktop/ColumnParts`
+
+What a list's rows show: press a part to leave it out, press again to bring it back.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `column-parts` | What a column's rows show, behind its sliders | desktop |
+| `column-parts-positions` | Positions: worth and gain in place of the market cap and the change | desktop |
+
 ### DesktopCoinCard
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid: the square picture (the whole logo, its price line over a dark fade, HOT top left and the ⚡ quick buy top right), the name with its age, `TICKER ⧉ links`, who launched it, the live market cap with its change pill, then the variant's stats under a hairline.
+A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap with its change pill, one line for who holds it and how much traded, the same line as on a row, and one for its largest shares and who launched it.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2447,12 +2611,12 @@ Desktop Home's Hotkeys: every key Home answers to, each one changeable in place 
 
 [blocks/home/desktop/DesktopLane.tsx](blocks/home/desktop/DesktopLane.tsx) · examples [blocks/home/desktop/DesktopLane.example.tsx](blocks/home/desktop/DesktopLane.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopLane`
 
-One desktop Home lane: the stage heading with its Filters button, then the rows.
+One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-lane-new` | New lane (board) | desktop |
-| `desktop-lane-graduating` | Graduating lane, a coin just landed (title glows) | desktop |
+| `desktop-lane-graduating` | Graduating lane | desktop |
 | `desktop-lane-graduated` | Graduated lane, more loading | desktop |
 | `desktop-lane-empty` | Empty lane | desktop |
 | `desktop-lane-graduating-empty` | Empty Graduating lane | desktop |
@@ -2463,7 +2627,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-lane-graduating-applied` | Graduating lane filters Home applies | desktop |
 | `desktop-lane-worst-one` | Worst case: a lane holding one row, with nothing read yet | desktop |
 | `desktop-lane-worst-many` | Worst case: 400 rows in one lane, unpaginated | desktop |
-| `desktop-lane-worst-title` | Worst case: a lane whose title is far longer than the board's | desktop |
+| `desktop-lane-pick` | New lane, its name puts another list here | desktop |
 
 ### DesktopPortfolio
 
@@ -2521,17 +2685,49 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-trending-following-off` | Trending, Following chip off | desktop |
-| `desktop-trending-following-on` | Trending, Following on: only coins your traders bought | desktop |
+| `desktop-trending-bar` | Trending under its bar | desktop |
+| `desktop-trending-following-on` | Trending, Following on | desktop |
 | `desktop-trending-following-none` | Trending, Following on, follows nobody | desktop |
-| `desktop-trending-following-quiet` | Trending, Following on, traders quiet | desktop |
-| `desktop-trending-following-signed-out` | Trending, signed out: the chip signs in | desktop |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity | desktop |
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
 | `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
+
+### LiveLane
+
+[blocks/home/desktop/LiveLane.tsx](blocks/home/desktop/LiveLane.tsx) · examples [blocks/home/desktop/LiveLane.example.tsx](blocks/home/desktop/LiveLane.example.tsx) · `/dev/ui#blocks/home/desktop/LiveLane`
+
+Trades as they land, in a column of the desktop Home: everyone's, or only those of the people and coins the reader follows.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `live-lane` | Live: everyone's trades as they land | desktop |
+| `live-lane-loading` | Loading | desktop |
+| `live-lane-empty` | Nobody you follow traded | desktop |
+
+### TableColumns
+
+[blocks/home/desktop/TableColumns.tsx](blocks/home/desktop/TableColumns.tsx) · examples [blocks/home/desktop/TableColumns.example.tsx](blocks/home/desktop/TableColumns.example.tsx) · `/dev/ui#blocks/home/desktop/TableColumns`
+
+Which columns the table shows, and their order.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `table-columns` | Blast’s columns | desktop |
+| `table-columns-own` | The reader’s own columns | desktop |
+
+### TradersToFollow
+
+[blocks/home/desktop/TradersToFollow.tsx](blocks/home/desktop/TradersToFollow.tsx) · examples [blocks/home/desktop/TradersToFollow.example.tsx](blocks/home/desktop/TradersToFollow.example.tsx) · `/dev/ui#blocks/home/desktop/TradersToFollow`
+
+Who did best this week, each with a Follow button, beside the Theses feed on a wide screen.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `traders-to-follow` | The week's best traders, beside the Theses | desktop |
+| `traders-to-follow-loading` | Loading | desktop |
 
 ### LanePill
 
@@ -2543,13 +2739,12 @@ Launches' floating lane switch above the tab bar: New, Bonding, Graduated on gla
 | --- | --- | --- |
 | `lane-pill` | Lane pill over Launches, New chosen, as on the board | phone |
 | `lane-pill-graduated-fresh` | Graduated chosen, unseen coins on New (dot) | phone |
-| `lane-pill-arrivals` | Coins landing on New: its label glows on each | phone |
 
 ### PhoneCoinCard
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-Launches' picture grid is a discovery surface: square artwork, name and age, market cap and change, and bonding progress while a curve is filling.
+A coin in the phone grid, small enough for four on a screen: a wide crop of its picture with its price line, the bonding bar while its curve fills, its ticker with copy and age, the market cap with its change, and one line for who holds it and how much traded, the same line as on a row.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2582,7 +2777,7 @@ A phone Home row.
 
 [blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
 
-The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, or a Launches lane's chip rows and Verified switch), Reset and Apply.
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, ranges and age, or a Launches lane's chip rows and Verified switch), Reset and Apply.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2592,7 +2787,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 | `phone-filter-sheet-graduating` | Graduating lane filters | phone |
 | `phone-filter-sheet-graduated` | Graduated lane filters | phone |
 | `phone-filter-sheet-trending` | Trending: Sort by | phone |
-| `phone-filter-sheet-trending-sorted` | Trending sorted by Gainers: Reset shows | phone |
+| `phone-filter-sheet-trending-sorted` | Trending sorted by Newest: Reset shows | phone |
 
 ### PhoneHeader
 
@@ -2693,7 +2888,7 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-sale-result` | Ticker, a sale with its result | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
-| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
+| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, with its age) | phone |
 | `phone-ticker-none` | Ticker, no trade and no board yet (an empty slot at the pill's height) | phone |
 | `phone-ticker-loading` | Ticker, no trade yet and the Top 10 loading | phone |
 | `phone-ticker-movers` | Ticker, no trade on show: Home’s Top 10, with a paid place | phone |
@@ -2703,6 +2898,18 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-movers-worst` | Worst case: a 32-character ticker, a four-figure move and a move over a shorter time in the Top 10 | phone |
 | `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
+
+### PhoneTopTen
+
+[blocks/home/phone/PhoneTopTen.tsx](blocks/home/phone/PhoneTopTen.tsx) · examples [blocks/home/phone/PhoneTopTen.example.tsx](blocks/home/phone/PhoneTopTen.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTopTen`
+
+Home's Top 10 on a line of its own, under the live line.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-top-ten` | Home's Top 10 line, its name opens Trending | phone |
+| `phone-top-ten-loading` | Top 10 line, loading | phone |
+| `phone-top-ten-start` | Top 10 line, a board with nothing on it | phone |
 
 ### StripLine
 
@@ -2714,23 +2921,6 @@ One message on the phone's strip, a trade or a market event: the coin's picture,
 | --- | --- | --- |
 | `strip-line` | Strip message, a short symbol and one that takes the smaller text | phone |
 
-### TrendingBar
-
-[blocks/home/phone/TrendingBar.tsx](blocks/home/phone/TrendingBar.tsx) · examples [blocks/home/phone/TrendingBar.example.tsx](blocks/home/phone/TrendingBar.example.tsx) · `/dev/ui#blocks/home/phone/TrendingBar`
-
-Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `trending-bar` | Trending bar, 1h, all coins | phone |
-| `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
-| `trending-bar-1m` | Trending bar, 1m, all coins | phone |
-| `trending-following-off` | Trending, Following chip off | phone |
-| `trending-following-on` | Trending, Following on: only coins your traders bought | phone |
-| `trending-following-none` | Trending, Following on, follows nobody | phone |
-| `trending-following-quiet` | Trending, Following on, traders quiet | phone |
-| `trending-following-signed-out` | Trending, signed out: the chip signs in | phone |
-
 ### BalancesEye
 
 [blocks/home/portfolio/BalancesEye.tsx](blocks/home/portfolio/BalancesEye.tsx) · examples [blocks/home/portfolio/BalancesEye.example.tsx](blocks/home/portfolio/BalancesEye.example.tsx) · `/dev/ui#blocks/home/portfolio/BalancesEye`
@@ -2740,6 +2930,17 @@ Hides and shows the trader's own amounts on the whole site, remembered on this d
 | Example | Title | Frame |
 | --- | --- | --- |
 | `balances-eye` | Hides and shows every own amount | both |
+
+### FoldedBalances
+
+[blocks/home/portfolio/FoldedBalances.tsx](blocks/home/portfolio/FoldedBalances.tsx) · examples [blocks/home/portfolio/FoldedBalances.example.tsx](blocks/home/portfolio/FoldedBalances.example.tsx) · `/dev/ui#blocks/home/portfolio/FoldedBalances`
+
+The fold's line: "6 small balances" and what they add up to.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `small-balances` | Coins worth less than 10 cents | both |
+| `small-balances-open` | Open | both |
 
 ### PortfolioSell
 
@@ -2774,47 +2975,30 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | `sell-all-loading` | Sell all, prices on their way | phone |
 | `sell-all-signing` | Sell all, waiting for the wallet | phone |
 
-### DesktopPost
+### FeedTrades
 
-[blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`
+[blocks/home/posts/FeedTrades.tsx](blocks/home/posts/FeedTrades.tsx) · examples [blocks/home/posts/FeedTrades.example.tsx](blocks/home/posts/FeedTrades.example.tsx) · `/dev/ui#blocks/home/posts/FeedTrades`
 
-One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it in full, with the replies, or lists a run's trades), the coin well with its live figures and curve, then reply, rocket and share beside the one-tap buy.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `desktop-post-buy` | A buy, the curve nearly full (board) | desktop |
-| `desktop-post-call` | A call and its multiple (board) | desktop |
-| `desktop-post-team` | A team's news, verified (board) | desktop |
-| `desktop-post-sell` | A sell | desktop |
-| `desktop-post-open` | Open: replies, the reply field, See all (board) | desktop |
-| `desktop-post-draft` | Open with a draft | desktop |
-| `desktop-post-pressed` | Rocketed, link copied, buying | desktop |
-| `desktop-post-edges` | Edges: no coin, price only, no replies, no buy, long name | desktop |
-
-### PhonePost
-
-[blocks/home/posts/PhonePost.tsx](blocks/home/posts/PhonePost.tsx) · examples [blocks/home/posts/PhonePost.example.tsx](blocks/home/posts/PhonePost.example.tsx) · `/dev/ui#blocks/home/posts/PhonePost`
-
-One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it with the replies, or lists a run's trades), the coin well, then reply, rocket and share beside the one-tap buy.
+Trades between two theses: a line each, and past the first few one line that opens the rest under it, so it stays where it was pressed.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `phone-post` | Posts (board) | phone |
-| `phone-post-open` | Open: replies, the reply field, See all (board) | phone |
-| `phone-post-draft` | Open with a draft | phone |
-| `phone-post-pressed` | Rocketed, link copied, buying | phone |
-| `phone-post-edges` | Edges: no coin, price only, no replies, no buy, long text | phone |
+| `feed-trades-desktop` | Trades between theses, the rest folded | desktop |
+| `feed-trades-open` | Opened | desktop |
+| `feed-trades-card` | Among a grid's cards | desktop |
+| `feed-trades-phone` | Opened (phone) | phone |
 
 ### PostBuy
 
 [blocks/home/posts/PostBuy.tsx](blocks/home/posts/PostBuy.tsx) · examples [blocks/home/posts/PostBuy.example.tsx](blocks/home/posts/PostBuy.example.tsx) · `/dev/ui#blocks/home/posts/PostBuy`
 
-The one-tap buy of the coin a thesis is about, after its Sell for a holder.
+The one-tap buy of the coin a thesis or a trade is about, after its Sell for a holder.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `post-buy-desktop` | A thesis's buy (desktop) | desktop |
 | `post-buy-phone` | A thesis's buy (phone) | phone |
+| `post-buy-busy` | A thesis's buy at work | desktop |
 
 ### PostParts
 
@@ -2822,82 +3006,40 @@ The one-tap buy of the coin a thesis is about, after its Sell for a holder.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `post-coin-wells-desktop` | Coin wells: market cap, price, missing change, curve | desktop |
-| `post-coin-wells-phone` | Coin wells (phone) | phone |
 | `post-well-mark` | Coin art of a well: desktop, phone | both |
-| `post-curve` | Curve: filling, nearly full | both |
-| `post-parts-desktop` | Headline and words, well, actions (desktop) | desktop |
-| `post-parts-phone` | Headline and words, well, actions (phone) | phone |
 
 ### PostsFrame
 
 [blocks/home/posts/PostsFrame.tsx](blocks/home/posts/PostsFrame.tsx) · examples [blocks/home/posts/PostsFrame.example.tsx](blocks/home/posts/PostsFrame.example.tsx) · `/dev/ui#blocks/home/posts/PostsFrame`
 
-Where the Theses tab puts its parts.
+Where the Theses tab puts its parts: the line a thesis is written from, then one feed of theses and trades, and the pill for the trades that landed since.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `posts-frame-desktop` | The Theses tab before its code: rows | desktop |
-| `posts-frame-desktop-grid` | The Theses tab before its code: cards | desktop |
-| `posts-frame-phone` | The Theses tab before its code (phone) | phone |
-| `posts-frame-theses` | Theses over the latest trades | desktop |
-| `posts-frame-theses-loading` | Theses on their way | desktop |
-| `posts-frame-trades` | Over the trades | both |
-| `posts-frame-theses-grid` | Theses as cards of one height | desktop |
-| `posts-frame-theses-phone` | Theses over the latest trades (phone) | phone |
-| `posts-frame-more` | Loading more alone in the tab's frame | desktop |
+| `posts-frame-feed` | Theses and trades in one feed | desktop |
+| `posts-frame-feed-grid` | Theses and trades as cards of one height | desktop |
+| `posts-frame-feed-phone` | Theses and trades in one feed (phone) | phone |
+| `posts-frame-loading` | The feed on its way: rows | desktop |
+| `posts-frame-loading-grid` | The feed on its way: cards | desktop |
+| `posts-frame-loading-phone` | The feed on its way (phone) | phone |
+| `posts-frame-trades` | Over an author's own trades | both |
 
-### PostsPanel
+### WriteThesis
 
-[blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
+[blocks/home/posts/WriteThesis.tsx](blocks/home/posts/WriteThesis.tsx) · examples [blocks/home/posts/WriteThesis.example.tsx](blocks/home/posts/WriteThesis.example.tsx) · `/dev/ui#blocks/home/posts/WriteThesis`
 
-The Theses tab's panel: people's theses, then the trades newest first, their new-trades pill and loading more.
+The line over the feed that a thesis starts from.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `posts-panel-desktop` | Theses tab (board) | desktop |
-| `posts-panel-desktop-feed` | Latest trades: with and without words, a call, missing figures | desktop |
-| `posts-panel-desktop-grid` | Trades as cards of one height | desktop |
-| `posts-panel-desktop-top` | Wide desktop: the feed fills beside the rail | desktop |
-| `posts-panel-desktop-new` | Two new trades waiting (the pill shows them) | desktop |
-| `posts-panel-desktop-loading` | First page loading | desktop |
-| `posts-panel-desktop-empty` | No trades, no most traded | desktop |
-| `posts-panel-desktop-live` | Live: the first coin trades every two seconds | desktop |
-| `posts-panel-phone` | Theses tab (board) | phone |
-| `posts-panel-phone-feed` | Latest trades: with and without words, a call, missing figures | phone |
-| `posts-panel-phone-new` | Three new trades waiting | phone |
-| `posts-panel-phone-open` | A thesis open with its replies | phone |
-| `posts-panel-phone-loading` | First page loading | phone |
-| `posts-panel-phone-empty` | Trades did not load | phone |
-| `posts-panel-phone-live` | Live: the first coin trades every two seconds | phone |
-
-### PostsRail
-
-[blocks/home/posts/PostsRail.tsx](blocks/home/posts/PostsRail.tsx) · examples [blocks/home/posts/PostsRail.example.tsx](blocks/home/posts/PostsRail.example.tsx) · `/dev/ui#blocks/home/posts/PostsRail`
-
-The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Most traded", the coins on Launches with the most trades in the window, with their live figures.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `posts-rail` | Most traded | desktop |
-| `posts-rail-talk` | Most traded, quiet board (one coin) | desktop |
-
-### TradeRun
-
-[blocks/home/posts/TradeRun.tsx](blocks/home/posts/TradeRun.tsx) · examples [blocks/home/posts/TradeRun.example.tsx](blocks/home/posts/TradeRun.example.tsx) · `/dev/ui#blocks/home/posts/TradeRun`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `trade-run-desktop` | Runs of trades: many traders, one, still counting, at least, a long name | desktop |
-| `trade-run-phone` | Runs of trades (phone) | phone |
-| `trade-run-deed` | A run's line alone | both |
-| `trade-run-window` | A run's trades in their window | both |
+| `write-thesis-desktop` | The line a thesis starts from, for a member, a visitor, and one who has to wait | desktop |
+| `write-thesis-phone` | The line a thesis starts from (phone) | phone |
 
 ### SearchPanel
 
 [blocks/home/search/SearchPanel.tsx](blocks/home/search/SearchPanel.tsx) · examples [blocks/home/search/SearchPanel.example.tsx](blocks/home/search/SearchPanel.example.tsx) · `/dev/ui#blocks/home/search/SearchPanel`
 
-The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Shortcuts button.
+The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or the Hot cards, People and Posts), Buy beside every coin, the board's "Try a ticker or a name" when nothing matched, and the key legend with the Shortcuts button.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -3448,9 +3590,10 @@ The chosen coin's facts in one row of equal boxes, always open: the exact balanc
 | --- | --- | --- |
 | `vesting-empty-panel` | No vestings | both |
 | `vesting-allocation-bar` | Paid, ready and locked | both |
-| `vesting-coin-vesting` | Coin supply | both |
-| `vesting-coin-partial` | Outstanding across pages | both |
-| `vesting-coin-tape` | Coin vestings | both |
+| `vesting-coin-tape` | A coin's vestings | both |
+| `vesting-coin-unpriced` | Before the price is known | both |
+| `vesting-coin-partial` | More to load | both |
+| `vesting-locked-curve` | What stays locked | both |
 
 ### CreationReview
 
@@ -3583,7 +3726,6 @@ Export only public facts.
 | `vesting-explore` | Explore schedules | both |
 | `vesting-explore-names` | Public names and self lock | both |
 | `vesting-explore-claim` | Explore as recipient | both |
-| `vesting-coin-claim` | Coin panel with claim and recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |

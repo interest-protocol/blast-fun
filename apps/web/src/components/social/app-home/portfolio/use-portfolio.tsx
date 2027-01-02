@@ -47,6 +47,7 @@ import { exactBalance, withinPress } from "./exact-balance.ts";
 import { sellAllCoins, tickedFirst, type SellAllSource } from "./sell-all-model.ts";
 import { SellAllWorth } from "./SellAllPage.tsx";
 import { warmHoldings } from "./warm-holdings.ts";
+import { useWalletReadFresh } from "../../bonding/use-wallet-read-fresh.ts";
 import { currentWalletSync } from "../../portfolio/portfolio-model.ts";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
@@ -54,7 +55,7 @@ import { shellPortfolioSummary } from "../../use-shell-portfolio";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickBuy, QuickPay } from "../app-home-model";
-import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
+import { cashCoinOf, balanceFigures, heldFigures, portfolioCoinOf, type Held } from "../desktop/desktop-home-model";
 import type { RowBuy } from "../phone-home-model";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
@@ -70,6 +71,7 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
+  atReadPrice,
   holdingsDemand,
   keptPlans,
   portfolioPriceCoins,
@@ -84,6 +86,8 @@ import {
   type HeldCoins,
   type LivePrices,
   type SellPlan,
+  smallHolding,
+  smallTotal,
   type Ticks,
   walletReadAt,
 } from "./portfolio-model";
@@ -124,11 +128,14 @@ export type Portfolio = Readonly<{
   /** The presale each held coin came from, by coin type. */
   positionPresales: ReadonlyMap<string, string>;
   hidden: boolean;
+  /** Null until a read listed them: the summary has none to say, which is not a wallet without coins. */
   coins: readonly PortfolioCoin[] | null;
   commitments: SocialPortfolio["commitments"] | null;
   address: string | undefined;
   retryHoldings: () => void;
   holdingsMessage?: string;
+  /** Whether `coins` are as new as the balance, at prices that still count: not while an older read is kept, or the full one lags behind the summary. */
+  holdingsCurrent: boolean;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
   /** The header's balance and its drawer; null signed out or before the read. */
@@ -142,6 +149,8 @@ export type Portfolio = Readonly<{
     /** What a sale can still take, in base units: the balance less the sales on their way. */
     left?: string;
   };
+  /** What the viewer has of a coin, for its row in their positions. */
+  heldOf: (coinType: string) => Held;
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
@@ -199,7 +208,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
-  const { state, coins, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt, walletAt } = usePortfolioFigures({
+  const { state, coins, readCoins, holdingsCurrent, expired, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt, walletAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
   });
   useEffect(() => {
@@ -382,6 +391,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     // With trading off or no amount set, QuickBuy's styled tip says the button's label.
     return {
       ...base,
+      ...(smallHolding(coin) ? { dust: true } : {}),
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
       buy: { ...bolt, busy: buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, tip: trading ? bolt.tip : undefined },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
@@ -413,6 +423,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     today: figures.today && todayMark && !hidden ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
+    smallTotal: smallTotal(coins, hidden),
     sellAll: offer,
     onSell,
     onBuy,
@@ -432,15 +443,20 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     positionPresales,
     hidden,
     address,
-    coins,
+    coins: readCoins,
     commitments: readyCommitments(portfolio),
     liveMarks,
     retryHoldings,
     holdingsMessage: holdingsMessage ?? holdingsError,
+    holdingsCurrent,
     desktop,
     phone,
     sellAll,
     quickSell,
+    heldOf: (coinType) => {
+      const coin = listed(coinType) ?? held(coinType);
+      return heldFigures(coin, hidden, coin !== null && expired(coin));
+    },
     open,
     setOpen,
     toggle: () => setOpen(!open),
@@ -495,6 +511,28 @@ function unpricedFigures(read: PortfolioSummaryState, portfolio: SocialPortfolio
   return liveSummary({ status: "ready", summary: shellPortfolioSummary(holdings, new Map()) }, holdings, prices, coinKey);
 }
 
+/** The earliest of a run of doubts about one wallet. Only a read that caught up ends the run (`settled`): an answer that is still behind takes no doubt back. */
+function useDoubtedSince(at: number | null, address: string | undefined, settled: boolean): number | null {
+  const [run, setRun] = useState({ address, at });
+  const since = settled || run.at === null || run.address !== address ? at : Math.min(run.at, at ?? run.at);
+  if (run.address !== address || run.at !== since) setRun({ address, at: since });
+  return since;
+}
+
+/**
+ * Whether what the wallet's last read found still says what it holds. `doubtedAt`: from when its balances are in doubt.
+ * That is the read's own time once the wallet was asked again and did not answer, and otherwise when something newer
+ * was first known, so that a trade's own refresh, seconds long, clears nothing. `lost`: that is longer ago than a price
+ * may be old. `current`: neither the balances nor the prices counted at the read are too old.
+ */
+function useWalletAge(doubtedAt: number | null, readAt: number, atReadPrices: boolean, pricesAt: number | null | undefined) {
+  // The server's time, or this device's when its clock is behind.
+  const pricesFresh = useWalletReadFresh(atReadPrices && pricesAt != null ? Math.min(pricesAt, readAt) : null);
+  const trusted = useWalletReadFresh(doubtedAt);
+  const lost = doubtedAt !== null && !trusted;
+  return { lost, pricesFresh, current: !lost && (!atReadPrices || pricesFresh) };
+}
+
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions, board, token, readAgain }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
@@ -517,22 +555,28 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   const walletOpen = walletView === "wallet" || walletView === "sell-all";
   const unpriced = walletUnpriced(portfolio);
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions, unpriced);
-  const { holdings, owned, dataUpdatedAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
+  const { holdings, coinsRead, owned, dataUpdatedAt, heldAt, outdoneAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
   const streamed = usePortfolioPrices(owned, showQuote && !!address, address ? { open: open || walletOpen, run: readAgain } : undefined);
   // A standalone dock quote must never change a wallet valuation or its coverage.
   const prices = useMemo(() => owned ? boardPrices(streamed, owned, board) : noHoldingsPrices, [streamed, owned, board]);
   const state = useMemo(() => {
     if (unpriced && holdingsPending) return PORTFOLIO_LOADING;
-    const full = { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt };
+    const full = { portfolio: holdings, updatedAt: heldAt, summaryUpdatedAt };
     const whole = unpriced ? unpricedFigures(read, portfolio, prices, full) : liveSummary(read, portfolio, prices, coinKey, full);
     return outdated || (unpriced && holdingsError) ? outdatedFigures(whole) : whole;
-  }, [read, portfolio, prices, holdings, holdingsPending, holdingsError, unpriced, outdated, dataUpdatedAt, summaryUpdatedAt]);
+  }, [read, portfolio, prices, holdings, holdingsPending, holdingsError, unpriced, outdated, heldAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
+  const countsAtRead = (coin: PortfolioCoin) => atReadPrice(coin, priceOf(prices, coin));
+  const atReadPrices = coins?.some(countsAtRead) ?? false;
+  const { lost, pricesFresh, current } = useWalletAge(useDoubtedSince(outdated || holdingsError !== undefined ? heldAt : outdoneAt, address, holdingsReady), heldAt, atReadPrices, holdings?.prices_as_of_ms);
+  useReadAgain(filterPositions && atReadPrices, dataUpdatedAt, readAgain);
+  /** Its balance, or the price it came with, is too old by now to say what the coin is worth. */
+  const expired = (coin: PortfolioCoin) => lost || (!pricesFresh && countsAtRead(coin));
   const suiPrice = (owned ? prices : streamed).get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  return { state, coins, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  return { state, coins, readCoins: coinsRead ? coins : null, holdingsCurrent: holdingsReady && current, expired, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */
@@ -553,6 +597,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     presaleFunds: presaleFundsNote(state, hidden),
     holdingsPending,
     balances: walletBalances(state.summary, coins, hidden),
+    smallTotal: smallTotal(coins, hidden),
   };
 }
 
@@ -598,7 +643,11 @@ type HoldingsInput = Readonly<{
   summaryUpdatedAt: number | undefined;
 }>;
 
-/** The full read as it stands (`data`), and the last one that finished: it is no older than the summary. */
+
+/**
+ * The full read as it stands (`data`), and the last one that finished: it is no older than the summary. `heldAt`: when
+ * that one came. `outdoneAt`: when something newer than what it says was last heard of the wallet, null while nothing is.
+ */
 function useFullRead({ token, demand, address, summary, summaryUpdatedAt }: HoldingsInput, wanted: boolean) {
   const client = useAppQueryClient();
   useEffect(() => {
@@ -620,7 +669,10 @@ function useFullRead({ token, demand, address, summary, summaryUpdatedAt }: Hold
   }, client);
   const holdingsReady = !isError && currentWalletSync(summary, data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
   const finished = useLastFinished(holdingsReady && data?.coins ? data : null, address);
-  return { data, finished, holdingsReady, dataUpdatedAt, isError, error };
+  // An answer behind the summary brings none of what `finished` holds, so it makes that no younger.
+  const finishedAt = useLastFinished(holdingsReady && data?.coins ? dataUpdatedAt : null, address);
+  const outdoneAt = finished && !holdingsReady ? Math.max(summaryUpdatedAt ?? 0, dataUpdatedAt) : null;
+  return { data, finished, holdingsReady, dataUpdatedAt, heldAt: finishedAt ?? dataUpdatedAt, outdoneAt, isError, error };
 }
 
 /** What the Positions filter goes by: the last finished read, else what the header already knew of this wallet. */
@@ -648,30 +700,37 @@ function usePositions({ confirmed, holdings, holdingsReady, isError, summary, wa
 /**
  * The shell reads the summary view, which has no coin rows at all. The portfolio sheet's rows ("In $X" and the
  * gain) and the wallet sheet's lines reuse the same full read as desktop Quick Sell.
- * `holdings` is that read, the summary if it fails, null while it loads; `owned` is the best read there is.
+ * `holdings` is that read, the summary if it fails (`coinsRead` says it was not that), null while it loads; `owned` is the best read there is.
  */
 function useHoldings(input: HoldingsInput) {
   const { demand, address, summary } = input;
   const wanted = Boolean(address) && demand.read && summary !== null;
-  const { data, finished, holdingsReady, dataUpdatedAt, isError, error } = useFullRead(input, wanted);
+  const { data, finished, holdingsReady, dataUpdatedAt, heldAt, outdoneAt, isError, error } = useFullRead(input, wanted);
   // What the lists, the Positions filter and each Sell button go by. A sale's amount never does (`exactBalance`).
   const confirmed = finished?.coins ?? null;
   const loaded = data ?? (isError ? summary : null);
   const holdings = address && summary ? finished ?? loaded : null;
   const positions = usePositions({ confirmed, holdings, holdingsReady, isError, summary, wanted, reading: demand.read, address });
   const holdingsError = isError ? publicErrorMessage(error, "Positions unavailable.") : undefined;
-  return { holdingsError, holdings, walletAt: walletReadAt(finished, data, isError), owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, confirmed, holdingsPending: wanted && !holdings, positions };
+  return { holdingsError, holdings, coinsRead: Boolean(finished ?? data), walletAt: walletReadAt(finished, data, isError), owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, heldAt, outdoneAt, holdingsReady, confirmed, holdingsPending: wanted && !holdings, positions };
 }
 
-/** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */
-function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, board: PortfolioInput["board"]): LivePrices {
+/**
+ * The stream's prices, and a board row's for a held coin the stream has none of (a curve coin, or one past the tab's
+ * budget). The stream lets its own go when they age, so a row's price stands only while it is as young, and newer than the
+ * wallet's read. One whose time nobody knows (a lane's) never does.
+ */
+export function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, board: PortfolioInput["board"]): LivePrices {
   if (!board?.board || !portfolio?.coins?.length) return streamed;
+  const readAsOf = Math.max(portfolio.prices_as_of_ms ?? 0, board.nowMs - PORTFOLIO_PRICE_MAX_AGE_MS);
   let prices: Map<string, number | null> | null = null;
   for (const coin of portfolio.coins) {
-    const row = boardCoin(board.board, coin.coin_type, coinKey);
     const type = coinKey(coin.coin_type);
-    const price = row ? Number(board.figuresOf(row).priceUsd) : Number.NaN;
-    if (!type || streamed.get(type) === null || !(price > 0) || !Number.isFinite(price)) continue;
+    const row = type && !streamed.has(type) ? boardCoin(board.board, coin.coin_type, coinKey) : undefined;
+    if (!type || !row) continue;
+    const { priceUsd, priceAtMs, priceUndated } = board.figuresOf(row);
+    const price = Number(priceUsd);
+    if (!(price > 0) || !Number.isFinite(price) || priceUndated || (priceAtMs ?? 0) <= readAsOf) continue;
     prices ??= new Map(streamed);
     prices.set(type, price);
   }
@@ -679,6 +738,16 @@ function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, bo
 }
 
 const READ_AGAIN_MS = 60_000;
+
+/** Positions on screen with a coin no live price reaches: the wallet is read again before the read's own prices are too old to show. */
+function useReadAgain(wanted: boolean, readAt: number, run: () => void) {
+  const again = useEffectEvent(() => { if (document.visibilityState === "visible") run(); });
+  useEffect(() => {
+    if (!wanted) return;
+    const timer = setTimeout(() => again(), READ_AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [wanted, readAt]);
+}
 
 /**
  * Live USD prices for SUI and the held coins, on the tab's shared price stream. The tab follows a limited number

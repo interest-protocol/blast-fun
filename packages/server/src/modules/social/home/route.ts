@@ -8,9 +8,9 @@ import { readListedTrader, type ListedTrader } from "./trader-pnl.ts";
 import { parseTraderResults } from "./trader-results.ts";
 import { readCoinSales, type TraderSales } from "./trader-sales.ts";
 import { readSaleReplay } from "./sale-replay.ts";
-import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, traderProfileKey, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
-import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
+import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTradersFor } from "./trader-profiles.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -69,8 +69,11 @@ import { READ_STEP_SAMPLE_RATE, readStep } from "@blast/server/modules/social/re
 import { sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
 import type { HomeCoinsPage, HomeCoinsByIds, HomeActivityStreamPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
 import { livePnlMarkets } from "../portfolio/pnl-route.ts";
-import { parseTradersQuery, readHomeTraders, type TraderLedger } from "@blast/server/modules/social/home/traders.ts";
+import { HOME_TRADER_CANDIDATES_DEFAULT, parseTradersQuery, readHomeTraders, type TraderLedger } from "@blast/server/modules/social/home/traders.ts";
+import { WEEK_TRADERS_ROUTE } from "@blast/core/modules/social/contracts/week-traders.ts";
+import { readWeekTraders, type WeekProfits } from "@blast/server/modules/social/home/week-traders.ts";
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
+import { visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { parseThreadQuery, readHomeThread } from "@blast/server/modules/social/home/thread.ts";
 import { parseActivityStreamQuery, readHomeActivityStream, readRecentBuys, type RecentBuys } from "./activity-stream.ts";
 import {
@@ -149,6 +152,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     holders?: ReadCache<HomeHoldersPage>;
     smartMoney?: ReadCache<SmartMoneyPage>;
     saleReplay?: ReadCache<SmartMoneySale>;
+    /** The figures behind Traders to follow, of nobody by name, minutes old at most (`week-traders.ts`). */
+    weekProfits?: ReadCache<WeekProfits>;
     /** One listed account's lists. A miss is kept too. */
     traderResults?: ReadCache<ListedTrader | null>;
     /** The sales behind those lists. */
@@ -278,6 +283,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], options: AppHomeOptions = {},
   ): readonly [string, ReadLoad<AppHome>] => {
     const { filters } = options;
+    const live = { ...options, boundedRead: dependencies.boundedRead };
     const build = async <T>(
       readAt: (ms: number) => void, background: boolean, assemble: (db: AppHomeDatabases, context: HomeReadContext, bases: AppHomeBases) => Promise<T>,
     ): Promise<T> => {
@@ -315,10 +321,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       ? (readAt) => filteredBoard(JSON.stringify(board), filters, (take, batchReadAt) => {
         // A filter can join after the bases were read: its board is as old as the build, not as its own request.
         batchReadAt(now());
-        return build(batchReadAt, false, (db, ctxRead, bases) => readFilteredAppHomes(db, window, ctxRead, bases, take(), options));
+        return build(batchReadAt, false, (db, ctxRead, bases) => readFilteredAppHomes(db, window, ctxRead, bases, take(), live));
       }, readAt)
-      : (readAt, background = false) => build(readAt, background, (db, ctxRead, bases) => readAppHome(db, window, ctxRead, bases, options));
-    return [key, sharedLoad(dependencies.shared, `app.home:v5:${key}`, load, now)];
+      : (readAt, background = false) => build(readAt, background, (db, ctxRead, bases) => readAppHome(db, window, ctxRead, bases, live));
+    return [key, sharedLoad(dependencies.shared, `app.home:v6:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
@@ -422,6 +428,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const { window, ...query } = parseTradersQuery(params);
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
     }),
+    WEEK_TRADERS: kit.route({ name: WEEK_TRADERS_ROUTE, auth: "if_sent", account: "resolve", bucket: "social_read", cache: "private" }, async (ctx) =>
+      ctx.json(await readWeekTraders(database(), {
+        primary: ledgerDatabase(), wallets, cache: dependencies.caches?.weekProfits, readerId: ctx.account?.account_id ?? null,
+        candidates: dependencies.traderCandidates ?? HOME_TRADER_CANDIDATES_DEFAULT, kinds: visibleKinds(ctx.hiddenKinds), nowMs: now(),
+      }))),
     ACTIVITY_STREAM: kit.route({ name: SOCIAL_HOME_ACTIVITY_STREAM_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
       const ctxRead = context(ctx);
@@ -491,17 +502,16 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return cachedResponse(ctx, dependencies.caches?.smartMoney, JSON.stringify(query),
         () => readSmartMoney(database(), ledgerDatabase(), query), { fresh: true });
     }),
-    TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "none", bucket: "social_read", cache: "private" }, async (ctx) => {
+    // Names stand beside what a wallet holds and made, so the answer depends on who asks: a session that does not check out is refused, not taken for a visitor.
+    TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "if_sent", account: "resolve", bucket: "social_read", cache: "private" }, async (ctx) => {
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());
       if (!traders) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "traders" } });
       const db = database();
-      const profiles = readTraderProfiles(db, traders);
-      if (!traders.some((trader) => trader.position)) return ctx.json(await profiles);
-      const [people, sellReturns] = await Promise.all([
-        profiles,
-        ctx.hiddenKinds.includes("trade_sell") ? {} : readSellReturns(db, traders),
-      ]);
-      return ctx.json({ profiles: people, sellReturns });
+      const { profiles, blocked } = await readTradersFor(db, traders, ctx.account && { accountId: ctx.account.account_id, primary: ledgerDatabase() });
+      if (!traders.some((trader) => trader.position)) return ctx.json(profiles);
+      // Left out before the read, not after it: the returns go by trade alone, and a request can name one trade twice.
+      const asked = ctx.hiddenKinds.includes("trade_sell") ? [] : traders.filter((trader) => !blocked.has(traderProfileKey(trader)));
+      return ctx.json({ profiles, sellReturns: await readSellReturns(db, asked) });
     }),
     // One trade, one URL: the live tape asks from every tab at once, so the answer is shared for 10 s
     // at the edge and the origin reads it once (`contracts/trader-profiles.ts`). The trade carries

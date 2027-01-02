@@ -5,7 +5,7 @@ import { candleFixtureBody } from "../../../../../../packages/core/test/fixtures
 import { CURVE_POOL_KEY, VENUE_POOL_KEY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { parsePoolCandlePage, type Candle, type CandleInterval, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 
-import { CHART_HEIGHT, CHART_WIDTH, PANES, chartGeometry, type ChartGeometry, type DrawnCandle } from "./chart-geometry.ts";
+import { CHART_HEIGHT, CHART_WIDTH, PANES, chartExtents, chartGeometry, type ChartGeometry, type DrawnCandle } from "./chart-geometry.ts";
 
 const MINUTE = 60_000;
 /** 2026-09-25 12:00:00 UTC. */
@@ -206,4 +206,10 @@ test("direction is the exact price order, as in the table: an unchanged candle i
   assert.ok(flat.openTickStart !== null && flat.openTickStart < flat.x, "the open tick is drawn");
   assert.ok(flat.openTickStart! >= xAt(geometry, flat.candle.bucketStart) - EPSILON, "the open tick stays in its bucket");
   for (const moved of [drawn[0]!, drawn[1]!, drawn[3]!]) assert.equal(moved.openTickStart, null);
+});
+
+test("a very long history has bounds", () => {
+  const candles = Array.from({ length: 150_000 }, (_, index) => ({ ...candle(0, "1", "1"), bucketStart: T0 + index * 1_000 }));
+  const bounds = chartExtents([{ source: "venue", page: { ...page(VENUE_KEY, [], null, "1s"), candles } }], undefined, null);
+  assert.deepEqual([bounds?.start, bounds?.end], [T0, T0 + 150_000_000]);
 });

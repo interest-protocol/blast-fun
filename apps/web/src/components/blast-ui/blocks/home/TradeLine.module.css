@@ -1,0 +1,75 @@
+.trade {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  font-size: .8125rem;
+  line-height: 1.25rem;
+}
+.beside { grid-template-columns: 2rem minmax(0, 1fr); gap: .5rem; min-block-size: 3.5rem; padding: .25rem .75rem; }
+/* The theses' own columns, so names stand under names. */
+.feed { grid-template-columns: 2.5rem minmax(0, 1fr) auto; gap: .75rem; min-block-size: 4.25rem; padding: .5rem var(--feed-gutter, 1rem); }
+@media (hover: hover) and (pointer: fine) {
+  .trade:hover { background: var(--ink-tint-6); }
+}
+
+.said { display: grid; gap: .125rem; min-width: 0; }
+.line { display: flex; align-items: center; gap: .25rem; min-width: 0; white-space: nowrap; }
+.line b { font-weight: 600; }
+/* Who, what and the coin on one line, when and at what under it. On a narrow one the coin starts the second line, so the
+   name keeps its room beside the buy. */
+.feed .said { display: flex; flex-wrap: wrap; column-gap: .25rem; container-type: inline-size; }
+.feed .deed, .feed .coin { max-inline-size: 100%; font-size: .9375rem; }
+.feed .about { flex: 0 0 100%; }
+@container (max-width: 22rem) {
+  .feed .deed { flex: 0 0 100%; }
+  .feed .coin { flex: 0 1 auto; font-size: .8125rem; }
+  .feed .about { flex: 1 0 0; min-inline-size: max-content; }
+}
+/* On the smallest phones the coin's page has the market cap. */
+@container (max-width: 11rem) {
+  .cap { display: none; }
+}
+/* Nor has one of six columns on a laptop room for it beside the coin's name. */
+@container (max-width: 14.5rem) {
+  .beside .cap { display: none; }
+}
+.who, .open { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.who { position: relative; z-index: 1; margin-block: -.125rem; font-weight: 600; }
+/* The line is 20px high. The link takes 24. */
+.who a { display: block; overflow: hidden; padding-block: .125rem; text-overflow: ellipsis; }
+/* A finger has the name from the top of the feed's row into the coin's line under it, 44px in all. */
+@media (pointer: coarse) {
+  .feed .who { margin-block: -1rem -.5rem; }
+  .feed .who a { padding-block: 1rem .5rem; }
+}
+.who a, .open a { color: var(--ink); text-decoration: none; }
+.who a:hover { text-decoration: underline; }
+/* The line's box would cut the link's own ring. */
+.who a:focus-visible { outline: none; }
+.who:has(a:focus-visible) { outline: .125rem solid var(--focus-color, var(--ink)); border-radius: var(--rd-s); }
+/* A name is one line high, so a finger has the whole start of the row: the trader's picture and the room around it. */
+.face { position: relative; z-index: 1; display: flex; }
+.face::after { content: ""; position: absolute; inset: -.75rem -.25rem -.75rem -.75rem; }
+.did[data-side="buy"], .did[data-side="join"] { color: var(--up); }
+.did[data-side="sell"] { color: var(--down); }
+.about { color: var(--muted); }
+.age { margin-inline-start: auto; font-size: .75rem; }
+
+/* The coin's link covers the line. The trader and the buy stay above it. */
+.open a::after { content: ""; position: absolute; inset: 0; }
+.open a:focus-visible { outline: none; }
+.open a:focus-visible::after { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; border-radius: var(--rd-m); }
+:global([data-blast-ui]) .line :global(.k-tile.k-tile) { --k-s: 1rem; --k-r: .25rem; font-size: .75rem; }
+:global([data-blast-ui]) .feed .line :global(.k-tile.k-tile) { --k-s: 1.25rem; }
+
+.buy { position: relative; z-index: 1; display: flex; }
+/* The kit's row margin and hover slide are for a thesis's last line. */
+:global([data-blast-ui]) .buy.buy :global(.hp-qb.k-qbuy.ct-bolt) { margin: 0; }
+:global([data-blast-ui]) .buy :global(.k-qbuy):not(:active) { transform: none; }
+/* A card's line, or the smallest phone's: the buy gives its spare width to the name. */
+@container (max-width: 23rem) {
+  .feed { column-gap: .5rem; }
+  .buy { --quick-buy-min: 0; }
+  :global([data-blast-ui]) .buy.buy :global(.k-qbuy.ct-bolt) { padding-inline: .5rem; }
+}

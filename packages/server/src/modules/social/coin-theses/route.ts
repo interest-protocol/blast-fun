@@ -16,8 +16,10 @@ import {
   SOCIAL_THESES_FOLLOWING_ROUTE,
   SOCIAL_THESIS_DELETE_ROUTE,
   SOCIAL_THESIS_REPORT_ROUTE,
+  SOCIAL_THESIS_HOLDINGS_ROUTE,
   THESIS_EVERY_MS,
   THESIS_FEEDS,
+  THESIS_HOLDINGS_MAX,
   coinThesisCreateRequestSchema,
   type CoinThesesPage,
   type CoinThesis,
@@ -26,6 +28,7 @@ import {
   type CoinThesisStamp,
   type ThesisCard,
   type ThesisFeed,
+  type ThesisHoldings,
   type ThesisPosted,
   type ThesisTurn,
 } from "@blast/core/modules/social/contracts/coin-theses.ts";
@@ -40,13 +43,15 @@ import type { HoldersReadContext } from "@blast/server/modules/social/home/holde
 import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { cachedResponse } from "@blast/server/modules/social/home/route.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { optionalSource, optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
+import type { PadReader } from "../pads/read.ts";
 import { readFollowedAccounts } from "../known-buys/read.ts";
 import { readThesisCoins, type ThesisCoin } from "./coins.ts";
-import { readThesisFeedRows, readThesisRecord, type ThesisCardRow, type ThesisFeedQuery } from "./feed.ts";
+import { readThesesById, readThesisFeedRows, readThesisRecord, type ThesisCardRow, type ThesisFeedQuery } from "./feed.ts";
+import { PROFITS_BUDGET_MS, thesisHoldingOf, withoutMoved } from "./holding.ts";
 import { liveLineOf, readLivePositions, type LivePosition } from "./live.ts";
 import { readPositionEvidence, thesisPositionOf, untouched, type PositionAsk, type PositionEvidence } from "./position.ts";
 import { readSharedWallets } from "./shared-wallets.ts";
@@ -73,6 +78,8 @@ export type SocialCoinThesesDependencies = Readonly<{
   cache?: ReadCache<CoinThesesPage>;
   /** The cards' process cache, as long as the list's. */
   feedCache?: ReadCache<ThesisFeed>;
+  /** Authors' profit on one Blast coin (`createThesisProfits`). */
+  profits?: PadReader["profits"];
   now?: () => number;
   createId?: () => string;
   /** Rows per wallet the traded probe reads (tests lower it). */
@@ -81,6 +88,8 @@ export type SocialCoinThesesDependencies = Readonly<{
 
 const cursorSchema = z.string().regex(COIN_THESES_CURSOR_PATTERN);
 const feedSchema = z.enum(THESIS_FEEDS);
+const onlySchema = z.literal("positions");
+const holdingIdsSchema = z.array(socialUuidSchema).min(1).max(THESIS_HOLDINGS_MAX);
 
 /** The `before` parameter, a previous page's `next_cursor`. */
 function beforeOf(params: URLSearchParams): string | null {
@@ -191,6 +200,11 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
  * coins' figures, the authors' shared wallets (on the primary) and one statement for what those did since each post. Whom
  * the caller follows comes from the primary too, where a block counts at once.
  *
+ * `HOLDINGS`: a session if there is one, refused when it does not check out (blocks need the reader), bucket `social_read`, `private`: three statements on the replica (the theses,
+ * the authors' wallets, what those hold), one on the primary (which of them are shared with this reader) and, for each
+ * coin with a shown position, one read of blast-infra that every reader shares for some seconds, unless only the
+ * positions are asked for.
+ *
  * `CREATE`: account required, bucket `social_why`, on the primary. The body, the why text rules, the blocked
  * terms, the gate and the stamp, then one transaction: the author's and the coin's locks and the capped insert.
  */
@@ -211,13 +225,35 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     });
   };
 
-  /** The page's authors' shared wallets, linked on the replica, shared by the primary's settings; and when each was linked. */
-  async function sharedWalletsOf(rows: readonly ThesisRow[]) {
+  /** The theses' authors' wallets shared with the reader, linked on the replica, shared by the primary's settings; and when each was linked. */
+  async function sharedWalletsOf(rows: readonly ThesisRow[], readerId?: string | null) {
     const authors = [...new Set(rows.map((row) => row.account_id))];
     const linked = authors.length === 0 ? new Map<string, readonly SocialAccountWallet[]>() : await authorWallets.walletsForAccounts(authors);
-    const shared = await readSharedWallets(primary(), new Map(authors.map((id) => [id, addressesOf(linked.get(id) ?? [])])));
+    const shared = await readSharedWallets(primary(), new Map(authors.map((id) => [id, addressesOf(linked.get(id) ?? [])])), readerId);
     const linkedMs = new Map([...linked.values()].flat().map((wallet) => [wallet.address, wallet.linked_at_ms]));
     return { shared, linkedMs };
+  }
+
+  /** The position each thesis shows, the wallets it is of and what they hold: only of those whose author shares it with the reader. */
+  async function shownPositions(rows: readonly (ThesisRow & Readonly<{ coin_type: string }>)[], hiddenKinds: readonly string[], holdingsFor?: Readonly<{ readerId: string | null }>) {
+    const { shared, linkedMs } = await sharedWalletsOf(rows, holdingsFor?.readerId);
+    const asked = rows.flatMap((row): (PositionAsk & Readonly<{ stamp: CoinThesisSharedStamp }>)[] => {
+      const wallets = shared.get(row.account_id) ?? [];
+      const stamp = stampOf(row, wallets);
+      const postedMs = Number(row.created_ms);
+      // A wallet unlinked after the post and linked again: what it did in between was never shared.
+      if (stamp.position !== "shared" || wallets.some((wallet) => linkedMs.get(wallet)! > postedMs)) return [];
+      return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: postedMs, wallets, stamp }];
+    });
+    // Without it the public list shows its theses with no position, never none at all. A reader's own answer fails instead:
+    // an empty one says that nobody shares anything with them.
+    const read = () => readPositionEvidence(database(), asked, hiddenKinds);
+    const evidence = holdingsFor ? await read() : await optionalSource("thesis_positions", read, new Map<string, PositionEvidence>());
+    return new Map(asked.flatMap(({ thesis_id, wallets, stamp }) => {
+      const seen = evidence.get(thesis_id);
+      const position = seen ? thesisPositionOf(stamp, seen) : null;
+      return seen && position ? [[thesis_id, { position, wallets, seen }] as const] : [];
+    }));
   }
 
   async function readFeed(query: ThesisFeedQuery, hiddenKinds: readonly string[]): Promise<ThesisFeed> {
@@ -227,25 +263,13 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       query.author && !query.coin && !query.before ? readThesisRecord(db, query.author) : undefined,
     ]);
     const page = query.order === "top" ? rows : rows.slice(0, COIN_THESES_PAGE_SIZE);
-    const [coins, { shared, linkedMs }] = await Promise.all([
+    const [coins, positions] = await Promise.all([
       readThesisCoins(db, page.map((row) => row.coin_type), { nowMs: now(), trackedPoolMarket }),
-      sharedWalletsOf(page),
+      shownPositions(page, hiddenKinds),
     ]);
-    const stamps = new Map<string, CoinThesisSharedStamp>();
-    const asked = page.flatMap((row): PositionAsk[] => {
-      const wallets = shared.get(row.account_id) ?? [];
-      const stamp = stampOf(row, wallets);
-      const postedMs = Number(row.created_ms);
-      // A wallet unlinked after the post and linked again: what it did in between was never shared.
-      if (stamp.position !== "shared" || wallets.some((wallet) => linkedMs.get(wallet)! > postedMs)) return [];
-      stamps.set(row.thesis_id, stamp);
-      return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: postedMs, wallets, stamp }];
-    });
-    // Without it the cards show no position, never none at all.
-    const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(db, asked, hiddenKinds), new Map<string, PositionEvidence>());
     const theses = page.flatMap((row) => {
-      const [coin, stamp, seen] = [coins.get(row.coin_type), stamps.get(row.thesis_id), evidence.get(row.thesis_id)];
-      return (coin && cardOf(row, coin, stamp && seen ? thesisPositionOf(stamp, seen) : null)) ?? [];
+      const coin = coins.get(row.coin_type);
+      return (coin && cardOf(row, coin, positions.get(row.thesis_id)?.position ?? null)) ?? [];
     });
     const last = page.at(-1);
     return {
@@ -253,6 +277,25 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       next_cursor: rows.length > page.length && last ? `${last.created_ms}_${last.thesis_id}` : null,
       ...(record ? { record } : {}),
     };
+  }
+
+  /** For one reader and one answer: who shares it, and with whom, is asked every time. `positionsOnly` spares the reads of blast-infra. */
+  async function readHoldings(ids: readonly string[], hiddenKinds: readonly string[], readerId: string | null, positionsOnly: boolean): Promise<ThesisHoldings> {
+    const rows = await readThesesById(database(), ids);
+    const positions = await shownPositions(rows, hiddenKinds, { readerId });
+    const words = Object.fromEntries([...positions].map(([id, { position }]) => [id, position]));
+    if (positionsOnly) return { positions: words, holdings: {} };
+    const shown = rows.flatMap((row) => {
+      const position = positions.get(row.thesis_id);
+      return position ? [{ ...position, thesis_id: row.thesis_id, coin: { coin_type: row.coin_type, presale_id: row.presale_id } }] : [];
+    });
+    // One read per coin, and only of the wallets a position is shown of.
+    const profits = new Map(await Promise.all((hiddenKinds.includes("trade_sell") ? [] : [...Map.groupBy(shown, ({ coin }) => coin.coin_type)]).map(async ([type, held]) => {
+      const read = async () => await dependencies.profits?.(held[0]!.coin, [...new Set(held.flatMap(({ wallets }) => wallets))]) ?? null;
+      return [type, await optionalWithinBudget("thesis_profits", read, PROFITS_BUDGET_MS, null) ?? new Map()] as const;
+    })));
+    const current = await optionalSource("thesis_profits_moved", () => withoutMoved(database(), profits), new Map());
+    return { positions: words, holdings: Object.fromEntries(shown.map(({ thesis_id, seen, wallets, coin }) => [thesis_id, thesisHoldingOf(seen.held, wallets, current.get(coin.coin_type))])) };
   }
 
   async function readPage(coinType: string, author: string | null, before: string | null): Promise<CoinThesesPage> {
@@ -339,6 +382,13 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       const coin = parseMarketCoin(params);
       return cachedResponse(ctx, dependencies.cache, JSON.stringify([coin, author, before]), () => readPage(coin, author, before), { fresh: true });
     }),
+    HOLDINGS: kit.route({ name: SOCIAL_THESIS_HOLDINGS_ROUTE, auth: "if_sent", account: "resolve", bucket: "social_read", cache: "private" }, async (ctx) => {
+      const params = new URL(ctx.request.url).searchParams;
+      const ids = socialParameter(holdingIdsSchema, (socialSingle(params, "theses") ?? "").split(","), "theses");
+      const only = socialSingle(params, "only");
+      if (only !== null) socialParameter(onlySchema, only, "only");
+      return ctx.json(await readHoldings([...new Set(ids)], ctx.hiddenKinds, ctx.account?.account_id ?? null, only !== null));
+    }),
     ELIGIBILITY: kit.route(
       { name: SOCIAL_COIN_THESIS_ELIGIBILITY_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
       async (ctx) => {
@@ -358,8 +408,10 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     FOLLOWING: kit.route(
       { name: SOCIAL_THESES_FOLLOWING_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
       async (ctx) => {
-        const before = cursorOf(beforeOf(new URL(ctx.request.url).searchParams));
-        return ctx.json(await readFeed({ order: "new", authors: await readFollowedAccounts(primary(), ctx.account!.account_id), before }, ctx.hiddenKinds));
+        const params = new URL(ctx.request.url).searchParams;
+        const before = cursorOf(beforeOf(params));
+        const coin = params.has("coin") ? parseMarketCoin(params) : null;
+        return ctx.json(await readFeed({ order: "new", coin, authors: await readFollowedAccounts(primary(), ctx.account!.account_id), before }, ctx.hiddenKinds));
       },
     ),
     DELETE: kit.route({ name: SOCIAL_THESIS_DELETE_ROUTE, auth: "account", account: "required", bucket: "social_why" }, async (ctx) => {

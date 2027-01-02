@@ -27,16 +27,31 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(ticket-inset|box-p[xy])$/, "spacing"],
   [/^--coin-banner$/, "layout"],
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
-  [/^--(pad|px|py|gap|sheet-(px|top)|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|card-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|(dock-)?lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
+  [/^--(pad|px|py|gap|sheet-(px|top)|page-gutter|phone-gutter|feed-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|card-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|(dock-)?lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
   [/^--(pop-[rltb]|pin-top|lane-header-top|held-news-(top|foot)|coin-post-quantum-(hit-block|link-margin))$/, "offset"],
-  [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|shell-gutter|shell-measure|dock-clear|toast-foot|toast-beside|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
+  [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|shell-gutter|shell-measure|dock-clear|toast-foot|toast-top|toast-beside|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
+  // The phone trade sheet's keypad, the room its tabs leave for Close, and what stands under its button.
+  [/^--ticket-(keys|close)$/, "size"],
+  // How tall the chart's line of candle prices is: one line, or two on the narrowest phones.
+  [/^--readout-prices$/, "size"],
+  [/^--(sheet-foot|coin-dock-gap)$/, "spacing"],
+  // The room over and under a phone row's figures and buttons, in the row's own height.
+  [/^--row-clear$/, "layout"],
+  // What the dock covers of the columns that fill the screen.
+  [/^--dock-room$/, "layout"],
+  // What the row of chart controls takes under the plot beyond its first 48px.
+  [/^--coin-row-rest$/, "size"],
+  // Where the parts of the phone Home's top stand, and how tall its two moving lines are.
+  [/^--home-(strip|lead|(bar|strip|tabs|filters)-top)$/, "layout"],
   // Where a window is held: half its usual height over the middle.
   [/^--dialog-top$/, "layout"],
+  // What a chart's full screen holds beside its plot.
+  [/^--full-chart-chrome$/, "size"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
-  [/^--(coin-heading-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],
+  [/^--(coin-(heading|bar|dock|tabs)-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],
   // The shared list's row, its mark and its one action column, and the gap at a row's edges.
   [/^--list-(row|mark|action)$/, "size"],
   // A coin's logo in the Launch form and its currency marks, a wallet's tile, a post's rocket button and a window's title line.
@@ -61,7 +76,7 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.
   [/^--(h|s|k-s|ic|btn|back-size|blast-control-height|control-(?:coarse-)?height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|trade-width|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],
-  [/^--(fs|lh|text-[\w-]+|font[\w-]*|display-[\w-]+|amount-font-size|amount-max-size)$/, "font"],
+  [/^--(fs|lh|text-[\w-]+|font[\w-]*|display-[\w-]+|amount-font-size|amount-max-size|amount-line)$/, "font"],
   // Shadows, blurs, rings, gradients, motion distances and the retired tokens' own definitions.
   [/^--(home-glass-edge|home-glass-filter|card-sheen|layer-sheen|field-focus|control-field-edge(-hover)?|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
 ];

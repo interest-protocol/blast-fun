@@ -21,7 +21,7 @@ import { encodeTradeAction } from "../coins/swap-model.ts";
 import { ThesesUnavailable, ThesisPages } from "./ThesisPages.tsx";
 import { TradedThesis } from "./TradedThesis.tsx";
 import { resultOf } from "./thesis-view.ts";
-import { useThesisFeed, type ThesesRead } from "./use-theses.ts";
+import { useHeldTheses, useThesisFeed, type ThesesRead } from "./use-theses.ts";
 import styles from "./theses.module.css";
 
 /** What one person wrote over every coin, newest first, under how it did: the ones they deleted count too. */
@@ -37,7 +37,8 @@ export default function AuthorTheses({ callsign }: Readonly<{ callsign: string }
 }
 
 /** The theses with their coins' live figures and Home's own one-tap buy. */
-function TradedTheses({ read, theses }: Readonly<{ read: ThesesRead; theses: readonly ThesisCard[] }>) {
+function TradedTheses({ read, theses: listed }: Readonly<{ read: ThesesRead; theses: readonly ThesisCard[] }>) {
+  const { theses = listed, observe } = useHeldTheses(listed, read.data?.readAtMs);
   const frame = usePhoneLayout() ? "phone" : "desktop";
   const nowMs = useNow(read.dataUpdatedAt, 30_000);
   const coins = useThesisCoins(theses);
@@ -51,7 +52,7 @@ function TradedTheses({ read, theses }: Readonly<{ read: ThesesRead; theses: rea
   return <>
     <ThesisPages read={read}>
       <ThesisList label="Theses">
-        {theses.map((card) => <li key={card.thesis_id}><TradedThesis card={card} coin={coins.get(boardCoinKey(card.coin))} frame={frame} nowMs={nowMs} {...coinMarket} /></li>)}
+        {theses.map((card) => <li key={card.thesis_id}><TradedThesis card={card} coin={coins.get(boardCoinKey(card.coin))} frame={frame} nowMs={nowMs} observe={observe} {...coinMarket} /></li>)}
       </ThesisList>
     </ThesisPages>
   </>;

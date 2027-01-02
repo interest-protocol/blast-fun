@@ -121,12 +121,12 @@ test("a served post that breaks the public contract makes the section Unavailabl
     ["a hidden record", { moderationState: "hidden" }],
     ["an unknown label", { authorLabels: ["verified"] }],
     ["a stanceless thesis", { kind: "community_thesis", stance: null }],
-    ["an extra field", { score: 9 }],
     ["a checkpointless verification", { disclosure: { ...post.disclosure, observedCheckpoint: null, observedAt: null } }],
     ["a bidi override in the text", { body: "safe \u202E txet" }],
   ] as const) {
     assert.deepEqual(parseThesisListResponse(served(change), FIXTURE_LAUNCH_ALPHA).theses, { state: "unavailable", reason: "contract-violation" }, label);
   }
+  assert.deepEqual(parseThesisListResponse(served({ score: 9 }), FIXTURE_LAUNCH_ALPHA), parseThesisListResponse(served({}), FIXTURE_LAUNCH_ALPHA), "a field added later is left out");
   assert.throws(() => parseThesisListResponse({ theses: [] }, FIXTURE_LAUNCH_ALPHA));
   assert.throws(() => parseThesisListResponse(served({}), FIXTURE_LAUNCH_BETA), "an answer for another launch");
 });
@@ -147,9 +147,10 @@ test("a list asked for authors names each post's profile or wallet, and the brow
     return answer.state === "available" ? answer.data.items[0]!.author : answer;
   };
   assert.deepEqual(await parsed({ type: "address", address: wallet }), { type: "address", address: wallet });
+  assert.deepEqual(await parsed({ type: "address", address: wallet, callsign: "quasar" }), { type: "address", address: wallet }, "a wallet carries no name");
   assert.equal(await parsed(null), null);
   assert.deepEqual(await parsed({ ...account, avatarUrl: "javascript:alert(1)" }), { ...account, avatarUrl: null }, "an unsafe avatar is dropped");
-  for (const author of [{ ...account, callsign: "Bad Name" }, { type: "address", address: "0x1" }, { type: "address", address: wallet, callsign: "quasar" }, { type: "robot" }]) {
+  for (const author of [{ ...account, callsign: "Bad Name" }, { type: "address", address: "0x1" }, { type: "robot" }]) {
     assert.deepEqual(await parsed(author), { state: "unavailable", reason: "contract-violation" }, JSON.stringify(author));
   }
 });

@@ -13,7 +13,7 @@ import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
 import { USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
-import { parseAtoms } from "../../trade/trade-ticket.ts";
+import { parseAtoms, typedProblem, type TradeBlock } from "../../trade/trade-ticket.ts";
 import { TRANSACTION_DELAY_SECONDS } from "../../transaction-delay.ts";
 
 function fmt(n: number, places: number): string {
@@ -61,13 +61,6 @@ export function shortUsd(n: number): string {
 /** "0x7a3f…0b3d". */
 export function shortAddress(address: string): string {
   return address.length > 12 ? cutAddress(address) : address;
-}
-
-/** What the amount field keeps of a keystroke: digits and the first dot (the board's `num`). */
-export function cleanAmount(text: string): string {
-  const digits = String(text).replace(/[^0-9.]/g, "");
-  const dot = digits.indexOf(".");
-  return dot < 0 ? digits : digits.slice(0, dot + 1) + digits.slice(dot + 1).replace(/\./g, "");
 }
 
 /** Whole-coin text of `atoms`, floored to `places` (all of them when left out), no trailing zeros. */
@@ -229,11 +222,12 @@ function recipientBlock({ typed, mine, isHex, lookup }: Recipient, { focus, retr
   return null;
 }
 
-type AmountRead = Readonly<{ symbol: string; tooFine: boolean; atoms: bigint; over: boolean; tooSmall: boolean; typed: boolean }>;
+type AmountRead = Readonly<{ symbol: string; problem: TradeBlock | null; atoms: bigint; over: boolean; tooSmall: boolean; typed: boolean }>;
 
 /** Why Withdraw cannot send yet. What is wrong comes before what is missing, so a bad address never waits behind "Enter an amount". */
-function withdrawBlock({ symbol, tooFine, atoms, over, tooSmall, typed }: AmountRead, toBlock: ActionBlock | null, focus: WithdrawPaths["focus"]): ActionBlock | null {
-  if (tooFine) return { reason: "Use fewer decimals", tone: "wrong", goTo: () => focus("amount") };
+function withdrawBlock({ symbol, problem, atoms, over, tooSmall, typed }: AmountRead, toBlock: ActionBlock | null, focus: WithdrawPaths["focus"]): ActionBlock | null {
+  // Before all else: what is typed is no amount, so nothing can be said about how much it is.
+  if (problem) return { reason: problem.reason, tone: problem.tone, goTo: () => focus("amount") };
   if (over) return { reason: `Not enough ${symbol}`, tone: "wrong", goTo: () => focus("amount") };
   if (toBlock) return toBlock;
   if (tooSmall) return { reason: "Send at least 0.01 USDC", tone: "wrong", goTo: () => focus("amount") };
@@ -257,18 +251,17 @@ function workingWords({ count, sending }: WithdrawInput): string | null {
 export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): WithdrawFormView {
   const { coin, fee, failure } = input;
   const max = maxWithdrawAtoms(coin, fee);
+  const problem = typedProblem(input.amount, coin.decimals);
   const atoms = parseAtoms(input.amount, coin.decimals) ?? 0n;
   const amount = Number(atomsText(atoms, coin.decimals));
   const to = recipientOf(input);
-  // The coin has no such part, so what is typed is not what would be sent.
-  const tooFine = (input.amount.split(".")[1] ?? "").length > coin.decimals;
   const over = atoms > max;
   const tooSmall = coin.key === "usdc" && atoms > 0n && atoms < USDC_MIN_WITHDRAW_ATOMS;
   // What is said to be sent is what is sent: every digit of it.
   const amountText = `${groupDigits(exactText({ n: atoms, scale: coin.decimals }))} ${coin.symbol}`;
   const usdText = coin.price === null ? null : usd(amount * coin.price);
   const toBlock = recipientBlock(to, paths);
-  const block = withdrawBlock({ symbol: coin.symbol, tooFine, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
+  const block = withdrawBlock({ symbol: coin.symbol, problem, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
   const recipient = block === null ? to.recipient : null;
   const working = workingWords(input);
   const name = to.lookup === null ? "" : ` ${to.toText}`;
@@ -277,8 +270,8 @@ export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): Withdr
   return {
     available: `Available ${kfmt(Number(atomsText(max, coin.decimals)))}\u00a0${coin.symbol}`,
     usd: usdText === null ? "" : `≈ ${usdText}`,
-    amountBad: tooFine || over || (tooSmall && toBlock === null),
-    toBad: toBlock !== null && !over && !tooFine,
+    amountBad: problem !== null || over || (tooSmall && toBlock === null),
+    toBad: toBlock !== null && !over && problem === null,
     line: formLine(failure, send),
     verb: `Withdraw ${amountText}`,
     block,

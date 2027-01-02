@@ -12,7 +12,6 @@ import type { Locator, Page, Request } from "playwright-core";
 
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
-import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
 import { COINS, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
@@ -20,7 +19,7 @@ import { poolOf } from "../stub/board.ts";
 const SUI_TYPE = "0x2::sui::SUI";
 const short = (type: string) => type.replace(/^0x0+/, "0x");
 
-const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
+const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: `${lane}, change this column`, exact: true }) }).locator("xpath=..").locator(".lr2");
 const moreButton = (page: Page) => page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "More" });
 
 /** Opens a header or toolbar popover; its controls are then found on the page (one popover is open at a time). */
@@ -137,6 +136,27 @@ test("desktop: Launches reserves three columns from the first visible frame on r
   assert.ok(widths.every(width => Math.abs(width - settled) <= 8), `New changed width on reload: ${widths} → ${settled}`);
 });
 
+test("desktop: the page's first list takes a third of the board before the other two arrive", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop" });
+  await row("MOON").waitFor();
+  const lists = await page.locator("[data-scrolls=board]").evaluate((board) => {
+    const box = (list: Element) => { const { left, width } = list.getBoundingClientRect(); return [Math.round(left), Math.round(width)]; };
+    const whole = [...board.children].map(box);
+    // As the browser draws a page whose HTML has only come this far.
+    const early = board.cloneNode(true) as Element;
+    board.after(early);
+    early.lastElementChild!.remove();
+    const two = [...early.children].map(box);
+    early.lastElementChild!.remove();
+    const one = [...early.children].map(box);
+    early.remove();
+    return { whole, two, one };
+  });
+  assert.equal(lists.whole.length, 3);
+  assert.deepEqual(lists.two, lists.whole.slice(0, 2));
+  assert.deepEqual(lists.one, lists.whole.slice(0, 1));
+});
+
 test("desktop: Launches keeps readable lanes from compact windows to ultrawide", async (t) => {
   // Signed in, because a guest has no dock to measure.
   const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true, theme: "light" });
@@ -144,7 +164,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   await page.locator("[data-shell-dock]").waitFor();
   const panel = page.getByRole("tabpanel", { name: "Launches" });
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
-  const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
+  const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated), change this column$/ });
 
   // The 64px rail sits 12px inside the viewport. The header and board share
   // a centered 160rem column and matching gutters clamped to 20–48px.
@@ -164,12 +184,14 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     // The tabs, not the toolbar box: the box spans the board whatever happens inside it, so it
     // stayed at the board's edge while the tabs themselves sat 46px in.
     const tabs = document.querySelector(".hm-tabs")!.getBoundingClientRect();
+    // The Top 10 starts open, between the toolbar and the board.
+    const strip = document.querySelector('nav[aria-label="Top 10 trending coins"]')!.getBoundingClientRect();
     return {
       x: Math.round(board.x),
       tabsX: Math.round(tabs.x),
       toolbarX: Math.round(toolbar.x),
       toolbarWidth: Math.round(toolbar.width),
-      gap: Math.round(board.y - toolbar.bottom),
+      gaps: [Math.round(strip.y - toolbar.bottom), Math.round(board.y - strip.bottom)],
       width: Math.round(board.width),
       // This page scrolls on `body`, so the classic scrollbar comes out of BODY's width, not the
       // document element's: at a 1280 window body is 1270 while documentElement stays 1280.
@@ -195,7 +217,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
     assert.equal(geometry.toolbarWidth, geometry.width, `toolbar spans the board at ${width}`);
-    assert.equal(geometry.gap, 16, `toolbar keeps its gap at ${width}`);
+    assert.deepEqual(geometry.gaps, [12, 16], `the Top 10 keeps its gap to the toolbar and the board at ${width}`);
     assert.equal(geometry.dockClear, true, `dock fits beside the rail at ${width}`);
     assert.equal(geometry.columns.length, 3, `three lanes at ${width}`);
     const [first, ...rest] = geometry.columns;
@@ -217,7 +239,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     assert.deepEqual(geometry.headerEdges, geometry.bodyEdges, `header and body share their edges at ${width}`);
     assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
-    assert.equal(geometry.gap, 16, `toolbar keeps its gap at ${width}`);
+    assert.deepEqual(geometry.gaps, [12, 16], `the Top 10 keeps its gap to the toolbar and the board at ${width}`);
     assert.equal(geometry.dockClear, true, `dock fits beside the rail at ${width}`);
   }
 
@@ -226,7 +248,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   assert.deepEqual(await headings.allTextContents(), ["New"]);
   await switcher.getByRole("radio", { name: "New" }).focus();
   await page.keyboard.press("ArrowRight");
-  await panel.getByRole("heading", { name: "Bonding", exact: true }).waitFor();
+  await panel.getByRole("heading", { name: /^Bonding/ }).waitFor();
   assert.equal(await headings.count(), 1);
   await row("SNOW").waitFor();
   await row("MOON").waitFor({ state: "hidden" });
@@ -961,29 +983,6 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
   });
 }
 
-test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
-  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
-  const post = (entry_id: string) => feedItem({
-    entry_id,
-    actor: { type: "address", address: FIXTURE_ADDRESS, short: "0x1a2b…9f0e" },
-    presale: fixturePresale({ icon_url: "" }),
-  });
-  await page.route(/\/api\/social\/feed\?/, (route) => route.fulfill({
-    json: feedPage({ items: [post("a:5000:1:0:0"), post("a:4999:1:0:0")], next_cursor: null }),
-  }));
-  await row("MOON").waitFor();
-  await page.getByRole("tab", { name: "Theses" }).click();
-  const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
-  await posts.nth(1).waitFor();
-  const firstInList = await posts.nth(0).boundingBox();
-  const secondInList = await posts.nth(1).boundingBox();
-  assert.ok(firstInList && secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y);
-  await page.getByRole("radio", { name: "Grid" }).click();
-  const firstInGrid = await posts.nth(0).boundingBox();
-  const secondInGrid = await posts.nth(1).boundingBox();
-  assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
-});
-
 test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
   await row("MOON").waitFor();
@@ -1034,6 +1033,7 @@ test("desktop: legacy Launches lanes still show a migrated coin's live holders a
 
 test("desktop: Trending displays five-minute DEX volume and discloses partial coverage", async (t) => {
   const { page, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  await waitForDesktopToolbar(page);
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const august = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) });
@@ -1128,6 +1128,7 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   const home = await openHome(t, { frame: "desktop" });
   const asked = homeReads(home.page);
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Trending" }).click();
   const table = home.page.getByRole("table", { name: /^Trending coins/ });
   await table.waitFor({ timeout: 15_000 });
@@ -1154,8 +1155,9 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
 test("desktop: Trending's Following chip asks a signed-out visitor to sign in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
-  const chip = home.page.getByRole("button", { name: "Following, sign in first", exact: true });
+  const chip = home.page.getByRole("group", { name: "Filter Trending" }).getByRole("button", { name: "Following", exact: true });
   assert.equal(await chip.getAttribute("aria-pressed"), "false");
   await chip.click();
   // The sign-in sheet when the shell has one, else the sign-in page: both head "Join Blast".
@@ -1166,13 +1168,15 @@ test("desktop: Trending's Following chip asks a signed-out visitor to sign in", 
 test("desktop: Trending's Following chip lists the coins the people you follow traded", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
   const panel = home.page.getByRole("tabpanel", { name: "Trending" });
   // Pico is on Trending, and nobody you follow traded it.
   const pico = panel.getByRole("link", { name: "Pico", exact: true });
   await pico.first().waitFor();
-  await home.page.getByRole("button", { name: "Following", exact: true }).click();
-  await home.page.getByRole("button", { name: "Following", pressed: true }).waitFor();
+  const chip = home.page.getByRole("group", { name: "Filter Trending" }).getByRole("button", { name: "Following", exact: true });
+  await chip.click();
+  await chip.and(home.page.locator('[aria-pressed="true"]')).waitFor();
   for (const name of ["Paper Moon", "Snowball", "August"]) await panel.getByRole("link", { name, exact: true }).first().waitFor({ timeout: 15_000 });
   await assertEventually(async () => await pico.count() === 0, "Pico leaves the followed list");
 });

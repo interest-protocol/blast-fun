@@ -74,6 +74,7 @@ export function WalletChartMarkers({ badges }: Readonly<{ badges: readonly Badge
       </span>;
       const target = <BoardAction
         surface="plain"
+        data-wallet-marker=""
         className={styles.walletMark}
         {...dyn({ left: badge.left, top: badge.top, width: badge.badgeWidth, height: badge.badgeHeight })}
         title={`${countWords(badge.count, badge.side, `${badge.side}s`)} · ${badge.labels.map(label => WALLET_LABELS[label]).join(", ")}`}

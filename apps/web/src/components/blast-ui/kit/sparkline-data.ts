@@ -18,12 +18,26 @@ const HIGH = 5;
 const LOW = 26;
 const LEVEL = (HIGH + LOW) / 2;
 
-export function sparkPaths(values: readonly number[]): SparkPaths {
+export function sparkPoints(values: readonly number[]) {
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min;
   const y = (value: number) => (span === 0 ? LEVEL : LOW - ((value - min) / span) * (LOW - HIGH));
-  const points = values.map((value, index) => [index * (100 / (values.length - 1)), y(value)] as const);
+  return values.map((value, index) => [index * (100 / (values.length - 1)), y(value)] as const);
+}
+
+type Points = ReturnType<typeof sparkPoints>;
+
+/** A new sample starts at the old endpoint. Collapse removed samples onto the new endpoint. */
+export function blendPoints(from: Points, to: Points, progress: number): Points {
+  return Array.from({ length: Math.max(from.length, to.length) }, (_, index) => {
+    const [x, y] = from[index] ?? from.at(-1)!;
+    const [endX, endY] = to[index] ?? to.at(-1)!;
+    return [x + (endX - x) * progress, y + (endY - y) * progress] as const;
+  });
+}
+
+export function sparkShape(points: Points) {
   const at = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   let line = `M${at(...points[0]!)}`;
   for (let index = 1; index < points.length - 1; index++) {
@@ -32,7 +46,11 @@ export function sparkPaths(values: readonly number[]): SparkPaths {
     line += ` Q${at(x, y)} ${at((x + nextX) / 2, (y + nextY) / 2)}`;
   }
   line += ` L${at(...points.at(-1)!)}`;
-  return { line, area: `${line} L100 30 L0 30 Z`, trend: values.at(-1)! >= values[0]! ? "up" : "down" };
+  return { line, area: `${line} L100 30 L0 30 Z` };
+}
+
+export function sparkPaths(values: readonly number[]): SparkPaths {
+  return { ...sparkShape(sparkPoints(values)), trend: values.at(-1)! >= values[0]! ? "up" : "down" };
 }
 
 /** Two observed prices are enough to draw a line. Never synthesize a starting price. */

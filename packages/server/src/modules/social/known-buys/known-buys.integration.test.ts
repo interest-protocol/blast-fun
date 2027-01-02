@@ -16,7 +16,7 @@ import { readSentCoin } from "../coin-messages/sent-coin.ts";
 import { noteLeaderboard, resetProTraders } from "../home/pro-traders.ts";
 import type { PadReader } from "../pads/read.ts";
 import { createReadCache, type ReadCache } from "../read-cache.ts";
-import { readFollowedWallets, type SharedKnownBuys } from "./read.ts";
+import { readFollowedWallets, readOwnWallets, type SharedKnownBuys } from "./read.ts";
 import { createKnownBuysRoute } from "./route.ts";
 
 /** Buys by followed people and known traders over the web migrations, as the web and replica roles. */
@@ -87,12 +87,21 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     const follow = (person: Person) => admin.query(
       "INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'account', $2, 'user')", [idOf("viewer"), idOf(person)]);
     await follow("friend");
+
+    const followed = async (of?: "holdings") => [...(await readFollowedWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"), of)).keys()];
+    assert.deepEqual(await readOwnWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"), 5), [walletOf("viewer")], "their own wallets, and nobody else's");
+    // What someone holds is said under their name only once they share their portfolio.
+    const share = (shown: boolean) => admin.query("UPDATE social_accounts SET portfolio_public = $2 WHERE account_id = $1", [idOf("friend"), shown]);
+    const sharing = async () => [...(await readFollowedWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"))).values()].map(({ shares }) => shares);
+    await share(false);
+    assert.deepEqual(await sharing(), [false], "somebody whose trades are listed may not share what they hold");
+    assert.deepEqual([await followed(), await followed("holdings")], [[walletOf("friend")], []]);
+    await share(true);
+    assert.deepEqual([await followed("holdings"), await sharing()], [[walletOf("friend")], [true]]);
     // The one who was blocked still follows them, and is told nothing of theirs any more.
-    const followed = async () => [...(await readFollowedWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"))).keys()];
-    assert.deepEqual(await followed(), [walletOf("friend")]);
     for (const [blocker, blocked] of [["friend", "viewer"], ["viewer", "friend"]] as const) {
       await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [idOf(blocker), idOf(blocked)]);
-      assert.deepEqual(await followed(), [], `${blocker} blocked ${blocked}`);
+      assert.deepEqual([await followed(), await followed("holdings")], [[], []], `${blocker} blocked ${blocked}`);
       await admin.query("DELETE FROM social_account_blocks");
     }
 
@@ -102,6 +111,7 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     });
     const pads: PadReader = {
       coin: async (coinType) => (coinType === PAD_COIN ? { pad: "popular", launch_id: PAD_LAUNCH, coin_type: PAD_COIN, market_cap_usd: "900" } : null),
+      profits: async () => null,
       buys: async (launchIds, wallets) => {
         if (padsDown) throw new Error("down");
         return [

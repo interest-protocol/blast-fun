@@ -41,7 +41,7 @@ export function DisplayMenu({ children, settings }: Readonly<{ children?: ReactN
         <div className={styles.panel}>
           <Seg aria-label="Row density" value={display.focus ? "focus" : "standard"} onValueChange={(value) => display.setFocus(value === "focus")}
             items={[{ value: "focus", label: "Focus" }, { value: "standard", label: "Standard" }]} />
-          <p>{display.focus ? "Compact rows with key figures" : "Charts and trade counts when available"}</p>
+          <p>{display.focus ? "Big pictures and room. Each list’s filters bring back the rest" : "Charts and trade counts when available"}</p>
           {children && <div className={styles.order}>{children}</div>}
         </div>
       </KitWindowPopup>

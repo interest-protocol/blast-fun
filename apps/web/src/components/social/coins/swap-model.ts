@@ -1,3 +1,4 @@
+import type { TicketFee } from "#web/components/blast-ui/blocks/coin/ticket-fees.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { balanceFigure } from "#web/lib/market-format.ts";
 import type { TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
@@ -7,7 +8,7 @@ import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
 import { listedCoins, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, preferredCoins, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { amtExact, exactText, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
-import { dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { atomsGrouped, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
@@ -115,7 +116,7 @@ export function flippedField(amountOut: bigint | null, decimals: number): TradeA
   const scale = 10n ** BigInt(decimals);
   const unit = amountOut >= 100n * scale ? scale : decimals >= 2 ? scale / 100n : 1n;
   const rounded = ((amountOut + unit / 2n) / unit) * unit;
-  return { typed: atomsToField(rounded > 0n ? rounded : amountOut, decimals), mode: "typed", unit: "token" };
+  return { typed: atomsToField(rounded > 0n ? rounded : amountOut, decimals) };
 }
 
 // ---------- the pair ----------
@@ -170,6 +171,13 @@ function balanceText(coin: WalletCoinView, hidden: boolean): string {
 /** A dollar stablecoin (USDC, USDsui, suiUSDT…): the curated list's `Stablecoin` category. */
 export function dollarCoin(coinType: string): boolean {
   return coreCoin(coinType)?.category === "Stablecoin";
+}
+
+/** What a trade spends, as a phone's button says it: "$50" of a dollar coin, else "5 SUI". Every digit of it, so it never says less than leaves the wallet. */
+export function spentText(atoms: bigint, { coinType, symbol, decimals }: Readonly<{ coinType: string; symbol: string; decimals: number }>): string {
+  const amount = atomsGrouped(atoms, decimals);
+  if (!dollarCoin(coinType)) return amountWith(amount, symbol);
+  return `$${/\.\d$/.test(amount) ? `${amount}0` : amount}`;
 }
 
 /** `≈ $342.00`, or the bare `—` when the dollar value is unknown. */
@@ -274,6 +282,54 @@ function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): R
   return { network: fee?.label ?? feePayer(walletFee) };
 }
 
+/**
+ * Dollars of one side, to work a fee out from. A quote's own are written to the cent, so a small trade's come from the
+ * coin's price instead; one under a dollar without a price has none, and its fees keep their words.
+ */
+function sideUsd(atoms: string | null, usd: string | null, side: PricedSide | undefined): number | null {
+  const served = usd === null ? null : Number(usd);
+  if (served !== null && served >= 1) return served;
+  if (atoms !== null && side?.usdPrice) return Number(atoms) / 10 ** side.decimals * Number(side.usdPrice);
+  return null;
+}
+
+/** The screen's price of each side of a quote. */
+type QuotePrices = Readonly<{ in: PricedSide; out: PricedSide }>;
+
+/**
+ * The pools' own fee, from the atoms the quote says they take: its share alone is rounded to a hundredth of a percent,
+ * where $0.40 of $10,000 would read as none.
+ */
+function poolFee({ fee_bps: share, fee_amount, amount_in }: SocialTradeQuote, paid: number | null): readonly TicketFee[] {
+  // A route whose pools name no fee still has one, so the total says that it is not in it.
+  if (share === null) return [{ label: "Pool fee", said: "pool fee", row: "Set by the pool", usd: null }];
+  const taken = fee_amount === null || !Number(amount_in) ? share / 10_000 : Number(fee_amount) / Number(amount_in);
+  if (taken === 0) return [];
+  return [{ label: "Pool fee", said: share === 0 ? "<0.01%" : bpsPercent(share), usd: paid === null ? null : paid * taken }];
+}
+
+/** The fees inside a routed trade: the pools' own, from what goes in, and Blast's, from what comes out before it is `amount_out`. */
+export function routeFees(quote: SocialTradeQuote, blastLabel = "Blast fee", prices?: QuotePrices): readonly TicketFee[] {
+  const blast = quote.blast_fee_bps;
+  const paid = sideUsd(quote.amount_in, quote.amount_in_usd, prices?.in);
+  const got = sideUsd(quote.amount_out, quote.amount_out_usd, prices?.out);
+  return [
+    ...(blast ? [{ label: blastLabel, said: bpsPercent(blast), usd: got === null ? null : got * blast / (10_000 - blast) }] : []),
+    ...poolFee(quote, paid),
+  ];
+}
+
+/** Every fee of a coin trade, for its total; null before a quote prices it. `maxFeeMist`: the most the wallet was asked to pay the network, in place of the quote's own. */
+export function coinQuoteFees(quote: SocialTradeQuote | null, inCoin: WalletCoinView, outCoin: WalletCoinView, walletFee: SwapWalletFee, prices?: QuotePrices, maxFeeMist: string | null = null): readonly TicketFee[] | null {
+  if (quote === null || quote.unavailable_reason !== null || quote.in_coin !== inCoin.coinType || quote.out_coin !== outCoin.coinType) return null;
+  const mist = maxFeeMist ?? (quote.network_fee?.payer === "wallet" ? quote.network_fee.estimate_mist : null);
+  const [suiAtoms, suiWorth] = inCoin.key === "sui" ? [quote.amount_in, sideUsd(quote.amount_in, quote.amount_in_usd, prices?.in)]
+    : outCoin.key === "sui" ? [quote.amount_out, sideUsd(quote.amount_out, quote.amount_out_usd, prices?.out)] : [null, null];
+  const networkUsd = mist == null || !Number(suiAtoms) || suiWorth === null ? null : Number(mist) / Number(suiAtoms) * suiWorth;
+  const paid = maxFeeMist !== null ? false : quote.network_fee ? quote.network_fee.payer === "blast" : walletFee === "sponsored";
+  return [...routeFees(quote, undefined, prices), { label: "Network fee", said: mist == null ? "network fee" : amountWith(suiText(mist), "SUI"), usd: paid ? 0 : networkUsd }];
+}
+
 /** Why a quote shows no price impact (OA-29), in the screen's words; nothing stands in for the figure. */
 export function impactUnavailableText(reason: SocialTradeQuote["price_impact_unavailable"]): string {
   switch (reason) {
@@ -287,7 +343,8 @@ export function impactUnavailableText(reason: SocialTradeQuote["price_impact_una
 }
 
 /** The second look a trade asks for, in the button's own words: "Price changed. Confirm buy". `sealed`: the quote is signed for, so nothing on it can still be set. */
-export type Review = Readonly<{ verb: string; priceChanged: boolean; sealed?: boolean }>;
+/** `why`: what got worse, for a button that says the amount too. `repeats`: it asks whether to trade twice. */
+export type Review = Readonly<{ verb: string; priceChanged: boolean; sealed?: boolean; why?: string; repeats?: true }>;
 
 export const HIGH_IMPACT = "High price impact";
 
@@ -434,6 +491,8 @@ export function swapCta(input: Readonly<{
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
   atoms: bigint | null;
+  /** What is typed is no amount at all (`typedProblem`). */
+  problem?: TradeBlock | null;
   snapshot: TradeQuoteSnapshot;
   nowMs: number;
   /** `trading` from the press until the outcome. */
@@ -583,17 +642,20 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
   } catch {
     return null;
   }
-  if (!isRecord(value) || (value.side !== "buy" && value.side !== "sell") || !isRecord(value.coin)) return null;
-  const coin = value.coin;
-  const ok =
+  if (!isRecord(value) || (value.side !== "buy" && value.side !== "sell")) return null;
+  if (!isTradeCoin(value.coin)) return null;
+  if (value.side === "sell") return { side: "sell", coin: value.coin };
+  return { side: "buy", coin: value.coin, ...quickBuyOf(value) };
+}
+
+/** A trade coin that came back from text. */
+export function isTradeCoin(coin: unknown): coin is SocialTradeCoin {
+  return isRecord(coin) &&
     typeof coin.coin_type === "string" && typeof coin.symbol === "string" && typeof coin.name === "string" &&
     Number.isSafeInteger(coin.decimals) && (coin.icon_url === null || typeof coin.icon_url === "string") &&
     (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string") &&
     optional(coin.launch_id, "string") && optional(coin.in_presale, "boolean") &&
     optional(coin.quote_symbol, "string") && optional(coin.quote_type, "string");
-  if (!ok) return null;
-  if (value.side === "sell") return { side: "sell", coin: coin as unknown as SocialTradeCoin };
-  return { side: "buy", coin: coin as unknown as SocialTradeCoin, ...quickBuyOf(value) };
 }
 
 /** Home's quick-buy extras on a Buy: each kept only when valid. */

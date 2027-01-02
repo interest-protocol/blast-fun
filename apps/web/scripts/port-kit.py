@@ -47,8 +47,8 @@ def split_sel(s):
 ROOT = '[data-blast-ui]'
 LIGHT = '[data-theme="light"]'
 DROP = re.compile(r'^(body\b|sc-for|\*$|::selection|html\b)')
-# The app has one toast (blast-ui/Toasts.tsx) and one way back (blast-ui/PageBack.tsx); the boards' own drawings are not ported.
-RETIRED = re.compile(r'\.(k-toast|sw-back|ws-bk)')
+# The app has one toast (blast-ui/Toasts.tsx), one way back (blast-ui/PageBack.tsx) and one trade cue (TradeRise.tsx); the boards' own drawings are not ported.
+RETIRED = re.compile(r'\.(k-toast|sw-back|ws-bk|hm-pop|arr-(?:a|b|hold)\b|ln-glw)|\.lane-h\[data-glow')
 ELEMENT = re.compile(r'^(a|button|input|:focus-visible)(?![\w-])')
 FONTS = [("'Bricolage Grotesque'", "var(--font-bricolage,'Bricolage Grotesque')"), ("'Geist Mono'", "var(--font-geist-mono,'Geist Mono')"), ("'Geist'", "var(--font-geist,'Geist')")]
 # The boards keep a standalone palette for previews. In the app, both widths and
@@ -176,7 +176,7 @@ def emit_rule(rule):
     return out
 
 def emit(item):
-    if item.startswith('@keyframes k-toast'): return []
+    if item.startswith(('@keyframes k-toast', '@keyframes hm-pop', '@keyframes arr', '@keyframes ln-glw', '@keyframes lane-glow')): return []
     if item.startswith('@keyframes') or item.startswith('@font-face') or item.startswith('@property'): return [item]
     if item.startswith('@'):
         head, body = item.split('{', 1); body = body.rsplit('}', 1)[0]

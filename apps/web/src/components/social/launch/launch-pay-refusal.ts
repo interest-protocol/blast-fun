@@ -9,6 +9,7 @@ import { PublicError, type ErrorDiagnostic } from "#web/lib/errors.ts";
 
 import { amountWithSymbol, sameCoinType } from "../coins/pay-route";
 import { legLabel, routedLegText, type LaunchPayPlan, type PayCoin, type RoutedLeg } from "./launch-pay-plan";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 const atoms = z.string().regex(/^(0|[1-9]\d{0,38})$/);
 
@@ -54,7 +55,7 @@ export class LaunchPriceChanged extends LaunchReviewAgain {
   constructor(terms?: unknown, requestId?: string) {
     super(`The launch cost changed. ${REVIEW_AGAIN}`, { code: "price_changed", ...(requestId ? { requestId } : {}) });
     this.name = "LaunchPriceChanged";
-    this.postQuantum = launchPostQuantumTermsSchema.safeParse(terms).data;
+    this.postQuantum = parseSocialResponse(launchPostQuantumTermsSchema, terms)?.data;
   }
 }
 

@@ -9,6 +9,8 @@ import { HOME_PAGE_READ_TTL_MS } from "@blast/server/modules/social/home/runtime
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+import { padReader } from "../pads/runtime.ts";
+import { createThesisProfits } from "./holding.ts";
 import { createSocialCoinThesesRoutes } from "./route.ts";
 
 /**
@@ -26,6 +28,7 @@ export function socialCoinThesesRoutes(): ReturnType<typeof createSocialCoinThes
     authorWallets: new PostgresSocialAccounts(socialFeedPool),
     findBlockedTerm,
     trackedPoolMarket: readTrackedPoolMarket,
+    profits: createThesisProfits((coin, wallets) => padReader().profits(coin, wallets)),
     perCoinHour: runtimeConfig().coinThesesPerCoinHour,
     cache: createReadCache<CoinThesesPage>(HOME_PAGE_READ_TTL_MS, 256),
     feedCache: createReadCache<ThesisFeed>(HOME_PAGE_READ_TTL_MS, 256),

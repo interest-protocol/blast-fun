@@ -8,7 +8,8 @@ import { cursorCheckpoint, tabMarketStream, type FenceDetail, type MarketStreamH
 import { SLOW_READ_MS } from "../blast-infra-browser.ts";
 import { RETURN_MS } from "../stream-prices.ts";
 import type { ChartPoolRead, NewestTrade, StreamChartPage } from "./chart-client.ts";
-import { applyChartFrame, chartPriceRemaining, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
+import { continueLive, applyChartFrame, chartPriceRemaining, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
+import { atBatchEnd } from "../paced-source.ts";
 import { chartPriceRead, publishChartPrice, type ChartPriceRead, type KnownChartPrice } from "./chart-live-price.ts";
 import type { ChartRequest } from "./chart-model.ts";
 import { PublicError } from "#web/lib/errors.ts";
@@ -103,6 +104,8 @@ type Options = Readonly<{
   /** `settled`: the page is as a read brought it. False once the stream added a trade to it. */
   onSection: (poolKey: string, section: Section<PoolCandlePage>, migration: MigrationMarker | null, settled?: boolean) => void;
   onStatus?: (status: ChartStreamStatus) => void;
+  /** A fresh trade in a followed pool, before the next paint combines its price with later ones. */
+  onTradePrice?: (price: string, at: number) => void;
   /** Each pool's price when the chart's last stream stopped: a chart that changes candle size never goes back to an older one. */
   lastPrices?: LastPrices;
   /** The checkpoint of trades the chart has shown from elsewhere, or -1: until its history reaches it or a trade passes it, the newest close is an older price. */
@@ -116,6 +119,12 @@ type Options = Readonly<{
   /** Milliseconds that no change of the browser's clock moves. */
   uptime?: () => number;
 }>;
+
+/** A read as the chart shows it: Live's goes on from the candles it had. */
+function continued(held: PoolCandlePage | null, read: PoolCandlePage, section: Section<PoolCandlePage>) {
+  const page = continueLive(held, read);
+  return { page, section: page !== read && section.state === "available" ? { ...section, data: page } : section };
+}
 
 /** A price without live data behind it ends when a source this far behind would end it. */
 const KEPT_PRICE_MS = WORKLOAD_ROUTES.market.maxLagMs;
@@ -570,6 +579,10 @@ export class ChartStream {
     else if (price?.price != null && ((price.provenance.checkpoint ?? -1) < reach + (price.cursor === null ? 0 : 1) || passedBy(pool, pricePoint(price)))) publishChartPrice(key, { ...price, behindFence: true });
   }
 
+  private recordTradePrice(frame: Extract<ChartFrame, { type: "trade" }>): void {
+    if (!frame.historical && frame.trade.price) this.options.onTradePrice?.(frame.trade.price, frame.timestampMs);
+  }
+
   private frame(frame: ChartFrame, chars: number): void {
     const pool = this.pools.get(frame.poolKey);
     if (this.stopped || !pool) return;
@@ -587,6 +600,7 @@ export class ChartStream {
         this.invalidatePrice(frame.poolKey);
       } else {
         pool.pricedAt = later(pool.pricedAt, point);
+        this.recordTradePrice(frame);
         // The trade waits for the history it goes on top of, and the price on screen is from before it.
         if (pool.cutoff === null) this.markBehind(frame.poolKey, frame.checkpoint);
       }
@@ -852,11 +866,12 @@ export class ChartStream {
    * and later frames apply on top of it. A page not `untouched` is read again at the next fence:
    * trades of a checkpoint it holds only in part would be taken for ones it has.
    */
-  private acceptRead(key: string, page: PoolCandlePage, section: Section<PoolCandlePage>, checkpoint: number, mode: "opening" | "current" | "behind" = "current", untouched: number | null = checkpoint): void {
+  private acceptRead(key: string, read: PoolCandlePage, answer: Section<PoolCandlePage>, checkpoint: number, mode: "opening" | "current" | "behind" = "current", untouched: number | null = checkpoint): void {
     const follow = mode !== "behind";
     const migration = this.options.migration();
-    if (migration && !sameChartMigration(migration, page.migration)) throw new Error("History does not name the committed migration");
+    if (migration && !sameChartMigration(migration, read.migration)) throw new Error("History does not name the committed migration");
     const pool = this.pools.get(key)!;
+    const { page, section } = continued(pool.page, read, answer);
     this.pending.delete(key);
     this.pendingPrices.delete(key);
     this.heardAt(section.provenance);
@@ -1156,9 +1171,15 @@ export class ChartStream {
     }, delay);
   }
 
+  /** All that landed together is one change of the page. */
+  private readonly publishBatch = (): void => {
+    if (this.stopped || this.cancelPublish) return;
+    for (const key of this.pending) this.publishPool(key);
+  };
+
   /** Show a lone trade immediately. Fold any more trades before the next paint into one update. */
   private queuePublish(): void {
-    if (this.cancelPublish) return;
+    if (this.cancelPublish || atBatchEnd(this.publishBatch)) return;
     const nextPaint = () => {
       this.cancelPublish = null;
       if (!this.stopped && this.pending.size) this.queuePublish();

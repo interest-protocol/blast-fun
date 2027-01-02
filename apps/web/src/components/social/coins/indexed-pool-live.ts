@@ -73,6 +73,7 @@ export type PoolTradesFollow = Readonly<{
   /** A streamed trade's row. */
   onRow: (row: ActivityRow, poolKey: VenuePoolKey) => void;
   onState: (poolKey: VenuePoolKey, state: MarketStreamState) => void;
+  onFence: (poolKey: VenuePoolKey, checkpoint: number) => void;
   schedule: (run: () => void, ms: number) => () => void;
   now: () => number;
   random: () => number;
@@ -109,6 +110,7 @@ export function followPoolTrades(options: PoolTradesFollow): () => void {
       },
     },
     onState: (state) => options.onState(poolKey, state),
+    onFence: (checkpoint) => options.onFence(poolKey, checkpoint),
     schedule: options.schedule,
     now: options.now,
     random: options.random,

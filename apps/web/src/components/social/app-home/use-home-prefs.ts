@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { replaceUrl } from "#web/lib/replace-url.ts";
-import { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, withFollowingLink, LAUNCH_FILTER_KEYS, withLaunchLink, type AppHomePrefs } from "./app-home-model";
+import { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, returnedPrefs, withFollowingLink, LAUNCH_FILTER_KEYS, withLaunchLink, type AppHomePrefs } from "./app-home-model";
 
 /**
  * Whether Home has mounted in this tab. The first mount hydrates the server's HTML, so it starts from
@@ -112,7 +112,8 @@ export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [
     writePrefs(next);
     dropFollowingLink();
   };
-  const restore = (saved: AppHomePrefs) => {
+  const restore = (left: AppHomePrefs) => {
+    const saved = returnedPrefs(left, latest.current);
     if (!openedByLink()) {
       update(() => saved);
       return;

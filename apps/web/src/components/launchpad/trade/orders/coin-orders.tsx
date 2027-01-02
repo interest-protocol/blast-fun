@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { CoinOrdersPlacement, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
-import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
+import { OrdersCard, type CancelStates, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -24,8 +24,7 @@ type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: num
 
 /**
  * The coin page's link to orders: it shares the live cap with the ticket and
- * returns the wallet's open orders for the position slot. Pages without a
- * position slot get neither.
+ * returns the wallet's open orders for the You tab. Pages without one get neither.
  */
 export function useCoinOrdersLink({ coinType: pageCoin, poolKey, quoteType, capUsd, quotePerToken, quoteUsd, units, behind = false }: Readonly<{
   coinType: string | null;
@@ -57,9 +56,27 @@ export function useCoinOrdersLink({ coinType: pageCoin, poolKey, quoteType, capU
   }, [coinType, live, poolKey, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
   useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
   if (!placed || !coinType || !units) return null;
-  return <CoinOrdersPlacement><WalletOrders coinType={coinType} units={units} /></CoinOrdersPlacement>;
+  return <WalletOrders coinType={coinType} units={units} />;
 }
 
+/** The cancels asked for on this page, for as long as it is open: hidden amounts or another tab take the card away, not these. */
+function useCancels(send: (id: string) => Promise<unknown>) {
+  const [cancels, setCancels] = useState<CancelStates>(() => new Map());
+  const put = (id: string, state?: "busy" | "failed") => setCancels((held) => {
+    const next = new Map(held);
+    if (state) next.set(id, state);
+    else next.delete(id);
+    return next;
+  });
+  const onCancel = (id: string) => {
+    if (cancels.get(id) === "busy") return;
+    put(id, "busy");
+    void send(id).then(() => put(id), () => put(id, "failed"));
+  };
+  return { cancels, onCancel, onKeep: (id: string) => put(id) } as const;
+}
+
+/** Reads the orders for as long as the page is open, so a fill is said on any tab; the You tab lists them. */
 function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: Units }>) {
   const { wallet } = useActiveWallet();
   const fallback = useActiveTradeSigner();
@@ -73,9 +90,6 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
   // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
   const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, poolKey: figures?.poolKey ?? "", cap: figures?.cap ?? 0, quotePerToken: figures?.quotePerToken ?? 0, quoteUsd: figures?.quoteUsd ?? null };
   useFillNotices(query.orders, address, coinType, units);
-  if (!address) return null;
-  const now = query.dataUpdatedAt;
-  const rows = query.orders ? orderRows(query.orders, market, now) : query.isError ? [] : null;
   const withSigner = async (act: (current: LaunchpadSigner) => Promise<unknown>) => {
     if (!signer || signer.address !== address) {
       setError("Open Buy or Sell once so your wallet can sign, then try again.");
@@ -84,15 +98,19 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
     setError(null);
     await act(signer).finally(() => refresh(address));
   };
-  return <OrdersCard
+  const cancelling = useCancels((id) => withSigner((current) => cancelOpenOrder(current, query.orders?.dca.some((order) => order.objectId === id) ? "dca" : "limit", id)));
+  if (!address) return null;
+  const now = query.dataUpdatedAt;
+  const rows = query.orders ? orderRows(query.orders, market, now) : query.isError ? [] : null;
+  return <CoinOrdersPlacement><OrdersCard
     rows={rows}
     history={<Suspense fallback={null}><OrderHistory key={address} coinType={coinType} address={address} /></Suspense>}
     limitHidden={query.orders?.limit === null}
     error={error ?? (query.isError ? "Your orders could not load. They still fill." : null)}
     onShowLimit={() => void withSigner((current) => ensureCredential(current)).catch(() => undefined)}
-    onCancel={(id) => withSigner((current) => cancelOpenOrder(current, query.orders?.dca.some((order) => order.objectId === id) ? "dca" : "limit", id))}
+    {...cancelling}
     onNew={(mode) => requestTradeMode({ mode, side: "buy" })}
-  />;
+  /></CoinOrdersPlacement>;
 }
 
 const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
@@ -115,8 +133,6 @@ export function orderRows(orders: OpenOrders, market: OrderMarket, now: number):
 
 const DAY_MS = 86_400_000;
 const dateText = (at: number, withTime = false) => new Date(at).toLocaleString("en-US", withTime ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
-/** "Every hour", "Every 4 hours". */
-const everyText = (ms: number) => `Every ${everySpan(ms)}`;
 const otherSide = (side: OrderSide): OrderSide => (side === "buy" ? "sell" : "buy");
 
 function limitRow(order: LimitOrder, market: OrderMarket, now: number): OrderRowView {
@@ -132,7 +148,7 @@ function limitRow(order: LimitOrder, market: OrderMarket, now: number): OrderRow
   return {
     id: order.objectId,
     side,
-    verb: side === "buy" ? "Limit buy" : "Limit sell",
+    kind: "Limit",
     title: trigger === null ? "" : `at ${capText(trigger)}\u00a0MC`,
     status: trigger === null ? time : `${moveText(market.cap, trigger)} · ${time}`,
     amount: amountText(left, side, market),
@@ -157,13 +173,12 @@ function dcaRow(order: DcaOrder, market: OrderMarket, now: number): OrderRowView
   return {
     id: order.objectId,
     side,
-    verb: `DCA ${side}`,
-    title: `${done} of ${overview.totalTrades} done`,
-    status: next ? `${everyText(overview.intervalMs)} · next in ${shortSpan(Math.max(next - now, 60_000))}` : everyText(overview.intervalMs),
-    amount: amountText(overview.allocatedCoin.amount, side, market),
-    amountNote: `${amountText(left, side, market)} left`,
+    kind: "DCA",
+    title: `${amountText(each, side, market)} every ${everySpan(overview.intervalMs)}`,
+    status: `${done} of ${overview.totalTrades} done${next ? ` · next in ${shortSpan(Math.max(next - now, 60_000))}` : ""}`,
+    amount: `${amountText(left, side, market)} left`,
     facts: [
-      { label: `Each ${side}`, value: amountText(each, side, market) },
+      { label: "In all", value: amountText(overview.allocatedCoin.amount, side, market) },
       { label: "Spent so far", value: amountText(overview.totalSpent, side, market) },
       ...(next ? [{ label: "Last one", value: `about ${dateText(next + Math.max(overview.tradesRemaining - 1, 0) * overview.intervalMs, true)}` }] : []),
     ],

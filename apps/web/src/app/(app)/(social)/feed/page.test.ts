@@ -94,6 +94,8 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       return board.type(board.props);
     };
     const SEED_BUDGET_MS = 1_000;
+    // The Top 10 strip starts open, so a reader without a saved choice also reads it. Closed, only the board is read.
+    state.cookie = saved({ top: false });
     const first = await Home({});
     assert.equal(opened.size, 0, "Launches skips the server imports for Trending and Posts");
     const newest = "/api/app/home?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1";
@@ -127,11 +129,11 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       assert.equal(screen(filtered).publicLaunches, false);
       assert.deepEqual(state.requests.splice(0), [], "personal filters never paint public rows first");
     }
-    state.cookie = saved({ followed: true });
+    state.cookie = saved({ followed: true, top: false });
     const kept = screen(await Home({}));
     assert.deepEqual([kept.initial, kept.publicLaunches, (kept.initialPrefs as { followed?: boolean }).followed], [null, false, true]);
     assert.deepEqual(state.requests.splice(0), [], "nor does a saved one");
-    state.cookie = "";
+    state.cookie = saved({ top: false });
     await Home({ searchParams: Promise.resolve({ positions: "0" }) });
     assert.deepEqual(state.requests.splice(0), [newest], "inactive filters still seed the board");
 
@@ -140,7 +142,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h&dex_swaps=1&live_metrics=1", "/api/app/home?window=24h&dex_swaps=1", "/api/app/home?window=24h"]);
     state.mode = "missing";
 
-    state.cookie = saved({ window: "5m", view: "grid" });
+    state.cookie = saved({ window: "5m", view: "grid", top: false });
     const grid = await Home({});
     assert.deepEqual(state.requests.splice(0), [newest], "a saved window does not change the board read");
     assert.equal((screen(grid).initialPrefs as { view: string }).view, "grid");
@@ -148,7 +150,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // The old Following tab, saved or linked, is Trending with its Following chip on. Trending's page is still
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
     const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true, promoted: true }));
-    state.cookie = saved({ top: true, tape: true });
+    state.cookie = "";
     const inline = screen(await Home({ searchParams: Promise.resolve({ nojs: "1" }) }));
     assert.equal(inline.topSeed, undefined);
     const topTen = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 10, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true, promoted: true }));
@@ -200,7 +202,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
 
     state.cookie = saved({ tab: "posts" });
     await Home({});
-    assert.deepEqual(state.requests.splice(0), ["/api/social/feed?tab=for_you"]);
+    assert.deepEqual(state.requests.splice(0), [], "the browser reads the feed of theses and trades");
 
     state.cookie = undefined;
     state.mode = "fail";
@@ -209,14 +211,14 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     state.metrics.splice(0);
 
     // A hung backend holds the board for the budget, not the relay's own deadline.
-    state.cookie = saved({ tab: "posts" });
+    state.cookie = saved({ tab: "trending" });
     state.mode = "hang";
     const started = Date.now();
     const hung = await Home({});
     const waited = Date.now() - started;
     assert.ok(waited >= SEED_BUDGET_MS - 50 && waited < SEED_BUDGET_MS + 1_000, `waited ${waited} ms`);
     assert.equal(screen(hung).seeds, null, "nothing to seed");
-    assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "timeout", read: "posts" }]]);
+    assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "timeout", read: "trending" }]]);
   } finally {
     hooks.deregister();
     Reflect.deleteProperty(globalThis, fixture);

@@ -16,6 +16,24 @@
 
 .bonding > span { justify-self: end; }
 
+/* On the board's own ground, as the Presale pill, so any artwork leaves it readable. */
+.name {
+  position: absolute;
+  z-index: 1;
+  inset: auto auto .25rem .25rem;
+  max-inline-size: calc(100% - .5rem);
+  padding: 0 .25rem;
+  overflow: hidden;
+  border-radius: var(--rd-xs);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .track {
   appearance: none;
   display: block;
@@ -41,64 +59,6 @@
   .track::-webkit-progress-value { transition: none; }
 }
 
-.sub {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-inline-size: 0;
-  padding-inline: var(--card-pad, 0);
-  color: var(--muted);
-  font-size: .8125rem;
-  line-height: 1.25rem;
-  white-space: nowrap;
-}
-
-.parts {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  overflow: hidden;
-}
-
-/* The dots sit between parts that are present, so a hidden part leaves no stray dot. */
-.parts > * + *::before { content: "·"; content: "·" / ""; margin-inline-end: .375rem; }
-
-/* The holder figures never clip: the creator gives way first (keeping a visible start, then
-   clipped off the line's end), then the ticker down to 4 characters. */
-.symbol { flex: 0 1 auto; min-inline-size: 4ch; max-inline-size: 10ch; overflow: hidden; text-overflow: ellipsis; }
-
-.holders { display: inline-flex; align-items: center; gap: .25rem; flex: none; }
-.holders::before { margin-inline-end: .1875rem; }
-.holders > svg { flex: none; }
-/* A zero count whose change has just expired leaves no lone icon. */
-.holders:not(:has(b, [data-holder-change])) { display: none; }
-
-/* The holder count is the line's one figure in ink, so it is noticed (Jose, 2026-12-08). */
-.holders > b { color: var(--ink); font-weight: 600; }
-
-/* The creator goes last and gives way first on a narrow card. */
-.creator {
-  display: inline-flex;
-  align-items: center;
-  gap: .25rem;
-  flex: 0 1000 auto;
-  min-inline-size: 2.5rem;
-  overflow: hidden;
-}
-.parts > :global(.num) { flex: none; }
-.creator > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-
-/* Links (desktop) close the line on the right. */
-.parts ~ :global(a):first-of-type { margin-inline-start: auto; }
-.sub > :global(a) { flex: none; }
-@media (pointer: coarse) {
-  .sub:has(> :global(a)) { flex-wrap: wrap; }
-  .parts ~ :global(a):first-of-type { margin-inline-start: 0; }
-  .sub:has(> :global(a)) > .parts { flex-basis: 100%; }
-}
-
 [data-blast-ui] .headline {
   display: flex;
   align-items: baseline;
@@ -113,7 +73,7 @@
 }
 
 /* Market cap is a size, not a gain: ink, never green. It is the card's headline, so it never gives way. */
-[data-blast-ui] .headline .marketCap { flex: none; color: var(--market-value); font-weight: 600; }
+[data-blast-ui] .headline .marketCap { flex: none; color: var(--traded, var(--market-value)); font-weight: 600; }
 [data-blast-ui] .headline .marketCap.emphasis { font-weight: var(--market-emphasis); }
 
 /* When a narrow card cannot hold the cap, the change and its window, the window ("24h") wraps onto a
@@ -147,13 +107,12 @@
   [data-blast-ui] .headline .missing::after { inset: -.75rem -.75rem; }
 }
 
+/* The change, or a presale's target, makes way for a trade's size (TradeRise). */
+:is(.change, .target) { opacity: var(--beside-trade, 1); }
+
 /* The presale's target gives way before the raise does. */
 .target { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; }
 
 .window { color: var(--muted); font-size: .75rem; font-weight: 500; }
 
 :global([data-blast-ui]) .change > :global(.k-delta) { font-weight: 600; }
-
-/* Pads the shared activity line like the card's other lines. */
-.activity { display: block; padding-inline: var(--card-pad, 0); }
-.activity:empty { display: none; }

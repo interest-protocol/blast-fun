@@ -4,12 +4,13 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent 
 
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useHasCommandKey } from "#web/components/blast-ui/platform.ts";
 import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type HotCoinCard, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { moveHighlight } from "../../search/search-model.ts";
-import type { HomeCoinView } from "../home-coin-view.ts";
-import { namesTickerBetter, panelRowIds, readPicks, rememberPick, searchTerm, topicKey } from "./search-panel-model.ts";
+import { encodeTradeAction } from "../../coins/swap-model.ts";
+import { namesTickerBetter, panelRowIds, readPicks, rememberPick, searchTerm, topicKey, type SearchHomeCoin } from "./search-panel-model.ts";
 import { useHomeSearch } from "./use-home-search.ts";
 
 export type HomeSearchProps = Readonly<{
@@ -18,7 +19,7 @@ export type HomeSearchProps = Readonly<{
   /** The key that jumps to the field ("/"); its chip sits in the field. */
   hotkey?: string;
   /** Reads Home's coin views with live figures (every lane and Trending), asked only while the panel is open. */
-  coins: () => readonly HomeCoinView[];
+  coins: () => readonly SearchHomeCoin[];
   /** The page clock, for post ages. */
   nowMs: number;
 }>;
@@ -40,12 +41,14 @@ const hotPick = (coin: HotCoinCard, href: string): SearchPanelRow => ({
   name: coin.name,
   sub: coin.symbol,
   label: coin.label,
+  ...(coin.trade && { trade: coin.trade }),
 });
 
 /** Home Search with keyboard navigation and locally remembered recent picks. */
 export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchProps) {
   // The account menu's own Hotkeys entry, so Search has it on every page and from every opening.
   const { onHotkeys, railKeys } = useHeaderExtras();
+  const run = useShellActions();
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
   const [opened, setOpen] = useState<boolean>();
@@ -61,7 +64,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
   // `chosen`: the trader had moved to it.
   const enterHeld = useRef<Readonly<{ rowId: string | null; chosen: boolean }>>(undefined);
   const helpRequested = useRef(false);
-  // The Hot cards are the listbox's first options, so they lead the sequence the arrow keys walk.
+  // Recent, the Hot cards, then the rest: the sequence the arrow keys walk.
   const rowIds = panelRowIds(groups, hot);
   const count = rowIds.length;
   const lit = Math.max(litId === null ? 0 : rowIds.indexOf(litId), 0);
@@ -70,6 +73,20 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
 
   // As a press on the row: the link navigates and the row is remembered.
   const openRow = (index: number) => document.getElementById(searchOptionId(listId, index))?.click();
+  /** Swap, opened on the coin: the page's own window, or the shell's until Home has loaded. */
+  const buy = (row: SearchPanelRow) => {
+    if (!row.trade) return;
+    setPicks((now) => rememberPick(storage(), now, row));
+    setOpen(false);
+    const action = encodeTradeAction({ side: "buy", coin: row.trade });
+    if (!run("openSwapBuy", action)) run("openEarlySwap", action);
+  };
+  const buyLit = () => {
+    // A coin that came before the answer may be a copy of the one asked for.
+    if (typed && !settled) return;
+    const row = groups.flatMap((group) => group.rows.map((one) => [`${group.id}/${one.key}`, one] as const)).find(([id]) => id === rowIds[lit])?.[1];
+    if (row) buy(row);
+  };
   const openHeld = useEffectEvent(({ rowId, chosen }: NonNullable<typeof enterHeld.current>) => {
     // A failed coins read can leave only a copy of the coin asked for: they pick from what is shown.
     if (coinsFailed) return;
@@ -122,6 +139,10 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
       event.preventDefault();
       // A key held down repeats; only the press itself chose a row.
       if (event.repeat) return;
+      if (event.shiftKey) {
+        buyLit();
+        return;
+      }
       // With nothing typed the rows on screen are the answer; a list that lands later must not take the press.
       if (settled || (!typed && count > 0)) openRow(lit);
       else enterHeld.current = { rowId: rowIds[lit] ?? null, chosen: litId !== null };
@@ -152,7 +173,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
           setRaw("");
           pickTopic(topic);
         }}
-        onTopic={pickTopic} topic={topic} topicKeys={topicKeys} typed={typed}
+        onBuy={buy} onTopic={pickTopic} topic={topic} topicKeys={topicKeys} typed={typed}
         onOpen={(row) => {
           setPicks((now) => rememberPick(storage(), now, row));
           setOpen(false);

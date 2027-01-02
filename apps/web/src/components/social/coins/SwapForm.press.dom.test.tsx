@@ -68,7 +68,7 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
   let quotes = 0;
   let mounted = true;
   function Page({ active }: Readonly<{ active: boolean }>) {
-    const [field, setField] = useState<TradeAmount>(() => typedAmount("10", usd.decimals));
+    const [field, setField] = useState<TradeAmount>(() => typedAmount("10"));
     return <SwapForm active={active} persistent {...pair} field={field} onField={setField}
       detail onDetail={() => undefined} onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
       trading={{ signedIn: true, walletAddress: place.address, onSignIn: () => undefined, listCoins: async () => [], trade,
@@ -462,7 +462,7 @@ async function randomRun(t: test.TestContext, run: number, seen: typeof nothingS
 
 const allSeen = { ...nothingSeen };
 for (const part of [0, 1, 2, 3]) test(`random orders of presses, edits, order types, reloads, another tab, refusals, expiry and late answers: one trade a press, and the one on screen (${part + 1} of 4)`, async (t) => {
-  for (let run = part; run < 32; run += 4) await randomRun(t, run, allSeen);
+  for (let run = part; run < 40; run += 4) await randomRun(t, run, allSeen);
 });
 test("the random orders came by everything they are for", (t) => {
   for (const [what, times] of Object.entries(allSeen)) assert.ok(times > 2, `${what}: ${times}`);

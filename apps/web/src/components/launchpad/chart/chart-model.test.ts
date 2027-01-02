@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, LIVE_CHART_CONTROLS, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue, busyTape, choseNothing, controlsReaching, opensOnSeconds } from "./chart-model.ts";
 
 import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
@@ -184,9 +184,9 @@ test("the initial read covers the launch without paging through a busy coin", ()
 
 test("each range offers only intervals that draw at least 12 candles and fit one page", () => {
   assert.deepEqual(rangeIntervals("1h"), ["1m", "5m"]);
-  assert.deepEqual(rangeIntervals("24h"), ["1m", "5m", "15m", "1h"]);
-  assert.deepEqual(rangeIntervals("7d"), ["15m", "1h", "4h"]);
-  assert.deepEqual(rangeIntervals("30d"), ["1h", "4h", "1d"]);
+  assert.deepEqual(rangeIntervals("24h"), ["1m", "5m", "15m", "30m", "1h"]);
+  assert.deepEqual(rangeIntervals("7d"), ["15m", "30m", "1h", "4h", "12h"]);
+  assert.deepEqual(rangeIntervals("30d"), ["1h", "4h", "12h", "1d"]);
   assert.deepEqual(rangeIntervals("live"), ["1s"]);
   // A greyed interval says which way the range must go for it.
   assert.equal(intervalOffReason("6h", "1h"), "needs a longer range");
@@ -325,4 +325,64 @@ test("the oldest of more than 20 coins is forgotten, and a broken saved coin is 
   assert.equal(coinChoice(fields.toString(), coin(1)), undefined);
   assert.equal(coinChoice(fields.toString(), coin(0))?.range, "30d", "a new press on a coin makes it the newest");
   assert.equal(coinChoice(fields.toString(), "broken"), undefined);
+});
+
+test("a link opens Live on every chart that offers it, a listed coin's included", () => {
+  const initial = { interval: "4h", range: "all" } as const;
+  const open = (search: string, livePreset: boolean) => preferredChartControls("range=24h", search, initial, "cetus:0xpool", false, livePreset);
+  assert.deepEqual(open("?interval=1s&range=live", true), LIVE_CHART_CONTROLS);
+  assert.equal(open("?interval=1s&range=live", false).range, "24h");
+  assert.equal(open("", true).range, "24h");
+});
+
+test("every chart shortcut selects the advertised candles and fits a single source page", async () => {
+  const { rangeInterval, chooseCandle, parseLiveChartControls } = await import("./chart-model.ts");
+  for (const [range, interval] of [["24h", "5m"], ["7d", "1h"], ["30d", "4h"], ["90d", "12h"], ["365d", "1d"]] as const) {
+    assert.equal(rangeInterval(range), interval);
+    const controls = { range, interval };
+    assert.deepEqual(parseLiveChartControls({ range }), controls);
+    assert.deepEqual(parseChartControls(Object.fromEntries(new URLSearchParams(chartSearch(controls)))), controls);
+    assert.ok(rangeIntervals(range).includes(interval));
+    assert.equal(chartRequest(controls, NOW).capped, false);
+  }
+  assert.deepEqual(chooseCandle("1s"), LIVE_CHART_CONTROLS);
+  assert.deepEqual(chooseCandle("1h"), { interval: "1h", range: "all" }, "a picked size lets go of the period");
+  const linked = (search: string) => preferredChartControls("range=24h", search, parseChartControls({}), "pool", false, true);
+  assert.deepEqual(linked("?interval=1h"), { interval: "1h", range: "all" }, "and so does a linked one");
+  assert.deepEqual(linked("?interval=1h&range=24h"), { interval: "1h", range: "24h" }, "unless the link names both");
+  assert.deepEqual(preferredChartControls("range=7d", "?interval=1s", parseChartControls({}), "pool", false, true), LIVE_CHART_CONTROLS);
+});
+
+test("a coin under a day old or with 200 trades in a day opens on one-second candles; a quieter one does not", () => {
+  const day = 86_400_000, now = 40 * day;
+  assert.equal(opensOnSeconds(now - day + 1, 0, now), true, "new, before anyone traded it");
+  assert.equal(opensOnSeconds(now - day, 199, now), false);
+  assert.equal(opensOnSeconds(now - day, 200, now), true);
+  assert.equal(opensOnSeconds(undefined, 0, now), false, "an unknown age is not new");
+  const tape = (count: number, span: number) => Array.from({ length: count }, (_, index) => ({ timestampMs: now - span + index }));
+  assert.equal(busyTape(tape(200, day - 1), now), true);
+  assert.equal(busyTape(tape(200, day), now), false, "its 200th newest trade is a day old");
+  assert.equal(busyTape(tape(199, 60_000), now), false);
+  assert.equal(busyTape([...tape(50, 9 * day), ...tape(200, day - 1)], now), true, "only the newest 200 count");
+});
+
+test("a first visit is one with no candles named by a link or picked on any coin", () => {
+  const coin = "cetus:0x1234567890abcdef";
+  assert.equal(choseNothing("", "", coin), true);
+  assert.equal(choseNothing("", "?activity=1", coin), true);
+  for (const search of ["?interval=5m", "?range=24h", "?range=live"]) assert.equal(choseNothing("", search, coin), false, search);
+  for (const saved of ["seconds=1s", "seconds=30s", "range=all", "range=24h&interval.24h=5m"]) assert.equal(choseNothing(saved, "", coin), false, saved);
+  const fields = new URLSearchParams();
+  keepCoinChoice(fields, coin, { range: "all", interval: "1h" });
+  assert.equal(choseNothing(fields.toString(), "", coin), false);
+});
+
+test("a date asks for all history, at the size on screen or the next one up whose candles reach it", () => {
+  const now = Date.UTC(2026, 11, 31), day = 86_400_000;
+  // 2,000 candles of 5 minutes are just under 7 days.
+  assert.deepEqual(controlsReaching(now - 6 * day, { interval: "5m", range: "24h" }, now), { interval: "5m", range: "all" });
+  assert.equal(controlsReaching(now - 6 * day, { interval: "5m", range: "all" }, now), null, "it is on screen already");
+  assert.deepEqual(controlsReaching(now - 8 * day, { interval: "5m", range: "all" }, now), { interval: "15m", range: "all" });
+  assert.deepEqual(controlsReaching(now - 60_000, LIVE_CHART_CONTROLS, now), { interval: "15s", range: "all" }, "one-second candles are Live's alone");
+  assert.deepEqual(controlsReaching(0, { interval: "1h", range: "all" }, now), { interval: "1w", range: "all" }, "the largest size when none reaches");
 });

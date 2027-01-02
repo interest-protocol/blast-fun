@@ -43,9 +43,9 @@ export function marksNote({ hidden, unsized }: Readonly<{ hidden: boolean; unsiz
   const under = min === 0 ? null : min;
   if (since) {
     const orUnknown = unsized ? ", or of unknown size," : "";
-    return { text: under ? `Trades of $${under} or more${orUnknown} since ${since}` : `Trades since ${since}`, short: `Since ${since}`, under };
+    return { text: under ? `Markers for trades of $${under} or more${orUnknown} since ${since}` : `Markers since ${since}`, short: `Since ${since}`, under };
   }
-  return hidden && under ? { text: `Trades under $${under} hidden`, short: null, under } : null;
+  return hidden && under ? { text: `Markers under $${under} hidden`, short: null, under } : null;
 }
 
 /** The chart's size filter, shared by its Overlays menu, the markers and the hidden-trades note. */

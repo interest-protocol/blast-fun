@@ -1,69 +1,42 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 
-import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
-import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FIXTURE_ALPHA_THESES } from "../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { launchIdOf } from "../stub/board.ts";
 import { launchThesesAnswer } from "../stub/coin-page.ts";
+import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
+import { topGap } from "../lib/plot.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
+/** A press before the page answers is lost, so wait for the chart it draws once it does. */
+const drawn = (page: Page) => page.locator("[data-kline-plot] canvas").first().waitFor({ state: "attached", timeout: 30_000 });
 
-test("phone coin history replaces the ticker and stays above the identity while edited", async t => {
-  const { page } = await openHome(t, { frame: "phone", path,
-    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({ coinType: COINS[symbol]!.coinType, symbol, iconUrl: null })), pin: null }) },
-  });
-  const recent = page.getByRole("navigation", { name: "Recent coins" });
-  const links = recent.getByRole("link");
-  const saved = Promise.withResolvers<void>();
-  t.after(() => saved.resolve());
-  await page.route("**/social/home/coins?*", async route => {
-    if (decodeURIComponent(route.request().url()).includes(COINS.MOON!.coinType)) await saved.promise;
-    await route.fallback();
-  });
-  await page.reload({ waitUntil: "commit", timeout: 30_000 });
-  const manage = recent.getByRole("button", { name: "Recent coins, edit" });
-  await manage.waitFor({ timeout: 30_000 });
-  assert.equal(await manage.innerText(), "");
-  assert.equal(await manage.getAttribute("aria-description"), null);
-  assert.equal(await manage.locator("svg").getAttribute("fill"), "none");
-  assert.equal(await links.count(), 0, "avoid a temporary link while saved coins are checked");
-  const waiting = await recent.locator("ul").boundingBox();
-  saved.resolve();
-  await links.nth(3).waitFor({ state: "attached", timeout: 30_000 });
-  assert.equal(await links.count(), 4);
-  assert.deepEqual(await recent.locator("ul").boundingBox(), waiting, "the coin list stays in place when its icons arrive");
-  assert.equal(await page.locator("[data-home-live-trade]").count(), 0);
-  assert.equal(await page.locator("[data-coin-chart-actions] [data-recent-coins]").count(), 0);
-  const box = await recent.boundingBox();
-  const heading = await page.locator("[data-coin-identity]").first().boundingBox();
-  const third = await links.nth(2).boundingBox();
-  assert.ok(box && heading && third && box.y + box.height <= heading.y + 1);
-  assert.ok(third.x + third.width <= box.x + box.width && third.height >= 44);
-  const pin = await manage.boundingBox();
-  assert.ok(pin && pin.width >= 44 && pin.height >= 44);
-  await manage.click();
-  await recent.getByRole("button", { name: "Pin AUG first" }).click();
-  await recent.getByRole("button", { name: "Remove MOON from recent coins" }).click();
-  await recent.getByRole("button", { name: "Done editing recent coins" }).click();
-  assert.equal(await manage.locator("svg").getAttribute("fill"), "currentColor");
-  assert.equal(await manage.getAttribute("aria-description"), "AUG is pinned first");
-  assert.deepEqual(await manage.boundingBox(), pin);
-  assert.deepEqual(await recent.boundingBox(), box);
-  assert.equal(await links.count(), 3);
-  await links.first().click();
-  await page.waitForURL(url => decodeURIComponent(url.pathname) === "/coin/" + COINS.NIGHT!.coinType);
+test("phone coin page starts with the coin: Blast's bottom bar stays, with Buy and Sell in a row above it", async t => {
+  const { page } = await openHome(t, { frame: "phone", path, reducedMotion: true });
+  await page.locator("[data-coin-trade-dock] > button").nth(1).waitFor({ timeout: 30_000 });
+  assert.equal(await page.locator("[data-shell-topbar]").isVisible(), false);
+  assert.equal(await page.getByRole("navigation", { name: "Recent coins" }).count(), 0, "a phone keeps no row for them");
+  const back = await page.locator("[data-coin-back]:visible").first().boundingBox();
+  const heading = await page.locator("[data-coin-identity] h1").boundingBox();
+  assert.ok(back && heading && back.y <= heading.y + 1 && back.x + back.width <= heading.x && back.height >= 44);
+  const dock = await page.locator("[data-coin-trade-dock]").boundingBox();
+  const bar = await page.locator("[data-shell-tabbar]").boundingBox();
+  assert.ok(dock && bar && dock.y + dock.height <= bar.y + 1, "the dock clears the bottom bar");
+  const small = page.locator("[data-coin-bar]");
+  assert.equal(await small.evaluate((e: HTMLElement) => e.inert), true, "the small header waits for the first row to leave");
+  await page.evaluate(() => scrollTo(0, 600));
+  await page.locator('[data-coin-bar="shown"]').waitFor();
+  assert.equal(await small.evaluate((e: HTMLElement) => e.inert), false);
+  assert.equal(Math.round((await small.boundingBox())!.y), 0);
 });
 
 test("hovering each trader icon explains its direction without toggling the overlay", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
-  await page.getByRole("button", { name: /^Traders/ }).first().click();
+  await page.getByRole("button", { name: /^Overlays/ }).first().click();
   const smart = page.getByRole("switch", { name: "Smart Money" });
   const checked = await smart.getAttribute("aria-checked");
   const pair = page.locator("label").filter({ hasText: "Smart Money" });
@@ -83,6 +56,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const answer = (url: string, body: unknown) => page.route(({ pathname }) => pathname === url, route => route.fulfill({ json: body }));
     await answer("/api/launchpad/theses", launchThesesAnswer(launchId, older));
     await page.reload({ waitUntil: "load" });
+    await drawn(page);
     await page.getByRole("tab", { name: /^Theses/ }).click();
     const form = page.getByRole("form", { name: "Post a thesis" });
     const field = form.getByRole("textbox", { name: "Your thesis" });
@@ -99,31 +73,31 @@ for (const frame of ["phone", "desktop"] as const) {
     await field.press("Enter");
     const written = page.getByRole("list", { name: "Theses", exact: true }).getByRole("article").first();
     await written.getByText(mine).waitFor();
-    assert.match(await written.innerText(), /still holds/);
+    assert.match(await written.innerText(), /still holds/i);
     await page.getByText(/^Your next thesis opens at/).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   });
 }
 
 async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, pool: boolean, trade: string) {
-  // The stub has no position in a pool coin. Stand in for the same two cards on both
+  // The stub has no position in a pool coin. Stand in for the same card on both
   // visits so the fallback for a closed position cannot expire mid-test.
   const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
-  const showCards = async () => {
+  const showCard = async () => {
     const hosts = page.locator(slot + " [data-coin-slot]:not([data-phone-preview])");
-    await hosts.nth(1).waitFor({ state: "attached" });
+    await hosts.first().waitFor({ state: "attached" });
     await hosts.evaluateAll(slots => {
       for (const host of slots) {
         const card = document.createElement("section");
         card.dataset.coinSurface = "";
-        card.style.height = host.getAttribute("data-coin-slot") === "position" ? "87.125px" : "128px";
+        card.style.height = "87.125px";
         host.append(card);
       }
     });
   };
   if (pool) {
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
-    await showCards();
+    await showCard();
   }
   // Paint the phone risk skeleton even if the market response would arrive in one frame.
   const market = Promise.withResolvers<void>();
@@ -152,7 +126,7 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
       await loading.waitFor({ state: "hidden", timeout: 30_000 });
     }
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
-    if (pool) await showCards();
+    if (pool) await showCard();
   };
   return { slot, resume };
 }
@@ -160,7 +134,7 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
 const poolType = listedType("MEOW");
 const poolPath = "/coin/" + encodeURIComponent(poolType);
 
-test("phone coin history clears the market cap, and the daily move shares the price's line under it", async t => {
+test("phone daily move stands under the market cap, clear of the price", async t => {
   const { page } = await openHome(t, { frame: "phone", path: poolPath, reducedMotion: true });
   await page.route("**/social/home/coins?*", async route => {
     const url = new URL(route.request().url());
@@ -173,14 +147,48 @@ test("phone coin history clears the market cap, and the daily move shares the pr
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
   const move = page.locator("[data-cap-price] [data-direction]");
   await move.waitFor({ timeout: 30_000 });
-  const history = await page.locator("[data-recent-coins]").first().boundingBox();
-  const figure = await page.locator("[data-no-price] > div:has([data-cap-label])").boundingBox();
-  const unit = await page.locator("[data-cap-price]").boundingBox();
+  const figure = await page.locator("[data-coin-chart-header] [data-cap-label] ~ strong, [data-coin-chart-header] [data-cap-label]").last().boundingBox();
+  const unit = await page.locator("[data-cap-price] strong").boundingBox();
   const change = await move.boundingBox();
-  assert.ok(history && figure && history.y + history.height <= figure.y, "recent coins clear the market cap");
-  assert.ok(unit && change && figure.y + figure.height <= unit.y + 1, "the market cap clears the price");
-  assert.ok(change.y >= unit.y - 1 && change.y + change.height <= unit.y + unit.height + 1, "the move stands on the price's line");
+  assert.ok(figure && unit && change, "the market cap, its price and the move are drawn");
+  assert.ok(change.y >= figure.y + figure.height - 1 && change.x === figure.x, "the move stands under the market cap");
+  assert.ok(Math.max(figure.x + figure.width, change.x + change.width) <= unit.x, "both clear the price beside them");
 });
+
+// On a slow machine the links of a listed coin went 60px to the left once Home's answer had no launch time for it, and the box
+// of the header's buttons grew by 52px with a phone's service warning.
+for (const frame of ["phone", "desktop"] as const) {
+  test(frame + " a listed coin's header controls stay in place while late answers come", async t => {
+    const { page } = await openHome(t, { frame, path: "about:blank", reducedMotion: true });
+    const home = Promise.withResolvers<void>();
+    const health = Promise.withResolvers<void>();
+    t.after(() => { home.resolve(); health.resolve(); });
+    await page.route("**/social/home/coins?*", async route => { await home.promise; await route.continue(); });
+    await page.route("**/api/social/health", async route => { await health.promise; await route.fulfill({ status: 503, json: {} }); });
+    await page.goto(poolPath, { timeout: 60_000 });
+    const header = page.locator("[data-coin-chart-header]");
+    const places = () => Promise.all([header.getByRole("link", { name: /^Explorer/ }), header.getByRole("button", { name: /^Copy link/ }), header.locator("[data-coin-actions]")].map((one) => one.boundingBox()));
+    await header.locator("[data-coin-actions]").waitFor({ timeout: 30_000 });
+    const before = await places();
+    assert.ok(before.every(Boolean));
+    home.resolve();
+    await header.locator("[data-chip=age]").getByText("Launch time not known").waitFor({ state: "attached", timeout: 30_000 });
+    assert.deepEqual(await places(), before, "the links after an age nobody knows");
+    health.resolve();
+    if (frame === "phone") await header.getByRole("button", { name: /^Service status/ }).waitFor({ timeout: 30_000 });
+    assert.deepEqual(await places(), before, "the buttons beside a service warning");
+    if (frame === "desktop") return;
+    // The smallest phone has the ticker alone, beside the warning and two marks.
+    await page.setViewportSize({ width: 320, height: 640 });
+    const ticker = await header.locator("[data-page-head] .ticker:visible").first().evaluate((node) => [node.scrollWidth > node.clientWidth, getComputedStyle(node).textOverflow]);
+    assert.deepEqual(ticker, [true, "ellipsis"], "a ticker without room ends in dots");
+  });
+}
+
+/** Home lists no such coin, so nothing counts its trades: once that is known, a desktop still has the place it opened with. */
+async function blockHeld(page: Page, listedDesktop: boolean) {
+  if (listedDesktop) await page.locator("[data-coin-flow]:visible").filter({ hasText: /Bought\s*\u2014/ }).waitFor({ timeout: 30_000 });
+}
 
 for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
   const pool = coinPath === poolPath;
@@ -190,6 +198,8 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     });
     if (frame === "tablet") await page.setViewportSize({ width: 820, height: 1024 });
     if (pool) {
+      // As after a coin page that had the buys and sells: their place is over the ticket from the first paint.
+      await page.addInitScript(() => localStorage.setItem("blast.coinFlow", "true"));
       // The stub serves launch pools only. Give the indexed coin a completed trade.
       await page.route("**/market/pools/**/candles?*", route => {
         const now = Date.now();
@@ -205,7 +215,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     }
     const docked = frame !== "desktop";
     const trade = docked ? "[data-coin-trade-dock]" : '[aria-label="Trade direction"]';
-    const plot = "[data-chart-skeleton], [data-kline-plot]";
+    const plot = "[data-chart-skeleton], [data-kline-chart]";
     const box = async (selector: string) => {
       // The server can replace the fallback between a visibility check and a separate measurement.
       const bounds = await page.waitForFunction(query => {
@@ -224,13 +234,12 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
     if (frame === "phone") {
-      const recent = await box("[data-coin-chart-header] [data-recent-coins]");
-      const quote = await box("[data-coin-chart-header] [data-no-price] > div");
-      assert.ok(quote.y >= recent.y + recent.height - 1, "the quote starts below recent coins");
+      const identity = await box("[data-coin-chart-header] h1");
+      const quote = await box("[data-coin-chart-header] [data-cap-label]");
+      assert.ok(quote.y >= identity.y + identity.height - 1, "the quote starts below the coin's name");
     }
     if (pool) {
       assert.equal((await box(slot + ' [data-coin-slot="position"] > span')).height, 87.125);
-      assert.equal((await box(slot + ' [data-coin-slot="orders"] > span')).height, 128);
     }
     const preview = docked ? "[data-trade-placeholder]" : '#coin-trade [aria-label="Loading trading"]';
     const placeholders = docked
@@ -252,6 +261,8 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
         const current = region ? bounds(region) : [];
         if (current.length !== start.length) movement = Infinity;
         else current.forEach((rect, index) => {
+          // A phone's tabs are first drawn in the row the dock keeps for them, and stay where they were drawn.
+          if (!start[index]!.width) start[index] = rect;
           const prior = start[index]!;
           movement = Math.max(movement, Math.abs(rect.x - prior.x), Math.abs(rect.y - prior.y), Math.abs(rect.height - prior.height));
         });
@@ -266,11 +277,14 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden", timeout: 30_000 });
     assert.deepEqual(early, placeholders, "both trade targets replace their placeholders in place");
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
+    await blockHeld(page, pool && !docked);
+    assert.deepEqual(await targets(), early, "the block over the ticket keeps both targets in place");
     const settled = await box(plot);
     const movement = await overview.evaluate(stop => stop());
     assert.ok(movement <= 1, `market overview or activity tabs moved by ${movement}px during refresh`);
     if (pool && frame === "phone") {
-      assert.equal(Math.round(early[0]!.y - before.y - before.height), 20, "reserve one compact feed warning above the dock");
+      const tabs = await box("[data-coin-table-tabs]");
+      assert.equal(Math.round(tabs.y - before.y - before.height), 44, "only the candle sizes stand between the plot and the dock with its tabs: a warning is over the plot");
     }
     if (frame === "tablet") {
       const feed = page.locator("[data-plot-status]").first();
@@ -284,27 +298,83 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
 }
 
 for (const frame of ["phone", "desktop"] as const) {
+  test(frame + " candle values stay above the candles while inspecting and switching chart styles", async t => {
+    const { page } = await openHome(t, { frame, path: "/", reducedMotion: true,
+      storage: { "blast.coin-chart.style": "line" },
+    });
+    if (frame === "phone") await page.setViewportSize({ width: 320, height: 658 });
+    await stub.busyChart("AUG");
+    await page.goto(path + "?range=live&interval=1s", { waitUntil: "load", timeout: 60_000 });
+    const plot = page.locator("[data-kline-plot][data-timing-state=settled]").first();
+    await plot.waitFor();
+    const row = page.locator("[data-latest-bar], [data-kline-readout], [data-last-known]").first();
+    const check = async () => {
+      await row.waitFor();
+      const bounds = await row.evaluate(element => ({
+        bottom: element.getBoundingClientRect().bottom,
+        fits: element.scrollWidth <= element.clientWidth,
+        labels: [...element.querySelectorAll("abbr")].map(label => label.title),
+      }));
+      assert.deepEqual(bounds.labels, ["Open", "High", "Low", "Close", "Volume"]);
+      const { y } = (await plot.boundingBox())!;
+      assert.ok(bounds.fits, "no value is cut");
+      // On a phone they stand over the plot's own top gap, which the price scale keeps free of candles.
+      const room = frame === "phone" ? await topGap(plot) : 0;
+      assert.ok(bounds.bottom <= y + room + 1, `the values end at ${bounds.bottom}, the candles begin at ${y + room}`);
+    };
+    await check();
+    const smoothed = row.locator("[data-heikin-ashi]");
+    await smoothed.waitFor();
+    const chooseStyle = async (label: string) => {
+      await page.locator('[aria-label^="Chart style:"]').first().click();
+      await page.getByText(label, { exact: true }).last().click();
+    };
+    await chooseStyle("Candles");
+    await smoothed.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => localStorage.getItem("blast.coin-chart.style")), "line", "Live leaves history alone");
+    await page.reload();
+    await plot.waitFor();
+    await check();
+    assert.equal(await smoothed.count(), 0, "Live remembers regular candles");
+    await chooseStyle("Heikin Ashi");
+    await smoothed.waitFor();
+    await plot.focus();
+    await page.keyboard.press("Home");
+    await page.locator("[data-kline-readout]").first().waitFor();
+    await check();
+    const before = await plot.boundingBox();
+    await page.keyboard.press("End");
+    await check();
+    assert.deepEqual(await plot.boundingBox(), before, "inspecting other values keeps the canvas still");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
   test(frame + " coin chart and bounded activity retain their positions", async t => {
     const { page } = await openHome(t, { frame, path });
     const activity = page.getByRole("region", { name: "Trading activity" });
     const trades = activity.getByRole("tab", { name: /^Trades/ });
     const panel = activity.locator('[data-activity-panel="trades"]');
     const rows = panel.locator('[aria-label="Recent trades"] > li');
-    await activity.getByRole("tab", { name: /^Holders/, selected: true }).waitFor();
-    assert.equal(await rows.count(), 0, "hidden trades wait for the first visit");
-    await trades.click();
-    await rows.nth(24).waitFor({ state: "attached", timeout: 30_000 });
+    // On a phone the tabs stand over Buy and Sell with none open.
+    if (frame === "phone") {
+      await drawn(page);
+      await trades.click();
+    }
+    await activity.getByRole("tab", { name: "Trades", selected: true }).waitFor();
+    assert.deepEqual((await activity.getByRole("tab").allInnerTexts()).map(name => name.replace(/[\s\d,.KM]+$/, "")), ["Trades", "Top traders", "Holders", "Theses", "Vestings", "Dev", "You"]);
+    assert.equal(await activity.locator('[data-activity-panel="holders"] li').count(), 0, "holders wait for the first visit");
+    await olderTrade(panel, rows.nth(24));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();
     assert.equal(await chart.evaluate(e => getComputedStyle(e, "::before").backgroundImage), "none");
     if (frame === "phone") {
       assert.equal(await activity.evaluate(e => getComputedStyle(e).backgroundImage), "none");
       assert.ok(await panel.evaluate(e => e.scrollWidth <= e.clientWidth), "trade controls stay within the phone");
-      assert.ok(await activity.getByRole("tablist").evaluate(e => e.scrollWidth <= e.clientWidth));
     }
     const box = await panel.boundingBox();
-    assert.ok(box && box.height <= 480);
-    await activity.evaluate(e => e.scrollIntoView({ block: "center" }));
+    assert.ok(box && (frame === "phone" || box.height <= 480));
+    if (frame === "desktop") await activity.evaluate(e => e.scrollIntoView({ block: "center" }));
     const loaded = await rows.count();
     await panel.getByRole("button", { name: "Show more", exact: true }).click();
     await rows.nth(loaded).waitFor({ state: "attached" });
@@ -320,323 +390,242 @@ for (const frame of ["phone", "desktop"] as const) {
     await rows.nth(before).waitFor({ state: "attached" });
     const scroll = await panel.evaluate(e => e.scrollTop);
     assert.ok(scroll > 0);
-    const first = await trades.boundingBox();
-    await activity.getByRole("tab", { name: /^Theses/ }).click();
-    await activity.getByText("No theses yet").first().waitFor();
+    const first = await trades.boundingBox(), at = await panel.boundingBox();
+    await activity.getByRole("tab", { name: "Top traders" }).click();
+    await activity.locator('[data-activity-panel="top"] li[data-stat]').first().waitFor();
     const after = await trades.boundingBox();
     assert.ok(first && after && Math.abs(first.y - after.y) < 2);
-    assert.equal((await activity.getByRole("tabpanel").boundingBox())!.height, box.height, "empty and populated panels share one height");
+    const end = (panel: Readonly<{ y: number; height: number }> | null) => panel!.y + panel!.height;
+    assert.equal(end(await activity.getByRole("tabpanel").boundingBox()), end(at), "every tab's list ends in the same place");
     await trades.click();
     assert.equal(await panel.evaluate(e => e.scrollTop), scroll);
   });
 }
 
+/** A slow machine can outlast the older page's three seconds. The list says so, and one press asks again. */
+async function olderTrade(panel: Locator, row: Locator) {
+  const again = panel.getByRole("button", { name: "Retry older trades" });
+  await row.or(again).first().waitFor({ state: "attached", timeout: 30_000 });
+  if (await again.count()) await again.evaluate((button: HTMLElement) => button.click());
+  await row.waitFor({ state: "attached", timeout: 30_000 });
+}
+
+// Fails if what waits for the older trades takes room over the newest ones.
+for (const frame of ["phone", "desktop"] as const) test(frame + " the newest trades stay where they are as the older ones arrive", async t => {
+  const { page } = await openHome(t, { frame, path });
+  const release = Promise.withResolvers<void>();
+  t.after(() => release.resolve());
+  await page.route(({ pathname, searchParams }) => pathname.endsWith("/activity") && searchParams.has("cursor"), async route => {
+    await release.promise;
+    await route.fallback();
+  });
+  // The first load may have read the older ones already; this one waits for them.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const panel = page.locator('[data-activity-panel="trades"]'), rows = panel.locator('[aria-label="Recent trades"] > li');
+  if (frame === "phone") {
+    await drawn(page);
+    await page.getByRole("tab", { name: /^Trades/ }).click();
+  }
+  await panel.locator("[data-trade-page]").waitFor({ state: "attached" });
+  const top = () => rows.first().evaluate(row => row.getBoundingClientRect().y - row.closest("[data-activity-panel]")!.getBoundingClientRect().y);
+  const before = await top(), loaded = await rows.count();
+  release.resolve();
+  await olderTrade(panel, rows.nth(loaded));
+  await panel.locator("[data-trade-page]").waitFor({ state: "detached" });
+  assert.equal(await top(), before);
+  // A pointer on a row holds the rows, never the way to the older ones.
+  if (frame === "phone") return;
+  await rows.first().hover();
+  await panel.getByRole("button", { name: "Show more", exact: true }).waitFor({ state: "attached" });
+  assert.equal(await top(), before);
+});
+
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " coin activity keeps the chosen tab on reload and starts fresh on a new visit", async t => {
     const { page } = await openHome(t, { frame, path });
     const panel = page.getByRole("region", { name: "Trading activity" });
-    const tab = (name: string) => panel.getByRole("tab", { name, exact: true });
-    const selected = (name: string) => panel.getByRole("tab", { name, exact: true, selected: true }).waitFor();
+    const tab = (name: string) => panel.getByRole("tab", { name: new RegExp("^" + name) });
+    const selected = (name: string) => panel.getByRole("tab", { name: new RegExp("^" + name), selected: true }).waitFor();
+    if (frame === "phone") await drawn(page);
+    else await selected("Trades");
+    await tab("Holders").click();
     await selected("Holders");
-    await tab("Trades").click();
-    await selected("Trades");
     const link = page.url();
     await page.reload({ waitUntil: "domcontentloaded" });
-    await selected("Trades");
+    await selected("Holders");
+    const view = panel.locator('[aria-label="Holders view"] :is([aria-pressed="true"], [aria-checked="true"])');
+    assert.equal(await view.textContent(), "List");
+    await tab("Trades").click();
     await panel.getByRole("list", { name: "Recent trades" }).waitFor();
     await tab("Theses").click();
     await page.reload({ waitUntil: "domcontentloaded" });
     await selected("Theses");
     await page.goto("about:blank");
     await page.goto(link, { waitUntil: "domcontentloaded" });
-    await selected("Holders");
+    if (frame === "desktop") return selected("Trades");
+    // A phone starts on the chart, with no list open.
+    await tab("Trades").waitFor();
+    assert.equal(await panel.getByRole("tab", { selected: true }).count(), 0);
   });
 }
 
-test("holders page to the last rank on demand, keep position and copy the full address", async t => {
-  const { page, context } = await openHome(t, { frame: "phone", path });
-  const holders = page.locator('[data-activity-panel="holders"]');
-  await page.getByRole("button", { name: /^Show [0-9]+ holders/ }).click();
-  const rows = holders.locator("tr[data-stat]");
-  await rows.nth(49).waitFor({ state: "attached" });
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const copy = rows.first().getByRole("button", { name: /Copy address/ });
-  assert.ok((await copy.boundingBox())!.height >= 44);
-  await copy.click();
-  await rows.first().getByRole("button", { name: "Copied" }).waitFor();
-  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^0x[0-9a-f]{64}$/);
-  const count = (await stub.state()).coins.find(coin => coin.coinType === COINS.AUG!.coinType)!.holders;
-  for (let loaded = 50; loaded < count; loaded += 50) {
-    const rank = Math.min(loaded + 50, count);
-    await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
-    assert.equal(await rows.count(), loaded);
-    await holders.getByRole("button", { name: "Show more", exact: true }).click();
-    await rows.nth(rank - 1).waitFor({ state: "attached" });
+/** Every object of an answer with a field this page has never heard of, as a server released after it would send. */
+function withLaterField(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withLaterField);
+  if (!value || typeof value !== "object") return value;
+  return { ...Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withLaterField(item)])), added_later: "x" };
+}
+
+const TAB_ROWS = [["Trades", "trades", "li"], ["Top traders", "top", "li"], ["Holders", "holders", "li"], ["Theses", "posts", "article"], ["Vestings", "vestings", "li"], ["Dev", "dev", "li"], ["You", "you", "*"]] as const;
+
+// `older`: without the server's coin lists, Holders is read from the lists before them.
+for (const older of [false, true]) test("a field a newer server adds never empties a tab" + (older ? ", read the older way" : ""), async t => {
+  const { page } = await openHome(t, { frame: "desktop", path });
+  const later: string[] = [];
+  await page.route("**/api/**", async route => {
+    if (route.request().method() !== "GET") return route.fallback();
+    if (older && route.request().url().includes("/market/pads/")) return route.fulfill({ status: 404, json: {} });
+    const response = await route.fetch();
+    if (!response.headers()["content-type"]?.includes("json")) return route.fulfill({ response });
+    later.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ response, json: withLaterField(await response.json()) });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const activity = page.getByRole("region", { name: "Trading activity" });
+  await drawn(page);
+  const empty: string[] = [];
+  for (const [name, key, row] of older ? TAB_ROWS.filter(([name]) => name === "Holders") : TAB_ROWS) {
+    await activity.getByRole("tab", { name: new RegExp("^" + name) }).click();
+    const panel = activity.locator(`[data-activity-panel="${key}"]`);
+    await panel.locator(row).first().waitFor({ timeout: 12_000 }).catch(() => empty.push(`${name}: no rows`));
+    const said = await panel.innerText();
+    if (/could not|unavailable|retry/i.test(said)) empty.push(`${name}: ${said.slice(0, 200)}`);
   }
-  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
-  await holders.getByRole("button", { name: "Show more", exact: true }).waitFor({ state: "hidden" });
-  assert.equal(await rows.count(), count);
-  assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), count);
-  assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  assert.deepEqual(empty, []);
+  assert.ok(later.length > 5, "the answers did carry the field");
+});
+
+for (const frame of ["phone", "desktop"] as const) test(frame + " holders page to the last one on demand and keep position", async t => {
+  const { page } = await openHome(t, { frame, path });
+  const holders = page.locator('[data-activity-panel="holders"]');
+  await page.getByRole("tab", { name: /^Holders/ }).click();
+  const rows = holders.locator("li[data-stat]"), more = holders.getByRole("button", { name: "Show more", exact: true });
+  await rows.nth(49).waitFor({ state: "attached" });
+  // An owner's other wallets are in the list from the start, folded behind the first.
+  await holders.getByRole("button", { name: /^\+3 wallets/ }).waitFor();
+  let loaded = await rows.count();
+  while (await more.count()) {
+    await more.click();
+    await rows.nth(loaded).waitFor({ state: "attached" });
+    await holders.locator('[aria-busy="true"]').waitFor({ state: "detached" });
+    loaded = await rows.count();
+  }
+  assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), loaded, "nobody is listed twice");
+  assert.ok(loaded > 100);
   const scroll = await holders.evaluate(e => e.scrollTop);
+  assert.ok(scroll > 0);
   await page.getByRole("tab", { name: /^Trades/ }).click();
   await page.getByRole("tab", { name: /^Holders/ }).click();
   assert.equal(await holders.evaluate(e => e.scrollTop), scroll);
 });
 
-for (const frame of ["desktop", "phone"] as const) test("holder thesis expands only on request on " + frame, async t => {
+for (const frame of ["phone", "desktop"] as const) test(frame + " wallets likely of one owner fold and open without moving the rows above", async t => {
   const { page } = await openHome(t, { frame, path });
   const holders = page.locator('[data-activity-panel="holders"]');
-  const rows = holders.locator("tr[data-stat]");
-  const post = FIXTURE_ALPHA_THESES.theses[2]!;
-  const launchId = launchIdOf(COINS.AUG!.n);
-  const items = (["bullish", "bearish", "neutral"] as const).map((stance, i) => ({
-    ...post, launchId, stance, body: "My view on supply " + (i + 1) + (i === 0 ? ". Volume is picking up and liquidity is holding.".repeat(18) : ""),
-    id: post.id.slice(0, -1) + i, thesisId: post.thesisId.slice(0, -1) + i,
-    disclosure: { ...post.disclosure, walletAddress: "0x" + (COINS.AUG!.n * 1000 + i + 1).toString(16).padStart(64, "a") },
-  }));
-  await page.route(url => url.pathname.endsWith("/theses"), async route => {
-    const response = await route.fetch();
-    const json = await response.json();
-    const older = new URL(route.request().url()).searchParams.has("cursor");
-    const data = older ? { items: items.slice(1), nextCursor: null } : { items: items.slice(0, 1), nextCursor: "older" };
-    await route.fulfill({ response, json: { launchId, theses: { ...json.theses, state: "available", data } } });
-  });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await rows.first().waitFor();
-  await holders.scrollIntoViewIfNeeded();
-  const first = rows.first().getByRole("button", { name: "Holder 1 thesis" });
-  await first.waitFor();
-  const height = (await rows.first().boundingBox())!.height;
-  assert.equal(await holders.getByText(/My view on supply/).count(), 0);
-  assert.equal(await rows.nth(3).getByRole("button", { name: /thesis/ }).count(), 0);
-  for (const [i, label] of ["Bullish", "Bearish", "Neutral"].entries()) {
-    const row = rows.nth(i);
-    const trigger = row.getByRole("button", { name: "Holder " + (i + 1) + " thesis" });
-    await trigger.click();
-    assert.equal(await trigger.getAttribute("aria-expanded"), "true");
-    await row.getByText(label, { exact: true }).waitFor();
-    await row.getByText(items[i]!.body, { exact: true }).waitFor();
-    const read = row.getByRole("button", { name: "Read full thesis" });
-    if (i === 0) {
-      await read.waitFor();
-      assert.ok((await read.boundingBox())!.height <= 49);
-      await read.click();
-      const dialog = page.getByRole("dialog", { name: "Bullish thesis" });
-      await dialog.waitFor();
-      await dialog.getByText(items[i]!.body, { exact: true }).waitFor();
-      await page.keyboard.press("Escape");
-      await dialog.waitFor({ state: "hidden" });
-    } else {
-      assert.equal(await read.count(), 0);
-    }
-    assert.equal(await holders.getByText(/My view on supply/).count(), 1);
-  }
-  await rows.nth(2).getByRole("button", { name: /thesis/ }).click();
-  assert.equal(await holders.getByText(/My view on supply/).count(), 0);
-  assert.equal((await rows.first().boundingBox())!.height, height);
+  await drawn(page);
+  await page.getByRole("tab", { name: /^Holders/ }).click();
+  const group = holders.getByRole("button", { name: /^\+3 wallets/ });
+  await group.waitFor();
+  const others = holders.locator("li[data-member]");
+  assert.equal(await others.filter({ visible: true }).count(), 0);
+  const heights = await holders.locator("li[data-stat]:visible").evaluateAll(rows => [...new Set(rows.map(row => row.getBoundingClientRect().height))]);
+  assert.equal(heights.length, 1, "a grouped row is as high as any other");
+  const before = await group.boundingBox();
+  await group.click();
+  assert.equal(await others.filter({ visible: true }).count(), 3);
+  assert.deepEqual(await group.boundingBox(), before);
+  await group.press("Enter");
+  assert.equal(await others.filter({ visible: true }).count(), 0);
 });
 
-function walletSnapshot(url: URL) {
-  const shape = holdersCursor(launchIdOf(COINS.AUG!.n));
-  const cursor = url.searchParams.get("cursor");
-  const offset = cursor ? Number(BigInt(decodeCursor(cursor, shape).tie[1]!)) : 0;
-  const count = 279;
-  const provenance: Record<string, unknown> = { ...wireProvenance(Date.now(), 1000), network: "mainnet" };
-  const holders = Array.from({ length: Math.min(count - offset, Number(url.searchParams.get("limit"))) }, (_, i) => ({
-    address: "0x" + (offset + i + 1).toString(16).padStart(64, "0"), balance: "1", share_bps: "35",
-  }));
-  return {
-    provenance, coin: COINS.AUG!.coinType, holder_count: String(count), held_supply: String(count), holders,
-    snapshot: { state: "complete", checkpoint: provenance.checkpoint, timestamp_ms: provenance.timestamp_ms },
-    top_1: { amount: "1", share_bps: "35" }, top_10: { amount: "10", share_bps: "358" },
-    next_cursor: offset + holders.length < count ? encodeCursor(shape, [], ["1".padStart(20, "0"), holders.at(-1)!.address]) : null,
-  };
-}
-
-for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page separately from the legacy account ranking on ${frame}`, async t => {
+for (const frame of ["phone", "desktop"] as const) test(frame + " holders are listed with what is known while the server lacks the fuller list", async t => {
   const { page } = await openHome(t, { frame, path });
-  let fail = true;
-  let moved = frame === "phone";
-  await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.get("view") === "snapshot", async route => {
-    const url = new URL(route.request().url());
-    if (fail && url.searchParams.has("cursor")) {
-      fail = false;
-      await route.fulfill({ status: 503, json: {} });
-      return;
-    }
-    const result = walletSnapshot(url);
-    if (moved && !result.next_cursor) {
-      moved = false;
-      result.holders.pop();
-    }
-    await route.fulfill({ json: result });
-  });
-  const leader = "0x" + "1".padStart(64, "0");
-  await page.route(url => url.pathname.endsWith("/smart-money") && url.searchParams.has("leaderboard"),
-    route => route.fulfill({ json: { asOfMs: Date.now(), wallets: [{ wallet: leader, smart: true }] } }));
-  let denyAccountRead = false;
-  const limits: number[] = [];
-  await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.has("holder_wallet"), async route => {
-    const url = new URL(route.request().url());
-    if (denyAccountRead) return route.fulfill({ status: 503, json: {} });
-    limits.push(Number(url.searchParams.get("limit") ?? HOME_HOLDERS_DEFAULT));
-    url.searchParams.delete("after_rank");
-    if (frame === "phone") url.searchParams.set("limit", "3");
-    await route.fallback({ url: url.href });
-  });
-  // Holders is the initial tab, so install the legacy response before the first read.
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.route(url => /\/pads\/coins\/[^/]+\/holders$/.test(url.pathname), route => route.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route" } } }));
   const holders = page.locator('[data-activity-panel="holders"]');
-  const rows = holders.locator("tr[data-stat]");
-  const more = holders.getByRole("button", { name: "Show more", exact: true });
-  await holders.getByRole("radio", { name: "Wallets · 279" }).waitFor({ timeout: 30_000 });
-  await rows.nth(99).waitFor({ state: "attached" });
-  await rows.first().scrollIntoViewIfNeeded();
-  const smart = rows.first().getByRole("button", { name: "Smart Money" });
-  if (frame === "phone") await smart.locator('[data-wallet-label="smart-money"] svg').waitFor();
-  await smart.click();
-  const tags = page.getByRole("dialog", { name: "Wallet tags" });
-  await tags.waitFor();
-  assert.match(await tags.innerText(), /Smart Money[\s\S]*Top 50 by net realized profit on Blast, in profit only/);
-  await page.keyboard.press("Escape");
-  assert.equal(await rows.getByRole("button", { name: "Smart Money" }).count(), 1);
-  const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
-  assert.equal(await firstRank.count(), 0, "balances need no disclosure");
-  if (frame === "phone") {
-    const geometry = await rows.evaluateAll(items => items.slice(0, 3).map(item => {
-      const row = item.getBoundingClientRect();
-      const copy = item.querySelector("td:nth-child(2) button")!.getBoundingClientRect();
-      return [row.height, copy.top - row.top, copy.left - row.left];
-    }));
-    assert.deepEqual(geometry[0], geometry[1], "a Smart Money tag never shifts the wallet or stretches its row");
-    assert.deepEqual(geometry[1], geometry[2]);
-    const position = rows.first().getByRole("button", { name: /Inspect full Balance/ });
-    assert.match(await position.innerText(), /≈0/);
-    await position.click();
-    const exact = page.getByRole("dialog", { name: "Balance", exact: true });
-    await exact.waitFor();
-    assert.match(await exact.innerText(), /0\.000001/);
-    await page.keyboard.press("Escape");
-    assert.equal(await holders.getByText("One row per wallet.").count(), 0);
-  } else {
-    await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
-  }
-  const explorer = rows.first().getByRole("link", { name: /View wallet/ });
-  const explorerBox = (await explorer.boundingBox())!;
-  const row = (await rows.first().boundingBox())!;
-  assert.equal((await explorer.innerText()).trim(), "", "the explorer is icon-only");
-  assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
-  assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
-  await more.click();
-  const retry = holders.getByRole("button", { name: "Retry" });
-  await retry.waitFor();
-  assert.equal(await rows.count(), 100);
-  await retry.click();
-  await rows.nth(199).waitFor({ state: "attached" });
-  await more.click();
-  if (frame === "phone") {
-    await holders.getByText("Balances changed while you scrolled.", { exact: false }).waitFor();
-    assert.equal(await rows.count(), 278);
-    await retry.click();
-  }
-  await rows.nth(278).waitFor({ state: "attached" });
-  const extraScroll = await page.locator("main").evaluate(main =>
-    document.documentElement.scrollHeight - (main.getBoundingClientRect().bottom + window.scrollY));
-  assert.ok(extraScroll <= 1, "offscreen holder rows must not extend the document beyond the coin page");
-  await more.waitFor({ state: "hidden" });
-  const below = await holders.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop);
-  assert.ok(below > 1, "no button once every row is on the page, though there is more to scroll");
-  assert.equal(await rows.count(), 279);
-  assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), 279);
-  assert.equal(await holders.getByText("Showing the top 100 accounts").count(), 0);
-  await holders.evaluate(e => { e.scrollTop = 0; });
-  const reads = limits.length;
-  const accounts = holders.getByRole("radio", { name: /^Accounts/ });
-  await holders.getByRole("radio", { name: frame === "phone" ? "Accounts · 3" : "Accounts", exact: true }).waitFor();
-  const target = await accounts.boundingBox();
-  await accounts.click();
-  await holders.getByRole("radio", { name: "Accounts", checked: true }).waitFor();
-  await rows.nth(frame === "phone" ? 2 : 49).waitFor({ state: "attached" });
-  assert.equal((await accounts.boundingBox())?.x, target?.x, "account switch stays in place");
-  assert.ok(limits.length > reads, "account permissions were revalidated");
-  if (frame === "phone") {
-    assert.equal(await rows.count(), 3);
-    return;
-  }
-  await more.click();
-  await rows.nth(99).waitFor({ state: "attached" });
-  assert.equal(await rows.count(), 100);
-  await holders.getByRole("radio", { name: "Accounts", exact: true }).waitFor();
-  assert.deepEqual([...new Set(limits)], [50, 100]);
-  assert.equal(await holders.getByText("Showing the top 100 accounts", { exact: true }).count(), 1);
-  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
-  await more.waitFor({ state: "hidden" });
-  const wallets = holders.getByRole("radio", { name: "Wallets · 279" });
-  await wallets.click();
-  await rows.nth(278).waitFor({ state: "attached" });
-  denyAccountRead = true;
-  await holders.getByRole("radio", { name: "Accounts" }).click();
-  await retry.waitFor();
-  await wallets.click();
-  await rows.nth(278).waitFor({ state: "attached" });
+  await page.getByRole("tab", { name: /^Holders/ }).click();
+  await holders.locator("li[data-stat]").nth(9).waitFor({ state: "attached" });
+  assert.equal(await holders.getByRole("alert").count(), 0);
+  assert.equal(await holders.getByRole("button", { name: "Filters" }).count(), 0, "no choice is offered that the server cannot answer");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 });
 
 test("failed holder pagination offers retry at the bottom and keeps the previous ranks", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
   const holders = page.locator('[data-activity-panel="holders"]');
-  const rows = holders.locator("tr[data-stat]");
-  await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.get("after_rank") === "50",
-    route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  const rows = holders.locator("li[data-stat]");
+  // A busy answer is asked for once more by itself, so the second is the one that shows.
+  await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.get("offset") === "50",
+    route => route.fulfill({ status: 503, json: {} }), { times: 2 });
   await page.getByRole("tab", { name: /^Holders/ }).click();
   await rows.nth(49).waitFor({ state: "attached" });
   await holders.getByRole("button", { name: "Show more", exact: true }).click();
-  const retry = holders.getByRole("button", { name: "Retry", exact: true });
+  const retry = holders.getByRole("button", { name: "More could not load. Retry" });
   await retry.waitFor();
   const panel = await holders.boundingBox();
   const button = await retry.boundingBox();
   assert.ok(panel && button && button.y >= panel.y && button.y + button.height <= panel.y + panel.height + 1);
-  assert.equal(await rows.count(), 50);
+  const listed = await rows.count();
   assert.equal(await holders.getByText("Show more", { exact: true }).count(), 0);
   await retry.click();
-  await rows.nth(99).waitFor({ state: "attached" });
+  await rows.nth(listed).waitFor({ state: "attached" });
   assert.equal(await retry.count(), 0);
 });
 
-test("an open receipt pauses history loading and the timestamp links back to the exact trade", async t => {
+test("a link to a trade marks its row", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
-  const panel = page.locator('[data-activity-panel="trades"]');
-  await page.getByRole("tab", { name: /^Trades/ }).click();
-  await panel.waitFor({ state: "visible" });
-  const row = panel.locator('[aria-label="Recent trades"] > li').first();
-  const receipt = row.locator("button[aria-controls][aria-expanded]").first();
-  // Let the first screen fill before checking that an open receipt pauses paging.
-  await panel.locator('[aria-label="Recent trades"] > li').nth(24).waitFor({ state: "attached", timeout: 30_000 });
-  const more = panel.getByRole("button", { name: "Show more", exact: true });
-  await more.waitFor();
-  const cursors: string[] = [];
-  page.on("request", request => {
-    const url = new URL(request.url());
-    if (url.pathname.endsWith("/activity") && url.searchParams.has("cursor")) cursors.push(url.search);
-  });
-  await receipt.press("Enter");
-  assert.equal(await receipt.getAttribute("aria-expanded"), "true");
-  await more.waitFor({ state: "hidden" });
-  await panel.evaluate(async e => {
-    e.scrollTop = e.scrollHeight;
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
-  assert.equal(await panel.evaluate(e => e.scrollTop > 0), true);
-  assert.deepEqual(cursors, []);
-  await panel.evaluate(e => { e.scrollTop = 0; });
-  await receipt.press("Enter");
-  await panel.getByRole("switch", { name: /Hide under/ }).focus();
-  await more.waitFor();
-  const link = row.locator('a[href*="activity="]').first();
-  const position = (await link.getAttribute("href"))!.split("activity=")[1]!;
-  await link.click();
+  const row = page.locator('[aria-label="Recent trades"] > li').nth(3);
+  const position = (await row.getAttribute("data-stat"))!;
+  await page.goto(new URL(path + "?activity=" + encodeURIComponent(position), page.url()).href, { waitUntil: "domcontentloaded" });
   await page.locator('[id="activity-' + position + '"][aria-current="true"]').first().waitFor({ state: "attached" });
-  assert.equal(await panel.getByText("Flow", { exact: true }).count(), 0);
+});
+
+test("a trade opens in full: its exact amounts, and a link that leads back to its row", async t => {
+  const { page, context } = await openHome(t, { frame: "desktop", path });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const row = page.locator('[aria-label="Recent trades"] > li').nth(3);
+  const position = (await row.getAttribute("data-stat"))!;
+  const opener = row.getByRole("button", { name: /Trade details$/ });
+  await opener.click();
+  const details = page.getByRole("dialog", { name: /^(Buy|Sell)$/ });
+  await details.getByRole("button", { name: /^Copy full amount: / }).waitFor();
+  await details.getByRole("button", { name: /^Copy full link to this trade/ }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(link.endsWith("?activity=" + encodeURIComponent(position)), link);
+  await page.keyboard.press("Escape");
+  await details.waitFor({ state: "hidden" });
+  await page.goto(link, { waitUntil: "domcontentloaded" });
+  await page.locator('[id="activity-' + position + '"][aria-current="true"]').first().waitFor({ state: "attached" });
+});
+
+for (const width of [320, 360, 390, 430]) test("on a phone " + width + " wide the edge cuts through a tab's name, so the row says that it goes on", async t => {
+  const { page } = await openHome(t, { frame: "phone", path });
+  await page.setViewportSize({ width, height: 660 });
+  await drawn(page);
+  const shown = () => page.getByRole("region", { name: "Trading activity" }).getByRole("tab").evaluateAll((tabs, edge) => tabs.map(tab => {
+    // The name alone: a cut in its number, or in the room kept for one, says nothing.
+    const name = document.createRange();
+    name.selectNodeContents(document.createTreeWalker(tab, NodeFilter.SHOW_TEXT).nextNode()!);
+    const { left, width } = name.getBoundingClientRect();
+    return (edge - left) / width;
+  }).filter(part => part > 0 && part < 1), width);
+  let parts = await shown();
+  for (let i = 0; i < 20 && parts.length !== 1; i++) {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    parts = await shown();
+  }
+  assert.equal(parts.length, 1, "one name is cut");
+  assert.ok(parts[0]! >= .2 && parts[0]! <= .85, String(parts[0]));
 });
 
 test("signed-out fees show both assets, distributions and actual burns without a reward feed", async t => {
@@ -645,7 +634,9 @@ test("signed-out fees show both assets, distributions and actual burns without a
   await details.getByText("Sold on the curve", { exact: true }).waitFor();
   await details.getByRole("heading", { name: "Launch history" }).waitFor();
   assert.equal(await details.getByText("August on the stub").count(), 0);
+  // The open table covers the page behind it, and Chart puts it away.
   await page.getByRole("tab", { name: /^Trades/ }).click();
+  await page.getByRole("button", { name: "Chart", exact: true }).click();
   await details.getByRole("tab", { name: "Fees", exact: true }).click();
   const totals = details.getByRole("region", { name: "Fee allocation" });
   await totals.getByText("0.5 SUI", { exact: true }).waitFor();
@@ -654,4 +645,19 @@ test("signed-out fees show both assets, distributions and actual burns without a
   assert.match(await totals.innerText(), /Spent on buybacks\s*0\.04 SUI\s*Burned\s*30 AUG/);
   assert.equal(await page.getByText(/Rewards & history|Events, newest first|^Events$/).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+});
+
+for (const frame of ["phone", "desktop"] as const) test(frame + " signed out: each trade action opens on its side and leads to sign-in", async t => {
+  const { page } = await openHome(t, { frame, path, signedIn: false });
+  if (frame === "phone") for (const side of ["Buy", "Sell"] as const) {
+    await page.locator("[data-coin-trade-dock]").getByRole("button", { name: side, exact: true }).click({ timeout: 30_000 });
+    const sheet = page.getByRole("dialog", { name: "Trade $AUG" });
+    await sheet.getByRole("tab", { name: side, exact: true, selected: true }).waitFor();
+    assert.equal(await sheet.getByText(/Balance|Available/).count(), 0);
+    if (side === "Sell") { await sheet.getByRole("button", { name: "Sign in", exact: true }).click(); break; }
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+  } else await page.locator("[data-coin-page]").getByRole("button", { name: "Sign in", exact: true }).first().click({ timeout: 30_000 });
+  // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
+  await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
 });

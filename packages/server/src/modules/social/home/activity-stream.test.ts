@@ -16,6 +16,7 @@ test("public Activity validates its window, page size and selectors once", () =>
     parseActivityStreamQuery(new URLSearchParams("window=1h&limit=50")),
     { window: "1h", limit: 50, cursor: null },
   );
+  assert.equal(parseActivityStreamQuery(new URLSearchParams("market_caps=1")).marketCaps, true);
   for (const query of [
     "window=7d",
     "window=1h&window=24h",
@@ -27,6 +28,8 @@ test("public Activity validates its window, page size and selectors once", () =>
     "limit=01",
     "limit=1&limit=2",
     "cursor=",
+    "market_caps=0",
+    "market_caps=",
     "actor=maya",
     "account=mine",
     "follow=all",
@@ -73,6 +76,7 @@ test("Activity emits a traversable cursor from one watermark observation while t
     sale_symbol: "SOLO",
     sale_name: "Solo",
     sale_icon_url: null,
+    market_cap_usd: null,
   };
   const db = {
     async read<Row extends QueryResultRow>(sql: string) {

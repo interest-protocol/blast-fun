@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { cashCoinOf, coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
@@ -23,6 +24,7 @@ import {
   portfolioPriceCoins,
   presaleFundsNote,
   sellAtoms,
+  smallTotal,
   spend,
   unsold,
   walletBalances,
@@ -394,4 +396,17 @@ test("a migrated presale holding can use its matching Trending or Theses row out
   assert.deepEqual(boardPlan(row, 0), { route: "swap" });
   assert.equal(boardCoin(null, SUI_COIN_TYPE, key, migrated), null);
   assert.equal(boardCoin(null, STONE, key), null);
+});
+
+test("coins worth less than ten cents fold into one line with their total; an unknown worth never does", () => {
+  const worth = (value_usd: string | null, value_usd_exact: string | null = null) => ({ ...COIN, value_usd, value_usd_exact });
+  const coins = [worth("0.10"), worth("0.09"), worth("0.00", "0.004"), worth(null)];
+  assert.deepEqual(walletBalances(WALLET, coins, false).slice(2).map((row) => Boolean(row.dust)), [false, true, true, false]);
+  assert.deepEqual([smallTotal(coins, false), smallTotal(coins, true)], ["$0.09", HIDDEN_AMOUNT]);
+  assert.equal(smallTotal([worth("0.10"), worth(null)], false), undefined);
+  assert.equal(smallTotal(Array.from({ length: 10 }, () => worth("0.01", "0.014")), false), "$0.14", "added up before they are rounded");
+  assert.equal(smallTotal([worth("0.01", "0.005"), worth("0.03", "0.03")], false), "$0.04", "added up as decimals: 0.005 + 0.03 is 0.035, never a hair less");
+  assert.equal(smallTotal([worth("0.00", "0.0001"), worth("0.00", "0.0002")], false), "<$0.01");
+  assert.equal(smallTotal([worth("0.10", "0.096"), worth("0.10", "0.1")], false), "$0.10", "9.6 cents folds, ten cents does not");
+  assert.equal(smallTotal([worth("0.10", "0.1")], false), undefined);
 });

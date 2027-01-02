@@ -87,10 +87,10 @@ function ScheduleAction({ claim, href, symbol, explore }: Readonly<{
   </IconButtonLink>;
 }
 
-export function VestingList({ rows, now, wallet, hidden = false, onCoin = false, explore = false, observe, name }: Readonly<{
+export function VestingList({ rows, now, wallet, hidden = false, explore = false, observe, name }: Readonly<{
   rows: readonly DirectoryRow[] | undefined; now: bigint; wallet: string | null;
   /** The reader hides their amounts: the rows of their own wallet show none. */ hidden?: boolean;
-  onCoin?: boolean; explore?: boolean;
+  explore?: boolean;
   observe?: (node: HTMLElement | null) => void | (() => void);
   name?: (row: DirectoryRow, address: string) => string | undefined;
 }>) {
@@ -111,7 +111,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
     </SkeletonRows>
   </div>;
   const assets = new Set(rows.map(row => row.coin_type));
-  return <div className={styles.list} data-explore={explore || undefined} data-on-coin={onCoin || undefined}>{rows.map(row => {
+  return <div className={styles.list} data-explore={explore || undefined}>{rows.map(row => {
     const amounts = directoryAmounts(row, now);
     const claim = payable(row, wallet, now);
     const masked = hidden && ownSchedule(row, wallet);
@@ -132,11 +132,11 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
       <div className={styles.asset}>
         <IntentLink className={styles.symbol}
           aria-label={explore ? `View ${symbol} schedule ${shortAddress(row.schedule_id, 5, 4)}` : undefined}
-          href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
+          href={explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
           <CoinMark coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={32} />
-          {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
+          {symbol}
         </IntentLink>
-        {!onCoin && (explore || assets.size === 1) && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
+        {(explore || assets.size === 1) && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
         <RiskBadge row={row} />
       </div>
       <div className={styles.route}>
@@ -158,7 +158,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
       </dl>
       <ScheduleTime row={row} now={now} />
       <NextUnlock row={row} now={now} hidden={masked} explore={explore} href={href} />
-      <div className={styles.action}><ScheduleAction claim={claim} href={href} symbol={symbol} explore={explore} /></div>
+      <div className={styles.action} data-payable={payable(row, row.beneficiary, now) || undefined}><ScheduleAction claim={claim} href={href} symbol={symbol} explore={explore} /></div>
       {!explore && assets.size > 1 && <div className={styles.coin}><CopyAddress inline value={row.coin_type} copyLabel="Copy coin type" /></div>}
     </article>;
   })}</div>;

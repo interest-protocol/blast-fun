@@ -3,15 +3,12 @@ import { CREATE_QUOTE_TYPE, isParQuote, quotePriceType } from "@blast/core/web/c
 import type { HomeEvent, HomeThreadPage } from "@blast/core/web/contracts/home.ts";
 import { compareExact, exactAtoms, exactDecimal, multiplyExact, type Exact } from "@blast/core/web/exact-amount.ts";
 
-/** Dust: what the "Hide trades under $1" switch hides. */
+/** Dust: what the smallest size of $1 hides. */
 const SMALL_TRADE: Exact = { n: BigInt(SMALL_TRADE_USD), scale: 0 };
-/** Tiny: hidden from every trades list whatever the switch says, as the server drops them (`trade-size.ts`). */
+/** Tiny: hidden from every trades list whatever size is chosen, as the server drops them (`trade-size.ts`). */
 const TINY_TRADE: Exact = exactDecimal(TINY_TRADE_USD)!;
 
-/** The "Hide trades under $1" switch's state, owned by whatever reads the trades. */
-export type SmallTradeFilter = readonly [boolean, (hide: boolean) => void];
-
-/** The floor a list hides trades under: dust with the switch on, else only tiny trades. */
+/** The floor a list hides trades under: dust from a size of $1, else only tiny trades. */
 export const tradeFloor = (hideSmallTrades: boolean): Exact => hideSmallTrades ? SMALL_TRADE : TINY_TRADE;
 
 /** True when the trade is proven under `floor` dollars (default $1); a trade without a known size never is. */
@@ -58,7 +55,7 @@ export function isHomeTradeUnderDollar(quote: HomeEvent["quote"], floor: Exact =
 }
 
 /**
- * The page lists every event of its window: no further page, and no participant cut short. With the switch on,
+ * The page lists every event of its window: no further page, and no participant cut short. With dust hidden,
  * such a page with no trade, from a window that traded, proves every trade in it is under $1: the totals count
  * every trade but tiny ones, and the read leaves out only trades proven under $1.
  */

@@ -4,13 +4,11 @@ import type { SocialProfileCalls } from "@blast/core/modules/social/contracts/pr
 import { socialProfilePath, withProfileDetails, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 import { socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
-import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
-import { withoutTestPosts } from "#web/lib/test-launches.ts";
 import { publicWalletPagePath, socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
 import { parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
 import type { WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { readPrivateBackendPage, type BackendPageReadDependencies } from "./private-page-read.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /** Only HTTP adaptation lives here; Bun owns visibility, clocks, account materialization and SQL. */
 async function socialRead<Result>(path: string, signal?: AbortSignal, source?: BackendPageReadDependencies): Promise<Result | null> {
@@ -30,8 +28,8 @@ export function readProfileFromBackend(callsign: string): Promise<SocialProfile 
 
 /** A wallet's profile answer, checked against the contract; null when the backend answers otherwise. */
 export async function readWalletPageFromBackend(address: string, signal?: AbortSignal): Promise<WalletPageAnswer | null> {
-  const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(publicWalletPagePath(address), signal));
-  return parsed.success && parsed.data.address === address ? parsed.data : null;
+  const parsed = parseSocialResponse(socialWalletPageSchema, await socialRead<unknown>(publicWalletPagePath(address), signal));
+  return parsed?.data.address === address ? parsed.data : null;
 }
 
 export async function readWalletSnapshotFromBackend(address: string, signal: AbortSignal) {
@@ -52,12 +50,6 @@ export function readProfileCallsFromBackend(callsign: string): Promise<SocialPro
  * (`homeSeedState`). Null when the backend answers otherwise.
  */
 export async function readTrendingFromBackend(query: HomeQuery, signal?: AbortSignal, source?: BackendPageReadDependencies): Promise<HomeCoinsPage | null> {
-  const parsed = homeCoinsPageReadSchema.safeParse(await socialRead<unknown>(withHomeDiscoverDetails(socialHomePath(query)), signal, source));
-  return parsed.success ? parsed.data as HomeCoinsPage : null;
-}
-
-/** The first page of Home's Posts (the main feed), filtered as the browser's `fetchFeedPage` filters it. */
-export async function readHomePostsFromBackend(signal?: AbortSignal): Promise<SocialFeedPage | null> {
-  const parsed = socialFeedPageSchema.safeParse(await socialRead<unknown>(HOME_FEED_ENDPOINT, signal));
-  return parsed.success ? withoutTestPosts(parsed.data) : null;
+  const parsed = parseSocialResponse(homeCoinsPageReadSchema, await socialRead<unknown>(withHomeDiscoverDetails(socialHomePath(query)), signal, source));
+  return parsed ? parsed.data as HomeCoinsPage : null;
 }

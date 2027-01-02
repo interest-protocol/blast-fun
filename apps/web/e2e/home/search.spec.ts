@@ -3,8 +3,7 @@
  * sheet on the phone (the phone board has no search screen). The search, coins and feed reads are answered
  * in the page (`page.route`) until the stub serves them; every other read is the stub's.
  *
- * Desktop needs `HomeSearch` mounted in DesktopHome (social/app-home/search). Until then those tests skip
- * with that reason. `E2E_SEARCH_PATH` points them at another page that mounts it (default "/").
+ * `E2E_SEARCH_PATH` points the desktop tests at another page that mounts it (default "/").
  */
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -14,11 +13,19 @@ import type { Locator, Page } from "playwright-core";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../test/fixtures/social/feed-fixtures.ts";
 import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { COINS, openHome, type Frame } from "../lib/home.ts";
+import { alive, COINS, openHome, type Frame } from "../lib/home.ts";
 import { stub, STUB_URL } from "../lib/stub.ts";
 
 const SEARCH_PATH = process.env.E2E_SEARCH_PATH ?? "/";
 const PICKS_KEY = "blast.srRecent";
+
+/** The navigation's Search. On a desktop it opens the toolbar's own search, so both have to be running. */
+async function pressSearch(page: Page, frame: Frame) {
+  const search = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" });
+  if (frame === "desktop") await alive(page.locator("[data-home-search-trigger]"));
+  await alive(search);
+  await search.click();
+}
 
 const PEOPLE = [
   { callsign: "stonecutter", display_name: "Stonecutter", avatar_url: null, verified: false },
@@ -53,19 +60,15 @@ const pick = (symbol: string) => {
 
 type Desk = { page: Page; field: Locator; panel: Locator; asked: string[] };
 
-/** Desktop Home with the search reads answered; skips when the panel is not mounted on that page. */
-async function openDesk(t: TestContext, storage: Record<string, string> = {}): Promise<Desk | null> {
+/** Desktop Home, live, with the search reads answered. */
+async function openDesk(t: TestContext, storage: Record<string, string> = {}): Promise<Desk> {
   const home = await openHome(t, { frame: "desktop", path: SEARCH_PATH, storage });
   const asked = await answerSearchReads(home.page);
-  const field = home.page.locator('[role="combobox"][aria-controls^="sr-list-"]');
-  await home.page.getByRole("tablist", { name: "Home lists" }).waitFor({ state: "attached", timeout: 30_000 });
-  if ((await field.count()) === 0) {
-    t.skip("HomeSearch is not mounted in DesktopHome yet (desktop owner: see notes/search.md)");
-    return null;
-  }
   // Home is live (hydrated): before that the shell alone hears "/" and opens the app's search sheet.
   await home.live();
-  return { page: home.page, field, panel: home.page.locator('[data-home-search="open"]'), asked };
+  await alive(home.page.locator("[data-home-search-trigger]"));
+  const panel = home.page.getByRole("dialog", { name: "Search" });
+  return { page: home.page, field: panel.getByRole("combobox"), panel, asked };
 }
 
 /**
@@ -109,21 +112,19 @@ async function typeTerm(desk: Desk, text: string) {
 
 test("desktop: / focuses the field and opens the panel with Recent first", async (t) => {
   const desk = await openDesk(t, { [PICKS_KEY]: JSON.stringify([pick("SNOW"), pick("AUG")]) });
-  if (!desk) return;
   await desk.page.locator("body").click({ position: { x: 700, y: 880 } });
   await desk.page.keyboard.press("/");
   await desk.panel.waitFor();
   assert.equal(await desk.field.evaluate((el) => el === document.activeElement), true, "the field has focus");
   assert.equal(await desk.field.getAttribute("aria-expanded"), "true");
-  const groups = await desk.panel.locator(".sr-gh").allInnerTexts();
-  assert.equal(groups[0], "Recent", `groups: ${groups.join(", ")}`);
+  await group(desk.panel, "Hot").waitFor();
+  const groups = await desk.panel.getByRole("group").evaluateAll((all) => all.map((one) => one.firstElementChild?.textContent));
+  assert.deepEqual(groups.slice(0, 2), ["Recent", "Hot"]);
   assert.deepEqual(await options(group(desk.panel, "Recent")).evaluateAll((rows) => rows.map((row) => row.querySelector(".sr-n")?.textContent)), ["Snowball", "August"]);
-  assert.ok(groups.includes("Trending"), "Trending coins under Recent");
 });
 
 test("desktop: typing gives Coins, People and Posts for the term", async (t) => {
   const desk = await openDesk(t);
-  if (!desk) return;
   await typeTerm(desk, "sto");
   await group(desk.panel, "People").waitFor();
   assert.deepEqual(await desk.panel.locator(".sr-gh").allInnerTexts(), ["Coins", "People", "Theses"]);
@@ -137,7 +138,6 @@ test("desktop: typing gives Coins, People and Posts for the term", async (t) => 
 
 test("desktop: Alt+1..4 switch the panel's topics, not Home's tabs", async (t) => {
   const desk = await openDesk(t);
-  if (!desk) return;
   const homeTab = () => desk.page.getByRole("tablist", { name: "Home lists" }).getByRole("tab", { selected: true }).innerText();
   const before = await homeTab();
   const url = desk.page.url();
@@ -153,9 +153,12 @@ test("desktop: Alt+1..4 switch the panel's topics, not Home's tabs", async (t) =
   assert.match(await topic(), /Theses/);
   await desk.page.keyboard.press("Alt+Digit1");
   assert.match(await topic(), /All/);
-  assert.equal(await homeTab(), before, "Home's tab did not change");
   assert.equal(desk.page.url(), url, "the page did not move");
   assert.equal(await desk.field.evaluate((el) => el === document.activeElement), true, "focus stays in the field");
+  // The open window hides the page behind it from roles.
+  await desk.page.keyboard.press("Escape");
+  await desk.panel.waitFor({ state: "detached" });
+  assert.equal(await homeTab(), before, "Home's tab did not change");
 });
 
 for (const [kind, term, title, target] of [
@@ -165,8 +168,7 @@ for (const [kind, term, title, target] of [
 ] as const) {
   test(`desktop: arrow keys and Enter open ${kind}`, async (t) => {
     const desk = await openDesk(t);
-    if (!desk) return;
-    await typeTerm(desk, term);
+      await typeTerm(desk, term);
     // Every group has landed (a late group would move the lit row under the keys).
     await group(desk.panel, "People").waitFor();
     await group(desk.panel, title).waitFor();
@@ -184,6 +186,7 @@ for (const [kind, term, title, target] of [
 test("desktop: no match offers a fresh search", async (t) => {
   const { page } = await openHome(t, { frame: "desktop" });
   await answerSearchReads(page);
+  await alive(page.locator("[data-home-search-trigger]"));
   await page.locator("[data-home-search-trigger]").click();
   const panel = page.getByRole("dialog", { name: "Search" });
   const field = panel.getByRole("combobox");
@@ -197,11 +200,9 @@ test("desktop: no match offers a fresh search", async (t) => {
 
 test("desktop: Escape closes the panel", async (t) => {
   const desk = await openDesk(t);
-  if (!desk) return;
   await typeTerm(desk, "sto");
   await desk.page.keyboard.press("Escape");
   await desk.panel.waitFor({ state: "detached" });
-  assert.equal(await desk.field.getAttribute("aria-expanded"), "false");
 });
 
 test("desktop: Enter before the answer opens the top match when it lands; closing first drops it", async (t) => {
@@ -220,6 +221,7 @@ test("desktop: Enter before the answer opens the top match when it lands; closin
   const field = panel.getByRole("combobox");
 
   // Closed before the answer: the held Enter is dropped, and searching again opens nothing.
+  await alive(page.locator("[data-home-search-trigger]"));
   await trigger.click();
   await field.fill("sto");
   await field.press("Enter");
@@ -259,13 +261,23 @@ for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone
     await page.route(/\/api\/social\/trades\/coins(\?|$)/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Try again." } } }));
     await home.live();
     const copy = await stub.addCoin({ lane: "new", symbol: "HARBOR", name: "Harbor copy" });
-    const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
-    await nav.getByRole("button", { name: "Search" }).click();
+    // The Top 10 read Home's list as the page opened, before the copy was there.
+    await page.reload();
+    const search = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" });
+    await alive(search);
+    await search.click();
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
     const field = panel.getByRole("combobox");
     const coins = panel.getByRole("option").filter({ hasText: "HARBOR" });
+    // Enter is early only while the search is unanswered, so its answer waits for the press.
+    const pressed = Promise.withResolvers<void>();
+    await page.route(/\/api\/social\/search(\?|$)/, async (route) => {
+      await pressed.promise;
+      await route.fallback();
+    });
     await field.fill("harbor");
     await field.press("Enter");
+    pressed.resolve();
     await coins.nth(1).waitFor();
     assert.deepEqual(
       await coins.evaluateAll((rows) => rows.map((row) => decodeURIComponent((row.closest("a") ?? row.querySelector("a"))?.getAttribute("href") ?? ""))),
@@ -322,8 +334,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const { page } = home;
     await answerSearchReads(page);
     await home.live();
-    const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
-    await nav.getByRole("button", { name: "Search" }).click();
+    await pressSearch(page, frame);
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
     const field = panel.getByRole("combobox");
     await field.fill("stonecutter");
@@ -352,7 +363,7 @@ test("desktop: the rail's Search focuses the field and opens the panel", async (
   const home = await openHome(t, { frame: "desktop", path: SEARCH_PATH });
   await answerSearchReads(home.page);
   await home.live();
-  await home.page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" }).click();
+  await pressSearch(home.page, "desktop");
   const field = home.page.getByRole("dialog", { name: "Search", exact: true }).getByRole("combobox");
   // The dialog applies initial focus after mounting the field.
   await field.and(home.page.locator(":focus")).waitFor({ timeout: 2_000 });
@@ -360,7 +371,6 @@ test("desktop: the rail's Search focuses the field and opens the panel", async (
 
 test("desktop: an opened coin is under Recent after a reload", async (t) => {
   const desk = await openDesk(t);
-  if (!desk) return;
   await typeTerm(desk, "stone cut");
   await group(desk.panel, "Coins").waitFor();
   await desk.page.keyboard.press("Enter");
@@ -368,6 +378,7 @@ test("desktop: an opened coin is under Recent after a reload", async (t) => {
   const stored = await desk.page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "[]") as { name: string }[], PICKS_KEY);
   assert.equal(stored[0]?.name, "Stone Cut");
   await reloadLive(desk.page);
+  await alive(desk.page.locator("[data-home-search-trigger]"));
   await desk.page.keyboard.press("/");
   await group(desk.panel, "Recent").waitFor();
   assert.match(await options(group(desk.panel, "Recent")).first().innerText(), /Stone Cut/);
@@ -402,3 +413,23 @@ test("phone: Escape closes the sheet", async (t) => {
   await home.page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: Search opens on Recent, and Buy beside a coin opens Swap on it`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, storage: { [PICKS_KEY]: JSON.stringify([pick("SNOW")]) } });
+    const { page } = home;
+    await home.live();
+    await pressSearch(page, frame);
+    const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+    await panel.getByRole("group", { name: "Hot" }).waitFor();
+    assert.deepEqual((await panel.getByRole("group").evaluateAll((groups) => groups.map((group) => group.firstElementChild?.textContent))).slice(0, 2), ["Recent", "Hot"]);
+    await panel.getByRole("button", { name: "Buy SNOW" }).waitFor();
+    await panel.getByRole("combobox").fill("stone");
+    const buy = panel.getByRole("button", { name: "Buy STONE" });
+    await buy.click();
+    const swap = page.getByRole("dialog").filter({ hasText: "You get" });
+    await swap.getByRole("button", { name: /STONE/ }).first().waitFor();
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).pathname, "/", "the coin's page does not open");
+  });
+}

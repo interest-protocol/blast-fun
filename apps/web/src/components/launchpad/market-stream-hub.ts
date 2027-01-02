@@ -6,7 +6,7 @@ import { applyHomeLaneFrame, EMPTY_HOME_LANE, homeLaneFrameSchema, type HomeLane
 import { COIN_SWAP_TAPE_LIMIT, coinStatsFrameSchema, displayPriceCoinSchema, displayPriceClockSchema, displayPriceFrameSchema, marketTradeCueSchema, marketCoinTapeFrameSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketCoinSwap, type MarketCoinTapeFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { parsePriceString } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import { deploymentMismatch, parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { CANDLE_INTERVALS, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_INTERVALS, type NativeCandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { poolDevHealth, type PoolDevHealth } from "@blast/core/modules/launchpad-contract/pool-dev-health.ts";
 import { parseOpeningRound } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -21,9 +21,11 @@ import { parseChartFrame, type ChartFrame } from "./chart/chart-live-model.ts";
 import { publishChartRound } from "./chart/chart-live-round.ts";
 import { beginMarketHints, hasHintDemand } from "#web/lib/live-stream/market-hints.ts";
 import { createLiveTiming, TIMING_SAMPLE_RATE } from "#web/lib/live-stream/live-timing.ts";
+import { afterTold, browserPace, pacedSource, tellLanded, type PaceClock } from "./paced-source.ts";
 import { browserConnectivity } from "#web/lib/live-stream/connectivity.ts";
 import { browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
 import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/modules/live/presale-market-frames.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /**
  * A pool's state on the tab's market stream. Only `live` and `stale` hold a fence (frames keep
@@ -467,7 +469,7 @@ function parseFrames(wire: Record<string, unknown>, key: string, expected: Expec
     return { frames: charts.map((subscriber) => [subscriber, update] as const), frame: null };
   }
   // The relay forwards candle intervals no chart reads (`1s`): skipped, not a bad frame.
-  if (wire.type === "candle_closed" && (wire.interval === "1s" || !CANDLE_INTERVALS.includes(wire.interval as CandleInterval))) return { frames: [], frame: undefined };
+  if (wire.type === "candle_closed" && (wire.interval === "1s" || !CANDLE_INTERVALS.includes(wire.interval as NativeCandleInterval))) return { frames: [], frame: undefined };
   const shared = wire.type === "candle_closed" ? null : parseChartFrame(wire, key, expected, null);
   const frames = charts.map((subscriber) => [subscriber, shared ?? parseChartFrame(wire, key, expected, subscriber.request.migration!())] as const);
   return { frames, frame: shared ?? frames[0]?.[1] };
@@ -1497,6 +1499,7 @@ export class MarketStreamHub {
     const connection = this.connection;
     if (!connection) return;
     if (this.deps.connectivity?.online() === false) {
+      tellLanded();
       if (this.socket !== "paused" || this.cancelReconnect) this.pause();
       return;
     }
@@ -1738,8 +1741,8 @@ export class MarketStreamHub {
     });
     source.addEventListener("home_rank", ({ data }) => {
       if (!reading() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
-      const frame = homeRankSnapshotSchema.safeParse(readObject(data));
-      if (!frame.success) return;
+      const frame = parseSocialResponse(homeRankSnapshotSchema, readObject(data));
+      if (!frame) return;
       const { kind, revision } = frame.data;
       const last = connection.rankRevision;
       if ((last?.kind === kind && revision < last.revision) ||
@@ -1754,8 +1757,8 @@ export class MarketStreamHub {
     // whose next `set` sends each lane whole again.
     source.addEventListener("home_lane", ({ data }) => {
       if (!reading() || !connection.homeLanesSupported || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
-      const frame = homeLaneFrameSchema.safeParse(readObject(data));
-      if (!frame.success || !connection.held.homeLanes?.includes(frame.data.lane)) return;
+      const frame = parseSocialResponse(homeLaneFrameSchema, readObject(data));
+      if (!frame || !connection.held.homeLanes?.includes(frame.data.lane)) return;
       const lane = frame.data.lane;
       const before = connection.laneStates.get(lane) ?? EMPTY_HOME_LANE;
       const next = applyHomeLaneFrame(before, frame.data);
@@ -2325,6 +2328,7 @@ export class MarketStreamHub {
 }
 
 let tab: MarketStreamHub | null = null;
+let pace: PaceClock | null = browserPace;
 
 /** The tab's hub; null outside a browser with WebSocket. */
 export function tabMarketStream(): MarketStreamHub | null {
@@ -2339,14 +2343,14 @@ export function tabMarketStream(): MarketStreamHub | null {
       now: Date.now,
       monotonic: () => performance.now(),
       schedule,
-      afterPaint: (run) => requestAnimationFrame(() => run()),
+      afterPaint: (run) => afterTold(() => requestAnimationFrame(() => run())),
       visible: () => document.visibilityState === "visible",
       send: (path, body) => navigator.sendBeacon(path, body),
     })
     : null;
   return (tab = new MarketStreamHub({
     createSource: (url) => {
-      const source = browserLiveSource(url, timing ? (socket) => timing.socket(socket) : undefined);
+      const live = browserLiveSource(url, timing ? (socket) => timing.socket(socket) : undefined);
       if (timing) {
         // Both carry a top-level `timestamp_ms` and `provenance`, which is what
         // the recorder reads: `market` is a pool's trades and candles, `stats`
@@ -2370,14 +2374,27 @@ export function tabMarketStream(): MarketStreamHub | null {
         // top-level `timestamp_ms`; it would record `chain` and `paint` as it
         // stands, but only for coins with a tracked pool, so whether Home
         // should count those is a product call, not a gap here.
-        source.addEventListener("market", ({ data }) => timing.frame(data));
-        source.addEventListener("stats", ({ data }) => timing.frame(data));
-        source.addEventListener("status", ({ data }) => timing.fence(data));
-        source.addEventListener("pong", ({ data }) => timing.pong(data));
+        //
+        // It hears the socket itself: what the page is told waits for a paint.
+        live.addEventListener("market", ({ data }) => timing.frame(data));
+        live.addEventListener("stats", ({ data }) => timing.frame(data));
+        live.addEventListener("status", ({ data }) => timing.fence(data));
+        live.addEventListener("pong", ({ data }) => timing.pong(data));
       }
-      return source;
+      return pace ? pacedSource(live, pace) : live;
     },
-    schedule,
+    schedule: (run, ms) => {
+      let on = true;
+      const cancel = schedule(() => {
+        // What this waits for may have landed, and be waiting itself: hearing it can call this off.
+        tellLanded();
+        if (on) run();
+      }, ms);
+      return () => {
+        on = false;
+        cancel();
+      };
+    },
     defer: (run) => queueMicrotask(run),
     random: Math.random,
     connectivity: browserConnectivity,
@@ -2391,9 +2408,11 @@ export function tabMarketStream(): MarketStreamHub | null {
 
 /**
  * Tests only: closes the tab's stream now, without the linger, and forgets the hub, so a later test in
- * the same file opens its own socket instead of reusing the one an earlier test left lingering.
+ * the same file opens its own socket instead of reusing the one an earlier test left lingering. Without a `nextPace`
+ * the page hears each frame as it lands.
  */
-export function resetTabMarketStream(): void {
+export function resetTabMarketStream(nextPace: PaceClock | null = browserPace): void {
+  pace = nextPace;
   tab?.["close"](); // `close` stays private: nothing else may end the stream at once
   tab = null;
 }

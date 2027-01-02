@@ -12,8 +12,8 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { cachedMarkets, marketClock, marketPoll, unlistedKeys, type MarketPage } from "../coin-home/market-batch.ts";
 import { readOnReturn } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { coinsByIdsQuery, recentCoinsQuery } from "../coin-home/home-client.ts";
-import { coinAtPrice } from "../coin-home/live-market.ts";
+import { coinPageQuery, recentCoinsQuery } from "../coin-home/home-client.ts";
+import { coinAtPrice, ownDayBps } from "../coin-home/live-market.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { openingKind } from "../app-home/home-coin-view.ts";
 import { recentMarketBatches, type RecentCoin } from "./recent-coins.ts";
@@ -33,10 +33,10 @@ export function dayMove(coin: HomeCoin, price: Parameters<typeof coinAtPrice>[1]
   // The opening price rolls at the minute boundary, independently of our 60s poll.
   // Never apply a later tick to that open. The server's measured change has its own age.
   if (expires != null && now >= expires) {
-    return "retainedMarketAsOf" in coin || now - asOf > PORTFOLIO_PRICE_MAX_AGE_MS ? null : coin.change_24h_bps;
+    return "retainedMarketAsOf" in coin || now - asOf > PORTFOLIO_PRICE_MAX_AGE_MS ? null : ownDayBps(coin);
   }
   if (now - Math.max(asOf, price?.as_of_ms ?? 0) > PORTFOLIO_PRICE_MAX_AGE_MS) return null;
-  return coinAtPrice(coin, price).change_24h_bps;
+  return ownDayBps(coinAtPrice(coin, price));
 }
 
 /** The chart's return is a number without a start time. Observe the existing
@@ -45,7 +45,7 @@ export function dayMove(coin: HomeCoin, price: Parameters<typeof coinAtPrice>[1]
 function useTerminalMove(current: string): RecentMove {
   const change = useContext(CoinPageRanges)?.["24h"];
   const header = useQuery({
-    ...coinsByIdsQuery([current], "24h", undefined, "row"),
+    ...coinPageQuery({ coinType: current }),
     enabled: false,
   }, useAppQueryClient());
   const coin = header.data?.coins.find(row => coinKey(row.coin_type) === current);

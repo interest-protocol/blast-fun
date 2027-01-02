@@ -10,15 +10,17 @@ export function canRetryLaunches(failed: boolean, current: boolean, retained: bo
   return failed && (!current || retained);
 }
 
-export function LaunchesFilterFailure({ failed, fetching, hasRows, lane, onRetry, stale }: Readonly<{
+export function LaunchesFilterFailure({ failed, fetching, hasRows, lane, onRetry, partly, stale }: Readonly<{
   failed: boolean;
   fetching: boolean;
   hasRows: boolean;
   lane: string;
   stale: boolean;
-  onRetry: () => Promise<unknown>;
+  /** Only some of the filters failed. */
+  partly: boolean;
+  onRetry: () => unknown;
 }>) {
-  const message = stale ? "Showing older filter results." : hasRows ? "Filters failed. Showing all." : "Filters unavailable.";
+  const message = stale ? "Showing older filter results." : partly ? "Some filters failed. The others are on." : hasRows ? "Filters failed. Showing all." : "Filters unavailable.";
   useServiceNotice(failed ? lane + " · " + message : null);
   if (!failed) return null;
   return <div className={retryStyles.filterNotice}>
@@ -32,7 +34,7 @@ export function HomeRetry({ className, failed, fetching, name, onRetry, waiting 
   failed: boolean;
   fetching: boolean;
   name: string;
-  onRetry: () => Promise<unknown>;
+  onRetry: () => unknown;
   waiting?: boolean;
 }>) {
   const [hadError, setHadError] = useState(failed);

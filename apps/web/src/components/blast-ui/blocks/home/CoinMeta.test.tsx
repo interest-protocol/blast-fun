@@ -9,11 +9,11 @@ const { createRoot } = await import("react-dom/client");
 const { CoinMeta } = await import("./CoinMeta.tsx");
 const { FeedLive } = await import("./feed-live.tsx");
 const { FIGURE_TURN_MS, resetFigureTurn } = await import("./figure-turn.ts");
-const { BUSY_ACTIVITY } = await import("./phone/example-phone-coins.ts");
+const { BUSY_ACTIVITY, QUIET_ACTIVITY } = await import("./phone/example-phone-coins.ts");
 
 const untraded = { ...BUSY_ACTIVITY, volume: { ...BUSY_ACTIVITY.volume, text: "$0" }, tradeSides: undefined, trades: undefined };
 
-async function lane(t: TestContext, age: string | null, tight = false) {
+async function lane(t: TestContext, age: string | null, tight = false, byHolders = false) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   resetFigureTurn();
   const container = document.createElement("div");
@@ -21,9 +21,9 @@ async function lane(t: TestContext, age: string | null, tight = false) {
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<FeedLive live>
-    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact tight={tight} holders={12} oneLine />
-    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact tight={tight} holders={4_000} oneLine standout={{ holders: true, liquidity: true }} />
-    <CoinMeta activity={untraded} age={age} compact tight={tight} holders={31} oneLine />
+    <CoinMeta activity={BUSY_ACTIVITY} age={age} byHolders={byHolders} compact tight={tight} holders={12} oneLine />
+    <CoinMeta activity={BUSY_ACTIVITY} age={age} byHolders={byHolders} compact tight={tight} holders={4_000} oneLine standout={{ holders: true, liquidity: true }} />
+    <CoinMeta activity={untraded} age={age} byHolders={byHolders} compact tight={tight} holders={31} oneLine />
   </FeedLive>));
   const rows = [...container.children];
   return {
@@ -51,6 +51,17 @@ test("where the lane shows no age, volume and holders both stay and nothing turn
   }
 });
 
+test("a list ranked by holders leads with them on every row, beside an age or a Sell too", async (t) => {
+  for (const [age, tight, drawn] of [[null, false, ["holders", "volume"]], ["3h", false, ["age", "holders"]], [null, true, ["holders"]]] as const) {
+    const { rows, tick } = await lane(t, age, tight, true);
+    const parts = () => [...rows[0]!.querySelectorAll("[data-part]")].map((part) => part.getAttribute("data-part"));
+    assert.deepEqual(parts(), drawn);
+    await tick();
+    assert.deepEqual(parts(), drawn, "and never takes turns");
+    t.mock.timers.reset();
+  }
+});
+
 test("a held coin in a lane with no age keeps its volume, as the rows around it lead with", async (t) => {
   const { rows, shown, tick } = await lane(t, null, true);
   const parts = () => rows.map((row) => [...row.querySelectorAll("[data-part]")].map((part) => part.getAttribute("data-part")));
@@ -62,4 +73,22 @@ test("a held coin in a lane with no age keeps its volume, as the rows around it 
   await tick();
   assert.deepEqual(parts(), [["volume"], ["volume"], ["holders"]]);
   assert.deepEqual(shown(), ["empty", "empty", "empty"], "and nothing turns");
+});
+
+test("a quiet coin takes its turn with the rest: its last trade while they show volume, then its holders", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  resetFigureTurn();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => root.render(<FeedLive live>
+    <CoinMeta activity={BUSY_ACTIVITY} age="3h" compact holders={12} oneLine />
+    <CoinMeta activity={QUIET_ACTIVITY} age="9d" compact holders={40} oneLine />
+  </FeedLive>));
+  const shown = () => [...container.querySelectorAll("[data-on] [aria-hidden]")].map((figure) => figure.textContent);
+  assert.match(shown()[0]!, /^Vol/);
+  assert.equal(shown()[1], "Buy $12.40 3d");
+  await act(async () => t.mock.timers.tick(FIGURE_TURN_MS));
+  assert.ok(!shown().some((text) => /Vol|Buy/.test(text ?? "")), "both rows show their holders");
 });

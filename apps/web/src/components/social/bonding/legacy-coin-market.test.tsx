@@ -12,11 +12,12 @@ import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-mo
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installNoopCanvas, installTestDom, recordAnimations, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, recordAnimations, waitFor, recordClipboardWrites } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { rangeMove, rangeMoves } from "../../../../test/fixtures/social/range-tiles.ts";
 
 const poolCoin = (symbol: string) => indexedPoolCoin(listedType(symbol))!;
 
@@ -132,7 +133,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   assert.doesNotMatch(container.textContent ?? "", /\$24K/);
 
   await act(async () => { market.resolve(); await settleQueries(client); });
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$24K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$24K/);
   const marketOverview = () => container.querySelector('[aria-label="Market overview"]');
   const fdvFact = () => [...(marketOverview()?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
   assert.equal(marketOverview()?.getAttribute("data-timing-state"), "settled");
@@ -155,7 +156,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   price = "0.000017";
   fdv = "34000.00";
   await refresh();
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$34K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$34K/);
   assert.equal(fdvFact()?.getAttribute("data-timing-state"), "settled");
   assert.equal(fdvFact()?.getAttribute("data-timing-as-of"), String(fdvAsOfMs));
 });
@@ -184,7 +185,7 @@ test("a pool coin shows its on-chain description and project links with the shar
   )));
   await act(async () => settleQueries(client));
   assert.equal(container.querySelectorAll('button[aria-label^="Follow $"]').length, 1);
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$240K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$240K/);
   const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Coin, the community coin of Sui");
   assert.deepEqual([...about?.querySelectorAll("a") ?? []].map((link) => [link.textContent, link.href]), [
@@ -316,8 +317,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
-  assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.textContent),
-    ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
+  assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.getAttribute("aria-label")),
+    ["Trades", "Top traders", "Holders", "Theses", "Vestings", "You"]);
   assert.match(container.textContent ?? "", /Reading trades/);
   assert.doesNotMatch(container.textContent ?? "", /No recent trades|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
@@ -334,37 +335,16 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, swap.cursor);
   const row = container.querySelector('ol[aria-label="Recent trades"] li');
   assert.match(row?.textContent ?? "", /Sell/);
-  const summary = row?.querySelector<HTMLButtonElement>('button[aria-expanded]');
-  assert.ok(summary);
-  const writes = recordClipboardWrites(t);
-  const copy = row?.querySelector<HTMLButtonElement>('button[aria-label$=". Copy wallet address"]');
-  assert.ok(copy);
-  await act(async () => copy.click());
-  assert.deepEqual(writes, [trader]);
-  assert.equal(summary.getAttribute("aria-expanded"), "false");
-  assert.equal(document.querySelector('[role="dialog"]'), null);
-  await act(async () => summary.click());
-  assert.equal(summary.getAttribute("aria-expanded"), "true");
-  assert.ok(row?.querySelector('[aria-label="Copy full SOLO amount: 1.234567 SOLO"]'));
-  assert.ok(row?.querySelector('[aria-label="Copy full SUI amount: 2.5 SUI"]'));
-  // The trader's face opens the wallet on the explorer; the trade opens its transaction.
-  assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
+  assert.ok(row?.querySelector('[aria-label="Sold 1.234567 SOLO for 2.5 SUI. Show on chart"]'), "the row carries both exact amounts");
+  // The age opens the trade's transaction.
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);
   assert.ok(link);
   reply = Response.json({}, { status: 503 });
   await refresh();
   assert.equal(container.querySelector('ol[aria-label="Recent trades"] li'), row);
   assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed|Trades couldn’t load/);
-  t.mock.method(link, "matches", (selector: string) => selector === ":focus-visible");
-  await act(async () => link.focus());
-  assert.equal(document.activeElement, link);
   reply = Response.json({ trades: [], provenance });
   await refresh();
-  assert.equal(document.activeElement, link);
-  assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, "", "holding the tape does not freeze chart trades");
-  await act(async () => link.blur());
-  assert.equal(summary.getAttribute("aria-expanded"), "true", "the open receipt holds its trade");
-  await act(async () => summary.click());
   assert.match(container.textContent ?? "", /No recent trades/);
   paging = true;
   await refresh();
@@ -393,8 +373,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   // Same newest cursor. Nine late swaps appear in the new head, but swap
   // 90 is outside its 20 rows and requires a fresh read below cursor 116.
   const identities = () => [...panel.querySelectorAll('ol[aria-label="Recent trades"] li')]
-    .map(row => row.textContent?.match(/Wallet ending ([0-9a-f]{4})/)?.[1]);
-  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader.slice(-4));
+    .map(row => row.querySelector('[title^="0x"]')?.getAttribute("title"));
+  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader);
   const loaded = expected();
   assert.deepEqual(identities(), loaded);
   const reads = () => boundaries.filter(cursor => cursor === missed[0]!.cursor).length;
@@ -415,14 +395,13 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => { lastPage.click(); });
   await waitFor(() => count() === 56, "all trades after reconnect");
   assert.deepEqual(identities(), expected());
-  const recent = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "Top traders");
-  assert.ok(recent);
-  await act(async () => recent.click());
+  const traders = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.getAttribute("aria-label") === "Top traders");
+  assert.ok(traders);
+  await act(async () => traders.click());
   const board = container.querySelector('[role="tabpanel"]:not([hidden])');
-  assert.doesNotMatch(board?.textContent ?? "", /Last 20 swaps|Fully priced wallets/);
-  assert.ok(board?.querySelector("li [data-leg=buy], li [data-leg=sell]"));
+  assert.match(board?.textContent ?? "", /By volume in the last 20 swaps/);
   assert.equal(board?.querySelectorAll("ol li").length, 20);
-  assert.ok(board?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${wallet(116)}"]`));
+  assert.ok(board?.querySelector(`[title="${wallet(116)}"]`));
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {
@@ -645,12 +624,19 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const poolReads: string[] = [];
   const busyPage = Array.from({ length: 20 }, (_, i) => ({ ...earlier, cursor: `46:${20 - i}:0:0` }));
   let behindGapReads = 0;
+  const delayedPool = Promise.withResolvers<void>();
+  let blockSecondary = false;
+  let waitingForSecondary = false;
   let refuseGapRead = true;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input) === LIVE_TICKET_PATH) return liveTicket();
     const url = new URL(String(input), window.location.origin);
     if (!url.pathname.endsWith("/trades")) return new Response(null, { status: 404 });
     poolReads.push(url.pathname);
+    if (blockSecondary && url.pathname.endsWith("/" + secondary.split(":")[1] + "/trades")) {
+      waitingForSecondary = true;
+      await delayedPool.promise;
+    }
     if (url.pathname.endsWith("/" + primary.split(":")[1] + "/trades") && url.searchParams.get("at") === "45" && behindGapReads < 2) {
       behindGapReads++;
       return Response.json({ trades: [earlier], provenance: provenance(39) });
@@ -736,17 +722,11 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
     "an insufficient pinned response leaves the older-history retry available", 3_000);
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
-  const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
-  await act(async () => activityTab("Top traders").click());
-  const ranking = container.querySelector('[data-activity-panel="top"]');
-  assert.match(ranking?.textContent ?? "", /Traders unavailable/);
-  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Retry");
-  assert.ok(retryTraders);
+  const again = [...container.querySelectorAll("button")].find(button => button.textContent === "Try again")!;
   refuseGapRead = false;
-  await act(async () => { retryTraders.click(); await settleQueries(client); });
-  await act(async () => activityTab("Trades").click());
+  await act(async () => { again.click(); await settleQueries(client); });
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
-  const recent = () => rows().map((row) => row.textContent).join(" ");
+  const recent = () => rows().map((row) => row.querySelector('[aria-label$="Show on chart"]')!.getAttribute("aria-label")).join(" ");
   assert.equal(highlighted().length, 1, "pinned gap recovery is quiet");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
   assert.match(recent(), /4\.25\sSUI/);
@@ -792,8 +772,31 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
     });
   });
   assert.match(pill()?.textContent ?? "", /Buy 4\.50\sSUI/);
-  assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sBROOK/);
+  assert.match(recent(), /3\.5\sBROOK/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
+
+  // The socket becomes live before each pool's first-page read returns.
+  socket.emit("heartbeat");
+  blockSecondary = true;
+  const missed = { ...markedAlternate, cursor: "49:1:0:0", coin_swap_alternate: false, volume_usd: "50" };
+  history = { checkpoint: 49, rows: [missed, pinned, unfinished, gap, earlier] };
+  await act(async () => {
+    socket.emit("status", { state: "unavailable", pool_key: secondary });
+    socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 49, cursor: "49:1:0:0", provenance: provenance(49) });
+  });
+  await waitFor(() => waitingForSecondary, "secondary recovery read started", 9_000);
+  socket.emit("heartbeat");
+  const ahead = { ...pinned, cursor: "50:1:0:0", timestamp_ms: Date.now() };
+  await act(async () => socket.emit("market", {
+    type: "trade", cursor: ahead.cursor, checkpoint: 50, timestamp_ms: ahead.timestamp_ms,
+    provenance: { ...provenance(50), timestamp_ms: ahead.timestamp_ms }, summary: { coin: bell.coinType }, trade: ahead,
+  }));
+  assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /50:1:0:0/, "the live event reached the chart before the delayed read");
+  delayedPool.resolve();
+  await act(async () => { await settleQueries(client); });
+  await act(async () => socket.emit("status", { state: "stale" }));
+  await act(async () => socket.emit("status", { state: "fresh" }));
+  const resumedFlashes = flashes().length;
 
   const matchMedia = window.matchMedia.bind(window);
   t.mock.method(window, "matchMedia", (query: string) => ({
@@ -807,7 +810,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await snapshot(48, secondaryWindow, 48);
   assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /48:1:0:0/,
     "a full secondary-pool window leaves the primary pool's latest chart marker visible");
-  assert.equal(flashes().length, 3);
+  assert.equal(flashes().length, resumedFlashes);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
   assert.equal(pill()?.hasAttribute("data-large"), true, "a large buy is public, also while the viewer hides their balances");
   container.setAttribute("data-amounts", "shown");
@@ -840,13 +843,13 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   assert.equal(primaryMarkers().filter((cursor) => cursor === sharedPrimary.cursor).length, 1,
     "the same primary fill from HTTP backfill does not add another marker");
 
-  const select = (name: string) => act(async () => activityTab(name).click());
+  const select = (name: string) => act(async () => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.startsWith(name))!.click());
   await emit({ kind: "swap", swap: shared(53, "3250000") });
   const count = highlighted().length;
-  await select("Top traders");
+  await select("Theses");
   await select("Trades");
   assert.equal(highlighted().length, count, "returning does not replay the last trade");
-  await select("Top traders");
+  await select("Theses");
   await emit({ kind: "swap", swap: shared(54, "3500000") });
   await select("Trades");
   assert.equal(highlighted().length, count, "a hidden arrival stays quiet");
@@ -919,7 +922,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
-test("a listed coin's desktop header names its volume and holders once, and no high from before we followed it", async (t) => {
+test("a listed coin's desktop header names its volume, liquidity and holders once, and no high from before we followed it", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -940,9 +943,9 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     assert.doesNotMatch(container.textContent!, /Asks for own trades/, "the server keeps none for a coin nobody launched here");
     const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
     const header = labels("[data-header-facts]");
-    assert.deepEqual(header, ["24h volume", "Holders"]);
+    assert.deepEqual(header, ["24h volume", "Liquidity", "Holders", "High", "Supply"]);
     assert.match(container.querySelector("[data-header-facts]")!.textContent!, /24h volume\$443.*Holders3,263/);
-    assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), header, "the row under the chart hides them on a desktop");
+    assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), ["24h volume", "Holders"], "the row under the chart hides them on a desktop");
     await act(async () => root.unmount());
     client.clear();
   }
@@ -961,15 +964,53 @@ test("a listed coin with no volume and no holder count names both with a dash", 
     const root = createRoot(container);
     const header = () => container.querySelector("[data-header-facts]")?.textContent;
     await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
-    assert.equal(header(), "24h volume00.0KHolders00.0K", "both wait for the read");
+    assert.equal(header(), "24h volume00.0KLiquidity00.0KHolders00.0KHigh00.0KSupply000.0M", "both wait for the read");
     await act(async () => client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: null, fdv_usd: "260000.00" }],
       missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
     }));
-    await waitFor(() => header() === "24h volume\u2014No figureHolders\u2014No figure", "both named with a dash");
+    await waitFor(() => header()?.startsWith("24h volume\u2014No figureLiquidity\u2014No figureHolders\u2014No figure"), "both named with a dash");
     await act(async () => root.unmount());
     client.clear();
   }
+});
+
+test("a listed coin's header has only the newest answer's volume, for a day, and the block keeps the last count with its time", async (t) => {
+  const { document, window } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
+  const coin = poolCoin("BELL");
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const volume = { usd: "443.00", usd_complete: true };
+  const now = Date.now();
+  const answer = (checkpoint: number, day: object = {}) => client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
+    coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: null, fdv_usd: "260000.00", ...day }],
+    missing: [], clock_ms: now, window: "24h", as_of: { checkpoint, timestamp_ms: now, lag_ms: 0 }, pool_volumes: {},
+  });
+  const day = {
+    dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } },
+    dex_swaps: { scope: "cetus_bluefin", count: 6, sides: { buys: 1, sells: 5 }, market_checkpoint: 1, to_ms: now },
+  };
+  answer(1, day);
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={false} />)));
+  const shown = () => container.querySelector('[data-header-facts] [data-market-fact="24h volume"] dd')?.textContent;
+  const block = () => container.querySelector("[data-coin-flow]")?.textContent ?? "";
+  assert.match(shown() ?? "", /^\$443/);
+  const counted = block();
+  assert.match(counted, /as of \d\d:\d\d/);
+  await act(async () => { answer(2); });
+  await waitFor(() => shown() === "\u2014No figure", "an answer without that day says nothing of today");
+  assert.equal(block(), counted, "the block says when its count is from");
+  await act(async () => { answer(3, day); });
+  await waitFor(() => shown()?.startsWith("$443"), "the next answer with it");
+  t.mock.method(Date, "now", () => now + 86_460_001);
+  await act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
+  assert.equal(shown(), "\u2014No figure");
 });
 
 test("a graduated coin's desktop header keeps the holder count's place while it is read", async (t) => {
@@ -983,7 +1024,7 @@ test("a graduated coin's desktop header keeps the holder count's place while it 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...poolCoin("Visor")} chart={<p>Chart</p>} trade={null} />)));
-  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Holders"]);
+  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Liquidity", "Holders", "High", "Supply"]);
 });
 
 test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {
@@ -1008,7 +1049,7 @@ test("coins with counted holders have a list and a map, and the others no Holder
     const container = document.createElement("div");
     const root = createRoot(container);
     await act(async () => root.render(withQueryClient(client, screen)));
-    assert.equal(container.querySelector("[data-page-return]"), null);
+    assert.equal(container.querySelector('[data-page-return="header"]'), null);
     seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
     const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]');
     if (kind === "uncounted") {
@@ -1037,7 +1078,7 @@ test("a coin outside our list with no holders says that none were reported", asy
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { CoinHoldersTape } = await import("./CoinHoldersTape.tsx");
+  const { CoinHolders } = await import("./CoinPeople.tsx");
   const coin = { coinType: `0x${"5a".repeat(32)}::bell::BELL`, decimals: 6 };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
     ? holdersAnswer(coin, []) : Response.json({}, { status: 404 }));
@@ -1045,9 +1086,9 @@ test("a coin outside our list with no holders says that none were reported", asy
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  await act(async () => root.render(withQueryClient(client, <CoinHoldersTape coinType={coin.coinType} source={{ symbol: "BELL" }} />)));
+  await act(async () => root.render(withQueryClient(client, <CoinHolders coin={{ coinType: coin.coinType, launchId: null, symbol: "BELL" }} />)));
   await act(async () => settleQueries(client));
-  assert.match(container.textContent ?? "", /No holders reported/);
+  assert.match(container.textContent ?? "", /No holders yet/);
   assert.doesNotMatch(container.textContent ?? "", /Still counting/);
 });
 
@@ -1213,38 +1254,42 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} trade={null} chart={
     <><PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} /><Returns /></>
   } />)));
-  // While Home's read is on its way, the launch date's place is held at its size: the type beside it stays put.
-  const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Created/.test(node.textContent ?? ""));
-  assert.ok(held(), "the launch date's place is held");
+  // While Home's read is on its way, the age's place is held, so the chips after it stay put.
+  const age = () => container.querySelector('[data-chip="age"]');
+  const held = () => /^00d/.test(age()?.textContent ?? "");
+  assert.ok(held(), "the age's place is held");
   // The description has its own read: it shows while Home's read is still on its way.
   await waitFor(() => container.textContent?.includes("Believe.") === true, "the description, not held behind Home's read");
   await act(async () => { homeRead.resolve(); await settleQueries(client); });
-  await waitFor(() => !held(), "the held place gives way to the date");
+  await waitFor(() => !held(), "the held place gives way to the age");
   await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
   // The move beside the market cap, as a bonding coin's header has it.
   const change = () => container.querySelector<HTMLElement>('[class*="priceChange"]:not([data-held])');
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
   assert.equal(change()?.querySelector("[data-short-period]"), null, "beside a dollar price a day needs no more words");
-  const daily = container.querySelector('[data-return-window="24h"]');
-  assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
-  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent),
-    ["1h0.00%", "6h+25%", daily?.textContent, "1W+100%", "1M−50%", "All+300%"], "a listed coin has every period too");
-  // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
-  // A pool coin's date is its package's publish time: when the coin was created.
-  assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);
+  const daily = () => rangeMove(container);
+  assert.equal(daily(), "1D" + change()?.textContent?.split(" ")[0]);
+  assert.deepEqual(rangeMoves(container),
+    [daily(), "1W+100%", "1M−50%", "3M—", "1Y—", "All+300%"], "a listed coin has every period too");
+  // A pool coin's age counts from its package's publish time: when the coin was created.
+  assert.equal(age()?.querySelector("time")?.dateTime, "2024-03-04T12:00:00.000Z");
+
   assert.doesNotMatch(container.textContent ?? "", /Created by/);
   assert.ok(container.querySelector('button[aria-label^="Coin "][aria-label$="Copy full coin address"]'));
   assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
-  // Only the day's volume, which this read has not, stands as a dash in its place.
-  assert.equal(container.textContent?.replace("24h volume—", "").includes("—"), false);
+  // The feed has no daily volume, pool depth, 3M or 1Y open. Nobody counted its trades: that block has no place until a coin page's did (`useCoinFlow`).
+  // The row under the chart holds the periods by name alone; their moves are read above.
+  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|3M|1Y|[15]m|[16]h|24h|Bought|Sold|.)—/g), ["24h volume—", "Liquidity—", "5m—", "Bought—", "Sold—"]);
+  // Reviewed at blast-infra 418fd16: a header said +50% over a block of buys and sells that said −25%. The block says the page's.
+  assert.deepEqual([...container.querySelectorAll('[data-coin-flow] [aria-label="Window"] button')].map((tab) => tab.textContent), ["5m—", "1h0.00%", "6h+25.00%", `24h${change()?.textContent?.split(" ")[0]}`]);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });
   await waitFor(() => /% 3h price$/.test(change()?.textContent ?? ""), "the three hours the move covers");
-  assert.equal(daily?.textContent, "1D+5.26%", "1D compares with a whole day ago, never with three hours");
+  assert.equal(daily(), "1D+5.26%", "1D compares with a whole day ago, never with three hours");
   assert.ok(change()?.querySelector(":scope > [data-short-period]"), "no tile names three hours, so the narrowest phone keeps them");
   // The price in SUI: the move is still the dollar price's, and says so.
   const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]')!;
@@ -1256,6 +1301,11 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.match(change()?.textContent ?? "", /% 3h price USD$/);
   assert.equal(change()?.dataset.namesDollars, "true", "a phone has no room for it beside the ticker");
   assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
+  // Reviewed at 22b0ad39f: on a first visit the day's dollars waited, unseen, for the next page.
+  assert.equal(container.querySelector("[data-under-chart]"), null);
+  const priced = (usd: string) => [{ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete: true }];
+  await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, activity: { ...row.activity, scope: "pool" as const, window: "24h" as const, to_ms: Date.now(), buyers: 3, sellers: 1, bought: priced("30.00"), sold: priced("10.00") } })) }); });
+  await waitFor(() => /Bought\$30Net \+\$20Sold\$10$/.test(container.querySelector("[data-under-chart] [data-coin-flow]")?.textContent ?? ""), "Home's day under the chart, at once");
 });
 
 test("a coin priced in USDC has the follow icon", async () => {

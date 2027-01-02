@@ -1,0 +1,15 @@
+.head { display: grid; grid-template-columns: minmax(0, 1fr); inline-size: 100%; }
+.draw { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; padding-inline: .25rem; border-block-start: 1px solid var(--hair); }
+:global([data-blast-ui]) .draw > button::after { inline-size: 100%; block-size: 100%; }
+:global([data-blast-ui]) .draw > button { --s: 2.75rem; inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; color: var(--ink-2); }
+:global([data-blast-ui]) .draw > button[aria-pressed="true"] { background: var(--toolbar-selected); color: var(--ink); }
+:global([data-blast-ui]) .draw > button:disabled { opacity: .4; }
+.rule { justify-self: center; inline-size: 1px; block-size: 1.25rem; background: var(--hair); }
+
+/* The phone is turned (TURNED_PHONE_QUERY): one line over the plot, and the tools down its left side. */
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 500px) and (pointer: coarse) {
+  .head { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; }
+  .draw { grid-auto-flow: row; grid-template-rows: repeat(3, minmax(0, 2.75rem)) .5rem repeat(3, minmax(0, 2.75rem)); min-block-size: 0; align-content: space-evenly; inline-size: 3rem; padding-inline: 0; border-block-start: 0; border-inline-end: 1px solid var(--hair); }
+  :global([data-blast-ui]) .draw > button { block-size: 100%; }
+  .rule { align-self: center; inline-size: 1.25rem; block-size: 1px; }
+}

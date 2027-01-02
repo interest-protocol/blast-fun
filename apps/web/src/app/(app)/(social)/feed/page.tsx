@@ -85,11 +85,11 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(linked) : linked;
   // Launches' own switches, saved or linked, must not show public rows before the viewer's filters hydrate.
   const personal = Boolean(prefs.held || prefs.followed);
-  // A collapsed desktop or phone board makes no requests for Top 10.
+  // A closed strip, or a phone document, makes no requests for Top 10.
   const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),
     prefs.tab === "launches"
-      ? launchBoard(personal, Boolean(prefs.top) && !phoneOnly)
+      ? launchBoard(personal, prefs.top !== false && !phoneOnly)
       : otherBoard(prefs, phoneOnly),
   ]);
   return <AppHomeScreen {...board} publicLaunches={!personal && prefs.tab === "launches"} initialPrefs={prefs} phoneOnly={phoneOnly} trading={trading} />;
@@ -119,19 +119,18 @@ async function topRows(request: Headers) {
   const { topTen, query, homeSeedState } = await import("./top-rows.ts");
   if (deadline.aborted) return null;
   const trending = await seedRead("trending", () => topTen(request, after), deadline);
-  return homeSeedState({ trending: trending && { query, page: trending }, posts: null }, requestNow());
+  return homeSeedState(trending && { query, page: trending }, requestNow());
 }
 
 async function otherBoard(prefs: AppHomePrefs, phoneOnly: boolean) {
-  const [{ homeSeedState, reopenedTrendingQuery }, { readTrendingFromBackend, readHomePostsFromBackend }] = await Promise.all([
+  const [{ homeSeedState, reopenedTrendingQuery }, { readTrendingFromBackend }] = await Promise.all([
     import("#web/components/social/app-home/home-seeds.ts"),
     import("#web/lib/backend-api/social-reads.ts"),
   ]);
   const query = reopenedTrendingQuery(prefs, phoneOnly ? "phone" : "desktop");
   const trending = prefs.tab === "trending" ? await seedRead("trending", (signal) => readTrendingFromBackend(query, signal)) : null;
-  const posts = prefs.tab === "posts" ? await seedRead("posts", readHomePostsFromBackend) : null;
   const nowMs = requestNow();
-  const seeds = homeSeedState({ trending: trending && { query, page: trending }, posts }, nowMs);
+  const seeds = homeSeedState(trending && { query, page: trending }, nowMs);
   return { initial: null, nowMs, seeds };
 }
 

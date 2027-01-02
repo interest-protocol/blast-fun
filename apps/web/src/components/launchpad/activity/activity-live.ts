@@ -92,6 +92,7 @@ export type LiveTradesOptions = Readonly<{
   /** A row the shown list leaves out (dust under its filter): it takes no row and asks no read until `showHidden`. */
   hides?: (row: ActivityRow) => boolean;
   onState: (state: MarketStreamState) => void;
+  onFence?: (checkpoint: number) => void;
   schedule: (run: () => void, ms: number) => () => void;
   now: () => number;
   random: () => number;
@@ -159,6 +160,7 @@ export function followLiveTrades(options: LiveTradesOptions): (() => void) & Rea
     listener: {
       state: (state) => options.onState(state),
       fence: (_pool, checkpoint, detail) => {
+        options.onFence?.(checkpoint);
         if (keepHistory || !detail?.tapeResumed) {
           want(checkpoint);
         } else {

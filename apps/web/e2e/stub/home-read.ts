@@ -2,7 +2,7 @@
  * The stub's Home read (`GET /api/app/home`) and its live state: one mutable stats record per coin,
  * lane membership (seed rows plus coins a spec adds), and the frames that move them.
  */
-import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
+import { liquidityUsdOf, matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { ADDED_BASE, coinTypeOf, HOT_VOLUME, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, POOL_COIN, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
 
 export const WINDOWS = ["5m", "1h", "6h", "24h"] as const;
@@ -73,22 +73,44 @@ function seedStats(coin: BoardCoin, i: number): Stats {
   };
 }
 
+/** A trade the stub sent, as the indexer's own list has it a moment later. */
+export type SentTrade = Readonly<{ id: string; n: number; side: "buy" | "sell"; sui: number; usd: number; actor: string; atMs: number }>;
+export type QuietCoin = Readonly<{ side: "buy" | "sell"; usd: string; agoMs: number; moneyUsd?: string }>;
+
+/** What a read says of a coin nobody traded for a day. */
+function quietFields(quiet: QuietCoin | undefined, window: string, now: number, pool: string | null) {
+  if (!quiet) return {};
+  const at_ms = now - quiet.agoMs;
+  return {
+    volume_usd: "0.00", hot: false, last_trade_ms: at_ms, last_trade: { side: quiet.side, usd: quiet.usd, at_ms },
+    activity: { scope: "pool", window, from_ms: now - 86_400_000, to_ms: now, participants: 0, events: 0, buyers: 0, sellers: 0, bought: [], sold: [], backers: 0, claimers: 0, committed: [], latest_ms: null, preview: [] },
+    ...(pool && { dex_swaps: { scope: "cetus_bluefin", count: 0, to_ms: now, market_checkpoint: 100 } }),
+    ...(quiet.moneyUsd && (pool ? { pool_liquidity: { chain: "sui", pool_key: pool, usd: quiet.moneyUsd, reserves_as_of_ms: now - 5_000 } } : { curve_liquidity: { usd: quiet.moneyUsd } })),
+  };
+}
+
 export class Board {
   freeze = true;
   readonly stats = new Map<number, Stats>();
   readonly coins = new Map<number, BoardCoin>();
   readonly lanes: Record<Lane, number[]> = { new: [], graduating: [], graduated: [] };
   readonly born = new Map<number, number>();
+  /** When a coin graduated during the test; a seeded one did ten minutes after its launch. */
+  readonly graduatedAt = new Map<number, number>();
   /** Coins whose holder snapshot went away (a `holders_unavailable` tick): their reads carry no count either. */
   readonly holdersUnavailable = new Set<number>();
   /** Coins someone paid to boost, earliest payer first, and when each boost ends. */
   readonly boosts = new Map<number, number>();
+  /** Coins nobody traded for a day: their last trade, and the money left behind them. */
+  readonly quiet = new Map<number, QuietCoin>();
+  /** Every trade sent since the reset, newest first. */
+  readonly trades: SentTrade[] = [];
   #added = 0;
 
   constructor() { this.reset(); }
 
   reset(): void {
-    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.#added = 0;
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.graduatedAt.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.quiet.clear(); this.trades.length = 0; this.#added = 0;
     const now = Date.now();
     for (const lane of LANES) {
       this.lanes[lane] = [];
@@ -121,6 +143,18 @@ export class Board {
     return coin;
   }
 
+  /** A bonding coin's curve fills: it leaves Bonding for the top of Graduated. */
+  graduate(symbol: string): BoardCoin {
+    const { n, ...coin } = this.bySymbol(symbol);
+    const graduated: BoardCoin = { ...coin, n, lane: "graduated", kind: KIND_OF_LANE.graduated };
+    this.lanes[coin.lane] = this.lanes[coin.lane].filter((other) => other !== n);
+    this.lanes.graduated = [n, ...this.lanes.graduated].slice(0, LANE_ROWS);
+    this.coins.set(n, graduated);
+    this.stats.get(n)!.progress = 10_000;
+    this.graduatedAt.set(n, Date.now());
+    return graduated;
+  }
+
   row(n: number, window: string, liveMetrics = false, dexSides = false) {
     const now = Date.now();
     const coin = this.coins.get(n)!;
@@ -136,7 +170,7 @@ export class Board {
       decimals: 9, lifecycle: graduated ? "migrated" : "live", venue: presale?.venue ?? (graduated ? "cetus" : "blast_curve"), tradable: true,
       opened_ms: born, launched_ms: born, launch_id: presale ? null : launchIdOf(n),
       curve: presale ? null : { lifecycle: graduated ? "migrated" : "live", progress_bps: s.progress, quote_remaining: null },
-      graduated_ms: graduated && !presale ? born + 600_000 : null,
+      graduated_ms: graduated && !presale ? this.graduatedAt.get(n) ?? born + 600_000 : null,
       quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
       price_usd: (this.freeze ? Number((s.cap / 1e9).toPrecision(2)) : s.cap / 1e9).toFixed(12), price_as_of_ms: now - 5_000, change_24h_bps: s.change,
       live_inputs: { total_supply: "1000000000000000000", circulating_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now + 60_000 },
@@ -152,8 +186,9 @@ export class Board {
       hot: s.vol >= HOT_VOLUME,
       links: linksOf(coin.symbol, coin.seed[6]), pool_key: poolOf(coin),
       ...(liveMetrics && coin.symbol === POOL_COIN && { pool_liquidity: {
-        chain: "sui", pool_key: poolOf(coin), usd: "90000.00", reserves_as_of_ms: now - 5_000,
+        chain: "sui" as const, pool_key: poolOf(coin), usd: "90000.00", reserves_as_of_ms: now - 5_000,
       } }),
+      ...quietFields(this.quiet.get(n), window, now, graduated ? poolOf(coin) : null),
     };
   }
 
@@ -173,7 +208,7 @@ export class Board {
     const columns = Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane]
       .map((n) => this.row(n, window, liveMetrics, dexSides))
       .filter((coin) => matchesAppHomeLaneFilter(filters[lane], {
-        marketCapUsd: Number(coin.market_cap_usd), holders: coin.holders, volumeUsd: Number(coin.volume_usd),
+        marketCapUsd: Number(coin.market_cap_usd), holders: coin.holders, volumeUsd: Number(coin.volume_usd), liquidityUsd: liquidityUsdOf(coin),
         verified: coin.known_deployer, launchedMs: coin.launched_ms, progressBps: coin.progress_bps, lastTradeMs: coin.last_trade_ms,
       }, clock))]));
     const promoted = [...this.boosts].map(([n, end]) => ({ ...this.row(n, window, liveMetrics, dexSides), promoted_until_ms: end }));

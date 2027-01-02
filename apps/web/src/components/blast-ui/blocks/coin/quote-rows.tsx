@@ -72,8 +72,6 @@ export type QuoteRows = Readonly<{
   feeLabel?: string;
   /** What the minimum is of: a swap into a presale commits it ("You commit at least"). */
   leastLabel?: string;
-  /** Every digit of a Max, when the field above shows fewer than are traded. */
-  pays?: Readonly<{ label: string; exact: string }> | null;
   /** The minimum is not the one the trader pressed on. */
   priceChanged?: boolean;
   /** What only this trade costs the trader ("Low payout"): never behind Details. */
@@ -97,7 +95,7 @@ function saidTerms(leastLabel: string, newMinimum: string | undefined, against: 
  * `slippage` is the choice that sets it, left out where it is fixed.
  */
 export function quoteRows(
-  { facts, feeLabel = "Blast fee", leastLabel = "You get at least", priceChanged = false, pays = null, warnings = [], extra = [] }: QuoteRows, slippage?: ReactNode,
+  { facts, feeLabel = "Blast fee", leastLabel = "You get at least", priceChanged = false, warnings = [], extra = [] }: QuoteRows, slippage?: ReactNode,
 ): Readonly<{ facts: readonly FormFact[]; details: readonly FormFact[]; said: string }> {
   const { minimum, blastFee, network, networkHeld, rate, impact, route } = facts;
   const impactRow: FormFact = { label: "Price impact", value: impact?.value ?? null, tone: impact?.tone ?? undefined };
@@ -106,7 +104,6 @@ export function quoteRows(
   return {
     said: saidTerms(leastLabel, priceChanged ? minimum?.text : undefined, [...(networkHeld ? [networkRow] : []), ...(costly ? [impactRow] : []), ...warnings]),
     facts: [
-      ...(pays ? [{ label: pays.label, value: figure(pays.exact, pays.exact, "the exact amount") }] : []),
       { label: leastLabel, tone: priceChanged ? "warn" : undefined, value: minimum && figure(minimum.text, minimum.exact, "the least you get") },
       { label: feeLabel, value: blastFee },
       networkRow,

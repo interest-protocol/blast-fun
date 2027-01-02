@@ -2,15 +2,17 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 
-import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
+import { hideParts, pickColumn, removeColumn, savedColumns, startParts, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn, type RowList } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
 import { replaceUrl } from "#web/lib/replace-url.ts";
-import { launchFilterUrl, withLaunchSwitches } from "./app-home-model";
-import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
+import { launchFilterUrl, layoutPref, NO_TAB_FILTERS, partsPref, withLaunchSwitches } from "./app-home-model";
+import type { LiveBy, AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlyMap<string, number>; bought: ReadonlyMap<string, number> }>;
@@ -113,6 +115,12 @@ export function useQuickPreset(): QuickBuy {
   return useMemo(() => ({ ...preset, balancesHidden: amountsHidden }), [preset, amountsHidden]);
 }
 
+const ROW: ColumnLayout = "row";
+const UNTOUCHED: HiddenParts = {};
+
+/** The tabs share the page's one scroll, so a tab opens at its top and not where the last one was left. */
+const toPageTop = () => window.scrollTo({ top: 0, behavior: "instant" });
+
 /**
  * Home's choices, shared by the phone and desktop trees: the tab, the lane, the view, each lane's
  * Filters sheet choices, each tab's Filters, Trending's sort, timeframe and Following chip and the ⚡ amount per pay
@@ -125,11 +133,39 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
   // The ⚡ preset is the shell's, so the header carries the same figures on every page.
   const [, setPreset] = usePresetPrefs();
   const quick = useQuickPreset();
+  const arrange = (change: (columns: readonly LaunchColumn[]) => readonly LaunchColumn[]) =>
+    update((now) => ({ ...now, columns: savedColumns(change(now.columns ?? APP_HOME_COLUMNS)) ?? undefined }));
   return {
     tab: prefs.tab,
-    openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
+    openTab: (tab: AppHomeTab) => {
+      update((now) => ({ ...now, tab }));
+      toPageTop();
+    },
+    /** The whole Top 10: Trending over the day, in its own order and with every coin. */
+    openTopTen: () => {
+      update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, positions: false, tabFilters: NO_TAB_FILTERS }));
+      toPageTop();
+    },
     lane: prefs.lane,
     pickLane: (lane: AppHomeColumn) => update((now) => ({ ...now, lane })),
+    /** The desktop's Launches columns, and whether the reader changed them. */
+    columns: prefs.columns ?? APP_HOME_COLUMNS,
+    ownColumns: prefs.columns !== undefined,
+    /** Puts another list in the column at `at`. */
+    pickColumn: (at: number, pick: LaunchColumn) => arrange((columns) => pickColumn(columns, at, pick)),
+    setColumns: (columns: readonly LaunchColumn[]) => arrange(() => columns),
+    removeColumn: (column: LaunchColumn) => arrange((columns) => removeColumn(columns, column)),
+    resetColumns: () => update((now) => ({ ...now, columns: undefined })),
+    /** How four columns or more are laid out. */
+    layout: prefs.layout ?? ROW,
+    setLayout: (layout: ColumnLayout) => update((now) => ({ ...now, layout: undefined, ...layoutPref(layout) })),
+    /** What a list's rows leave out, in the density on screen. A phone and a computer each remember their own, and so do Focus and Standard. */
+    leftOut: (list: RowList, phone: boolean): readonly ColumnPart[] => prefs[partsPref(phone, prefs.focus)]?.[list] ?? startParts(Boolean(prefs.focus)),
+    hideParts: (lists: readonly RowList[], parts: readonly ColumnPart[], phone: boolean) => update((now) => {
+      const key = partsPref(phone, now.focus);
+      const hidden = hideParts(now[key] ?? UNTOUCHED, lists, parts, startParts(Boolean(now.focus)));
+      return { ...now, [key]: Object.keys(hidden).length ? hidden : undefined };
+    }),
     view: prefs.view,
     setView: (view: AppHomeView) => update((now) => ({ ...now, view })),
     /** Each lane's Filters sheet choices (one object while unchanged, so lists derived from it can memo on it). */
@@ -137,11 +173,16 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     choice: (column: AppHomeColumn) => prefs.phone[column],
     setChoice: (column: AppHomeColumn, choice: LaneChoice) => update((now) => ({ ...now, phone: { ...now.phone, [column]: choice } })),
     sort: prefs.sort,
-    /** Picks a sort chip; it also clears a List header's own sort, so the List shows the chip's order. */
+    /** Picks one of Trending's lists or a sort chip; it also clears a List header's own sort, so the List shows the chip's order. */
     setSort: (sort: string) => update((now) => ({ ...now, sort, headerSort: null })),
     headerSort: prefs.headerSort,
-    /** A List header press: its chip (Gainers, Market cap, Trending) or its own sort, never both. */
+    /** A List header press: its list or chip (Movers, Most holders, Market cap) or its own sort, never both. */
     setHeaderSort: (press: Readonly<{ sort?: string; headerSort: string | null }>) => update((now) => ({ ...now, ...press })),
+    /** Whose trades the Live column lists; null until the reader picked. */
+    live: prefs.live ?? null,
+    setLive: (live: LiveBy) => update((now) => ({ ...now, live })),
+    table: prefs.table ?? null,
+    setTable: (press: Readonly<{ table: OwnColumns | null; headerSort: string | null }>) => update((now) => ({ ...now, table: press.table ?? undefined, headerSort: press.headerSort })),
     trendingWindow: prefs.trendingWindow,
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
@@ -153,14 +194,15 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
       update((now) => withLaunchSwitches(now, held, followed));
       replaceUrl(launchFilterUrl(window.location.href, held, followed));
     },
-    /** Trending's Following chip: only the coins you follow and the coins people you follow bought. */
+    /** Trending's own filters, each on its own: the coins you hold, and the ones you follow or people you follow bought. */
     following: prefs.following,
-    myCoins: prefs.myCoins === true && !prefs.following,
-    setFollowing: (following: boolean) => update((now) => ({ ...now, following, myCoins: false })),
+    positions: prefs.positions === true,
+    setPersonal: (next: Readonly<{ following?: boolean; positions?: boolean }>) => update((now) => ({ ...now, ...next })),
     /** The Theses tab's order. */
     theses: prefs.theses ?? "top",
     setTheses: (theses: ThesisOrder) => update((now) => ({ ...now, theses })),
-    setMyCoins: (myCoins: boolean) => update((now) => ({ ...now, myCoins, following: false })),
+    thesesOnly: prefs.thesesOnly === true,
+    toggleThesesOnly: () => update((now) => ({ ...now, thesesOnly: now.thesesOnly ? undefined : true })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
     setQuick: (next: QuickBuy) => setPreset((now) => withPresetQuick(now, next)),

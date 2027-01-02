@@ -45,6 +45,18 @@ function render(page: CoinPage, verified = false) {
   return new JSDOM(renderToStaticMarkup(coinScreen(page, verified))).window.document;
 }
 
+test("Supply keeps Burn short and explains the graduation estimate on the label", () => {
+  const live = render(coinScreenFixture("live"));
+  const row = live.querySelector('[data-market-fact="Burn"]');
+  const label = row?.querySelector("dt button");
+  assert.equal(label?.textContent, "Burn");
+  assert.match(label?.getAttribute("aria-label") ?? "", /estimated.*graduation/i);
+  assert.match(row?.querySelector("dd")?.textContent ?? "", /%/);
+  const graduated = render(coinScreenFixture("migrated"));
+  assert.equal(graduated.querySelector('[data-market-fact="Burn"]'), null);
+  assert.equal(graduated.querySelector('[data-market-fact="Burned"] dt')?.textContent, "Burned");
+});
+
 test("bonding and graduated coins omit Promote while sales are deferred", () => {
   for (const stage of ["live", "migrated"] as const) {
     const doc = render(coinScreenFixture(stage));
@@ -64,11 +76,11 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
   assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*24h volume.*Holders.*Chart fixture.*Liquidity.*FDV.*\$53\.9K/);
-  // Volume and holders ride the desktop header beside the cap and the price; the row under the chart keeps the rest,
+  // Volume, liquidity and holders ride the header with the cap and the price; the row under the chart keeps the rest,
   // with FDV last: Supply left it for the Tokenomics card.
-  assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^24h volume.*Holders.*USD high/);
-  assert.match(desktopRow(overview), /^Liquidity.*Buyers.*Top.*FDV/);
-  assert.doesNotMatch(desktopRow(overview), /24h volume|Holders/);
+  assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^24h volume.*Liquidity.*Holders.*ATH.*Supply/);
+  assert.match(desktopRow(overview), /^Buyers.*Top.*FDV/);
+  assert.doesNotMatch(desktopRow(overview), /24h volume|Liquidity|Holders/);
   // The server cannot know it draws for a phone, whose row has all six from the first frame.
   assert.match(overview.textContent!, /^Liquidity.*24h volume.*Holders.*Buyers.*Top.*FDV/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
@@ -78,7 +90,9 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const header = doc.querySelector("[data-coin-chart-header]")!;
   assert.ok(header.querySelector('button[aria-label^="Dev "]'));
   assert.doesNotMatch(header.textContent!, /Suiscan|Description|Created by|Copy link/);
-  assert.equal(header.querySelector('[aria-label="Token details"], [aria-label="Copy coin link"], a[href*="/mainnet/coin/"]'), null);
+  assert.equal(header.querySelector('[aria-label="Token details"]'), null);
+  // The explorer is an icon among the coin's links: its name is spoken, never written in the header.
+  assert.equal(header.querySelectorAll('a[href*="/mainnet/coin/"]').length, 1);
   assert.ok(doc.querySelector('[aria-label="Coin details"] time[datetime]'));
   assert.equal(doc.querySelector('[role="progressbar"]'), null);
   assert.doesNotMatch(doc.body.textContent!, /to graduate|Locked forever|Graduates to|Starting liquidity/);
@@ -113,7 +127,7 @@ test("the post-quantum badge opens the coin publication transaction and keeps th
 
 test("a direct coin link does not suggest a list the visitor never opened", () => {
   for (const state of ["live", "migrated"] as const) {
-    assert.equal(render(coinScreenFixture(state)).querySelector("[data-page-return]"), null);
+    assert.equal(render(coinScreenFixture(state)).querySelector('[data-page-return="header"]'), null);
   }
 });
 
@@ -194,12 +208,14 @@ test("Dev and Coin open tooltips on focus and copy the full wallet and coin type
   await act(async () => button.focus());
   assert.ok(button.hasAttribute("data-popup-open"));
   assert.equal(button.title, "");
-  const tag = container.querySelector<HTMLButtonElement>('[data-coin-actions] button[aria-label$="Copy full coin address"]');
-  assert.equal(container.querySelector("[data-coin-actions] [popovertarget]"), null);
+  const tag = container.querySelector<HTMLButtonElement>('[data-coin-addresses] button[aria-label$="Copy full coin address"]');
+  assert.equal(container.querySelector("[data-coin-addresses] [popovertarget]"), null);
   assert.ok(tag);
   await act(async () => tag.focus());
   assert.ok(tag.hasAttribute("data-popup-open"));
   assert.equal(tag.title, "");
+  // "Copied" goes away by a timer, which a slow machine would reach before the line that reads it.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await act(async () => byline.click());
   assert.deepEqual(copies, [page.coin.data.creator]);
   assert.equal(button.getAttribute("aria-label"), "Copied");
@@ -217,7 +233,7 @@ test("Copy link gives the coin's bought name to everybody while it is paid for, 
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
   t.after(() => { client.clear(); });
   const own = (name: string, left: number) => client.setQueryData(["coin-name", key], { sale: null, offer: null, name: { name, coin_key: key, ends_at_ms: Date.now() + left } });
-  const button = () => JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).querySelector('[data-coin-actions] button[aria-label^="Copy link"]')!;
+  const button = () => JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).querySelector('[data-coin-chips] button[aria-label^="Copy link"]')!;
   const site = linkTip("Copy link", SITE_ORIGIN) + "/coin/";
   own("quark", 60_000);
   assert.equal(button().getAttribute("aria-label"), site + "quark");
@@ -240,7 +256,7 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
     });
     const coinPage = { ...page, coin: { ...coin, data: { ...coin.data, dev, creatorSource: source } } };
     const screen = coinScreen(coinPage, false, true, undefined, false, true);
-    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-actions]")!.textContent!;
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-addresses]")!.textContent!;
   }
   assert.doesNotMatch(header("address", 1n), /@moon/);
   assert.doesNotMatch(header("claim", 0n), /@moon/);
@@ -255,43 +271,43 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.doesNotMatch(header("claim", 1n), /@moon/, "the X handle waits for the dev's profile");
   client.setQueryData(author, null);
   const unnamed = header("claim", 1n);
-  assert.match(unnamed, /PromoteDev @moon$/);
+  assert.match(unnamed, /Dev @moon$/);
   // The dev's profile takes the handle's place and names the fees by themselves: behind the dev, where they move nothing.
   client.setQueryData(author, { callsign: "nova", avatarUrl: null });
-  assert.match(header("claim", 1n), /PromoteDev @nova.*Fees @moon$/);
+  assert.match(header("claim", 1n), /Dev @nova.*Fees @moon$/);
   const other = `0x${"ab".repeat(32)}`;
   assert.doesNotMatch(header("claim", 1n, other), /@moon/);
   client.setQueryData(["coin-dev-profile", other, "now"], null);
-  assert.match(header("claim", 1n, other), /PromoteDev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
+  assert.match(header("claim", 1n, other), /Dev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
   client.clear();
 });
 
-for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
+for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promote keeps its place in the header while its read is on its way`, () => {
   const coin = indexedPoolCoin(listedType(symbol))!;
-  const row = (offer: PromotionRead["offer"], home?: "listed" | "missing", author: { callsign: string; avatarUrl: null } | "pending" | null = null) => {
+  const header = (offer: PromotionRead["offer"] | "pending", home?: "listed" | "missing", author: { callsign: string; avatarUrl: null } | null = null) => {
     const client = createTestQueryClient();
-    if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
-    client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    if ("dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
+    if (offer !== "pending") client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
     client.setQueryData(["coin-name", coin.coinType], { sale: null, offer: null, name: null });
     if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},
     });
-    const addresses = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("[data-coin-chart-header] .addresses")!;
+    const shown = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("[data-coin-chart-header]")!;
     client.clear();
-    return Array.from(addresses.children, (item) => item.textContent || item.className);
+    // It stands before the icons in a place of its own, so they stay at the row's end whether it comes or goes.
+    const before = shown.querySelector("[data-coin-actions]")?.previousElementSibling;
+    assert.equal(before?.className, "headerPromote");
+    const link = before?.matches('[href="#promote"]') ? before : before?.querySelector('[href="#promote"]');
+    return { promote: link ? (link.closest("[inert]") ? "held" : "shown") : null, dev: shown.querySelector(".addresses > .creator:last-child")?.textContent, age: shown.querySelector('[data-chip="age"]')?.textContent };
   };
   const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
-  // Only a first-launchpad coin names its dev.
-  const dev = symbol === "OLDIE";
-  const date = (cells: string[]) => cells.slice(dev ? 2 : 1).join(" ");
-  assert.equal(row(offer).some((cell) => cell.startsWith("Dev 0x")), dev);
-  assert.doesNotMatch(date(row(offer)), /Promote/, "it waits for the date");
-  assert.match(date(row(null, "listed")), /^Created 13 Aug ’25$/);
-  assert.match(date(row(offer, "listed")), /^Created 13 Aug ’25 Promote$/);
-  assert.match(date(row(offer, "missing")), /^headerExtra Promote$/);
-  if (!dev) return;
-  assert.doesNotMatch(date(row(offer, "listed", "pending")), /Promote/, "it waits for the dev's profile");
-  assert.match(row(offer, "listed", { callsign: "nova", avatarUrl: null })[1]!, /^Dev @nova/, "the dev's Blast profile shows, whenever the wallet was linked");
+  assert.deepEqual([header("pending").promote, header(offer).promote, header(null).promote], ["held", "shown", null]);
+  assert.equal(header(offer, "missing").age, "Launch time not known\u2014", "a dash holds the place of an age nobody knows");
+  assert.match(header(offer, "listed").age!, /^\d+d|^\d+mo|^\d+y|^00d/);
+  // Only a first-launchpad coin names its dev, last in the row, so a late name moves nothing.
+  const dev = header(offer, "listed", { callsign: "nova", avatarUrl: null }).dev;
+  if (symbol === "OLDIE") assert.match(dev!, /^Dev @nova/, "the dev's Blast profile shows, whenever the wallet was linked");
+  else assert.equal(dev, undefined);
 });
 
 for (const symbol of ["OLDIE", "SUI", "vaultBTC"]) test(`the listed coin ${symbol} sells its name, and a boost only where Home lists it`, () => {
@@ -350,17 +366,14 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   assert.match(doc.body.textContent!, /Live data is catching up/);
 });
 
-test("graduated reading order puts market stats between the chart and the holders tape", () => {
+test("graduated reading order puts market stats between the chart and the trades tape", () => {
   const text = render(coinScreenFixture()).body.textContent!;
   assert.ok(text.indexOf("Chart fixture") < text.indexOf("FDV"));
-  assert.ok(text.indexOf("FDV") < text.indexOf("Top holders fixture"));
-  // Holders leads the tape and Trades follows it: who holds the coin is the question the board
-  // puts first (Jose, 2026-12-12), so the panels sit in that order in the document too.
-  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Recent trades fixture"));
+  assert.ok(text.indexOf("FDV") < text.indexOf("Recent trades fixture"));
   assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("A permanent coin"));
-  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Tokenomics"));
+  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("Tokenomics"));
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
-  assert.equal(text.split("Top holders fixture").length - 1, 1);
+  assert.doesNotMatch(text, /Top holders fixture/);
   assert.match(text, /Pool fees.*Pool trading fee/);
   assert.match(text, /Blast’s current share couldn’t be verified/);
   assert.match(text, /Pool fees after Blast’s share at launch/);
@@ -452,7 +465,7 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
   // The high stays empty without an indexed USD observation.
-  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high00.0K");
+  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureLiquidity\u2014No figureHolders212ATH\u2014No figureSupply\u2014No figure");
   assert.equal(desktopRow(overview), "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
@@ -486,27 +499,62 @@ test("last-good data during a market outage keeps launch facts and only one dela
   assert.doesNotMatch(doc.body.textContent!, /Market data is reconnecting|Live data is catching up|Complete migration|Chart fixture|Recent trades fixture/);
 });
 
-test("missing optional price/FDV are omitted", () => {
+/** The row's FDV while Home may still say it: its place, and no figure. */
+function assertFdvWaits(doc: Document) {
+  const label = [...doc.querySelectorAll('[aria-label="Market overview"] dt')].find(({ textContent }) => textContent?.startsWith("FDV"));
+  const value = label?.parentElement?.querySelector("dd");
+  assert.ok(value, "its place is there");
+  assert.equal(value.querySelector('[aria-hidden="true"]')?.textContent, "00.0K", "a sample nobody reads out holds the width");
+  assert.doesNotMatch(value.textContent!, /[$]|SUI/);
+}
+
+test("a missing price is omitted, and a missing FDV waits for Home", () => {
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
   const pool = page.venue.data;
   const doc = render({ ...page, venue: { ...page.venue, data: { ...pool, fdvUsd: null, economics: { ...pool.economics, price: null, marketCap: null } } } });
-  assert.doesNotMatch(doc.body.textContent!, /pool price[^a-z]*[\d.].*SUI|FDV/);
+  assert.doesNotMatch(doc.body.textContent!, /pool price[^a-z]*[\d.].*SUI/);
+  assertFdvWaits(doc);
 });
 
-test("missing USD conversion omits FDV without relabeling quote amounts as dollars", () => {
+test("missing USD conversion leaves FDV waiting without relabeling quote amounts as dollars", () => {
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
   assert.ok(page.curve.state === "available");
-  // The dollar rate's read has answered with no price: the wait is over, so the pool price leads in the quote coin.
+  // Without a dollar rate the cap has no value. The price still shows the quote coin.
   const client = createTestQueryClient();
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
   const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen({ ...page, venue: { ...page.venue, data: { ...page.venue.data, fdvUsd: null } } })))).window.document;
   client.clear();
-  const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.doesNotMatch(overview.textContent!, /FDV/);
-  assert.match(doc.body.textContent!, /Current pool price.*24h volume.*SUI.*Chart fixture/);
-  assert.doesNotMatch(doc.body.textContent!, /Market cap/);
+  assertFdvWaits(doc);
+  assert.equal(doc.querySelector("[data-cap-label]")?.textContent, "Market cap");
+  assert.match(doc.querySelector("[data-cap-price]")?.textContent ?? "", /^Price /);
+  assert.match(doc.body.textContent!, /Market cap—.*Price .*24h volume.*SUI.*Chart fixture/);
+});
+
+// This fails if FDV's place stays in the row, as a wait or a dash, once Home has answered without the figure or its read has failed.
+test("FDV leaves the row once Home has no figure for it", () => {
+  const page = coinScreenFixture();
+  assert.ok(page.venue?.state === "available" && page.curve.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const unpriced = { ...page, venue: { ...page.venue, data: { ...page.venue.data, fdvUsd: null } } };
+  const query = coinsByIdsQuery([coinType], "24h", undefined, "row");
+  const row = (client: ReturnType<typeof createTestQueryClient>) => {
+    const labels = [...new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(unpriced)))).window.document.querySelectorAll('[aria-label="Market overview"] dt')].map(({ textContent }) => textContent);
+    client.clear();
+    return labels;
+  };
+  const answer = (coins: HomeCoin[], missing: string[]) => {
+    const client = createTestQueryClient();
+    client.setQueryData(query.queryKey, { coins, missing, clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} });
+    return row(client);
+  };
+  const failed = createTestQueryClient();
+  failed.getQueryCache().build(failed, { queryKey: query.queryKey }).setState({ status: "error", error: new Error("down"), errorUpdateCount: 1, errorUpdatedAt: Date.now() });
+  const waiting = row(createTestQueryClient());
+  assert.ok(waiting.some(label => label?.startsWith("FDV")), waiting.join());
+  const without = { unpriced: answer([{ ...fixtureMarket(), presale_id: null, coin_type: coinType, fdv_usd: null }], []), missing: answer([], [coinType]), failed: row(failed) };
+  for (const [what, labels] of Object.entries(without)) assert.ok(labels.length > 0 && !labels.some(label => label?.startsWith("FDV")), `${what}: ${labels.join()}`);
 });
 
 test("stale venue data says it is reconnecting without losing the graduated view", () => {
@@ -624,27 +672,26 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
 });
 
 
-test("active curve puts activity before tokenomics and opens on Holders beside Trades and Theses", () => {
+test("active curve puts activity before tokenomics and opens on Trades before Top traders and Holders", () => {
   const doc = render(coinScreenFixture("live"));
   const words = doc.body.textContent!;
-  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Top holders fixture"));
-  assert.ok(words.indexOf("Top holders fixture") < words.indexOf("Tokenomics"));
+  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Recent trades fixture"));
+  assert.ok(words.indexOf("Recent trades fixture") < words.indexOf("Tokenomics"));
   const card = doc.querySelector('section[aria-label="Trading activity"]')!;
   assert.equal(doc.querySelectorAll('[role="tablist"][aria-label="Trading activity"]').length, 1);
-  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
-  assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Holders");
+  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.getAttribute("aria-label")), ["Trades", "Top traders", "Holders, 184", "Theses", "Vestings", "Dev", "You"]);
+  assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
   // One panel on show, the rest still in the document at the same reserved height, so switching
   // tabs moves nothing under the card.
   const panels = [...card.querySelectorAll('[role="tabpanel"]')];
-  assert.equal(panels.length, 5);
+  assert.equal(panels.length, 7);
   for (const panel of panels) {
     const tab = doc.getElementById(panel.getAttribute("aria-labelledby")!);
     assert.equal(tab?.getAttribute("aria-controls"), panel.id);
   }
   const shown = panels.filter((panel) => !panel.hasAttribute("hidden"));
-  assert.deepEqual(shown.map((panel) => panel.textContent), ["ListMapTop holders fixture"]);
-  // Holders opens on the list; the List/Map switch reads linked wallets only once Map is chosen.
-  assert.equal(shown[0]!.querySelector('[aria-label="Holders view"] [aria-pressed="true"], [aria-label="Holders view"] [aria-checked="true"]')?.textContent, "List");
+  assert.deepEqual(shown.map((panel) => panel.textContent), ["Recent trades fixture"]);
+  assert.deepEqual(panels.map(panel => panel.getAttribute("data-activity-panel")), ["trades", "top", "holders", "posts", "vestings", "dev", "you"]);
 });
 
 test("bonding progress labels both amounts with the listed ticker", () => {
@@ -722,7 +769,14 @@ test("a coin missing from Home uses coin-wide volume, and a chartless page retai
   try {
     const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(differentTotals, false, false)))).window.document;
     const overview = doc.querySelector('[aria-label="Market overview"]')!;
-    assert.match(overview.textContent!, /24h volume\$1K/);
+    assert.match(overview.textContent!, /24h volume\$1K24h volume: \$1K \(trades with a price\)/);
+    const quiet = { ...differentTotals, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd: "0", buys: 0, sells: 0, trades: 0 } } } } };
+    assert.match(renderToStaticMarkup(withQueryClient(client, coinScreen(quiet, false, false))).replace(/<[^>]+>/g, ""), /24h volume\$0(?!.{0,40}subtotal)/, "a day without a trade is whole");
+    // Reviewed at 51ab8b09c: $0.42 was a dash, and $1.99 was $1.
+    for (const [volumeUsd, text] of [["0.42", "$0.42"], ["1.99", "$1.99"], ["0", "\u2014"]] as const) {
+      const small = { ...differentTotals, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd } } } } };
+      assert.ok(renderToStaticMarkup(withQueryClient(client, coinScreen(small, false, false))).replace(/<[^>]+>/g, "").includes(`24h volume${text}`), volumeUsd);
+    }
     // The venue left the facts row with the board's five; a page with no chart still names it, in the
     // identity block that every lifecycle draws, so the trader is never shown a pool without its venue.
     assert.match(doc.body.textContent!, /Bluefin/);
@@ -741,25 +795,16 @@ function panels(doc: Document) {
   }));
 }
 
-/*
- * Theses reads the theses list AND mounts the wallet-signing provider when it mounts. Before Holders
- * led, it sat in a closed disclosure and never mounted its contents; as a hidden mounted tab it cost
- * every visitor a request and a signing provider for a tab they did not open.
- */
-test("Theses is not mounted until it is asked for, and the other two are", () => {
+test("only Trades mounts on a fresh coin visit", () => {
   const drawn = panels(render(coinScreenFixture()));
-  assert.equal(drawn.length, 5);
-  assert.equal(drawn[4]!.text, "", "Vestings only mounts its full list on selection");
-  assert.equal(drawn[2]!.text, "", "Top traders does not request the ledger before selection");
-  assert.match(drawn[0]!.text!, /Top holders fixture/, "Holders leads and is mounted");
-  assert.match(drawn[1]!.text!, /Recent trades fixture/, "Trades is mounted behind hidden: it publishes the last trade");
-  assert.equal(drawn[3]!.text, "", "Theses is an empty panel until selected");
+  assert.match(drawn[0]!.text!, /Recent trades fixture/);
+  assert.deepEqual(drawn.slice(1).map(panel => panel.text), ["", "", "", "", "", ""]);
 });
 
 test("activity panels are focusable and have no fixed row reserve", () => {
   const doc = render(coinScreenFixture());
   for (const panel of panels(doc)) assert.equal(panel.reserved, false);
-  assert.equal(doc.querySelectorAll('[data-activity-panel][tabindex="0"]').length, 5);
+  assert.equal(doc.querySelectorAll('[data-activity-panel][tabindex="0"]').length, 7);
 });
 
 /*
@@ -767,14 +812,12 @@ test("activity panels are focusable and have no fixed row reserve", () => {
  * used to do both inside a hidden panel, so the link landed on Holders and the trade it named was
  * nowhere on screen. A permalink opens where the thing it names is.
  */
-test("a trade permalink opens Trades, and without one Holders still leads", () => {
+test("a trade permalink opens Trades without starting holder name lookups", () => {
   const linked = panels(new JSDOM(renderToStaticMarkup(coinScreen(coinScreenFixture(), false, true, undefined, true))).window.document);
-  assert.equal(linked[1]!.shown, true, "Trades is the open tab");
-  assert.equal(linked[0]!.shown, false);
-  assert.equal(linked[0]!.text, "", "a trade link does not start holder name lookups");
-  const plain = panels(render(coinScreenFixture()));
-  assert.equal(plain[0]!.shown, true, "and Holders leads for everyone else");
-  assert.equal(plain[1]!.shown, false);
+  assert.equal(linked[0]!.shown, true);
+  assert.match(linked[0]!.text!, /Recent trades fixture/);
+  assert.equal(linked[2]!.shown, false);
+  assert.equal(linked[2]!.text, "");
 });
 
 test("details offer supply, lifecycle, fees and metadata on both sides of graduation", () => {

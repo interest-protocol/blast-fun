@@ -28,6 +28,7 @@ import { createPoolNetHold } from "@blast/server/modules/social/home/pool-sides.
 import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
+import { WEEK_TRADERS_STALE_MS, WEEK_TRADERS_TTL_MS, type WeekProfits } from "@blast/server/modules/social/home/week-traders.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { readTrackedPoolLaunches, readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 
@@ -147,6 +148,7 @@ function homeReadCaches() {
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     smartMoney: createReadCache<SmartMoneyPage>(HOME_PAGE_READ_TTL_MS, 128),
     saleReplay: createReadCache<SmartMoneySale>(HOME_PAGE_READ_TTL_MS, 128),
+    weekProfits: createReadCache<WeekProfits>(WEEK_TRADERS_TTL_MS, 2, Date.now, { ms: WEEK_TRADERS_STALE_MS, label: "social.home.week-profits" }),
     traderResults: createReadCache<ListedTrader | null>(HOME_PAGE_READ_TTL_MS, 256),
     // Up to a hundred coins with fifty sales each, about a megabyte: fewer traders than their lists.
     traderSales: createReadCache<TraderSales>(HOME_PAGE_READ_TTL_MS, 64),

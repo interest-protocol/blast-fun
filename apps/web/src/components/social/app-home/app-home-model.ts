@@ -1,10 +1,12 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_TRENDING_WINDOWS, HOME_WINDOW_MS, type HomeTrendingWindow, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
-import { HOME_ROLLING_WINDOWS, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { HOME_ROLLING_WINDOWS, rolledHomeLaneTrades, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { columnsText, savedTable, type OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
+import { COLUMN_LAYOUTS, COLUMN_WORD, partsText, savedColumns, savedParts, startParts, type ColumnLayout, type HiddenParts, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
@@ -58,23 +60,41 @@ export const FILTER_TABS = ["trending"] as const;
 export type FilterTab = (typeof FILTER_TABS)[number];
 
 /**
- * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap and
- * volume ranges (a Home read answers both). Anything else stored (the old Following tab's Verified
+ * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap, volume
+ * and liquidity ranges, and its age (the most minutes since a launch). Anything else stored (the old Following tab's Verified
  * switch included) is dropped when read, because a filter with no control behind it would empty
  * the list with no box or dot to show why.
  */
 const TAB_FILTER_RANGES: Readonly<Record<FilterTab, readonly string[]>> = {
-  trending: ["mc", "vol"],
+  trending: ["mc", "vol", "liq", "age"],
 };
 
 /** A tab's Filters as typed: its ranges by id (`TAB_FILTER_RANGES`), each end as typed ("10K", "1M"). */
 export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>> }>;
 export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}) });
-const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
+export const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
+
+/** Whose trades Live lists: everyone's, or the ones by the people and on the coins the viewer follows. */
+export const LIVE_BY = ["all", "following"] as const;
+export type LiveBy = (typeof LIVE_BY)[number];
 
 export type AppHomePrefs = Readonly<{
   focus?: boolean;
+  /** The Top 10 strip. Open until the reader closes it, so only a close is kept. */
   top?: boolean;
+  /** Whose trades that panel's Live lists, once the reader picked. */
+  live?: LiveBy;
+  /** The desktop's Launches columns, left to right, once the reader changed one; left out, Blast's own three. */
+  columns?: readonly LaunchColumn[];
+  /** How four columns or more are laid out; one row that scrolls sideways when it is left out. */
+  layout?: Exclude<ColumnLayout, "row">;
+  /** What a computer's lists leave out of their rows in Standard, and in Focus, which starts with less. A phone has its own. */
+  hidden?: HiddenParts;
+  focusHidden?: HiddenParts;
+  phoneHidden?: HiddenParts;
+  phoneFocusHidden?: HiddenParts;
+  /** The desktop's Trending table, once the reader changed its columns; left out, Blast's own. */
+  table?: OwnColumns;
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -82,10 +102,10 @@ export type AppHomePrefs = Readonly<{
   lane: AppHomeColumn;
   /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Verified. */
   phone: PhoneChoices;
-  /** Trending's sort chip (`TRENDING_SORT`), on both boards and both views. */
+  /** Trending's list (`TRENDING_LISTS`), or its Sort (`TRENDING_SORTS`), on both boards and both views. */
   sort: string;
   /**
-   * A List header's own sort (Holders, Trades, Net, Top 10, Dev) over the chip's, in the List only;
+   * A List header's own sort (Volume, Trades, Net, Top 10, Dev) over the chip's, in the List only;
    * null uses the chip. Kept apart so a header press never loses the chip Grid and the phone show.
    */
   headerSort: string | null;
@@ -95,13 +115,15 @@ export type AppHomePrefs = Readonly<{
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
   /** Trending's Following chip: only the coins you follow and the coins people you follow bought, on both boards and both views. */
   following: boolean;
-  /** Only the choice of list is saved on the device. Membership belongs to the account. */
-  myCoins?: boolean;
-  /** Launches' Positions and Following switches. Like `myCoins`, only the choice is saved, never what it lists. */
+  /** Trending's Positions chip: only the coins in this wallet. Only the choice is saved on the device. */
+  positions?: boolean;
+  /** Launches' Positions and Following switches. Like `positions`, only the choice is saved, never what it lists. */
   held?: boolean;
   followed?: boolean;
   /** The Theses tab's order; Top when it is left out. */
   theses?: ThesisOrder;
+  /** The Theses tab without the trades between them. */
+  thesesOnly?: true;
 }>;
 
 /**
@@ -136,7 +158,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
 });
 
 /** Each lane's one-word title. */
-export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Bonding", graduated: "Graduated" });
+export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = COLUMN_WORD;
 
 export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
   new: "No new launches",
@@ -146,13 +168,12 @@ export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
 
 /**
  * The lane chips Home can apply, by lane: the phone's Filters sheet shows only these, and the desktop
- * lane popover writes the same keys. Dev share, an hour's volume and top-10 share are left out until
- * the Home read carries them.
+ * lane popover writes the same keys. Dev share and top-10 share are left out until the read filters by them.
  */
 export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]>> = Object.freeze({
-  new: ["win", "mcMin", "mcMax", "hold"],
-  graduating: ["prog", "mcMin", "mcMax", "hold"],
-  graduated: ["mcMin", "mcMax", "hold", "last"],
+  new: ["win", "mcMin", "mcMax", "vol", "liq", "hold"],
+  graduating: ["prog", "win", "mcMin", "mcMax", "vol", "liq", "hold"],
+  graduated: ["win", "mcMin", "mcMax", "vol", "liq", "hold", "last"],
 });
 
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
@@ -161,8 +182,8 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 
 /** Trending's sort is a short word (`"gainers"`); anything else reads as the default. */
 const SORT = /^[a-z0-9]{1,12}$/i;
-/** The List headers that sort without a Filters chip; any other word in `headerSort` is ignored. */
-const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["volume", "holders", "tx", "net", "top10", "dev"]);
+/** The List headers that sort without a Filters chip (Market cap has one, but only for Trending itself); any other word in `headerSort` is ignored. */
+const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["volume", "marketCap", "tx", "net", "top10", "dev"]);
 /**
  * A set lane chip's value: a whole number (`"5"`, `"25000"`; a desktop market cap of `1B` is
  * `"1000000000"`). Any is the chip left out.
@@ -209,11 +230,6 @@ function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
   return Object.keys(ranges).length === 0 ? NO_TAB_FILTER : { ranges };
 }
 
-/** The amount as typed, with a comma decimal (`2,5`) read as a point. */
-export function quickAmountOf(typed: string): string {
-  return typed.trim().replace(",", ".");
-}
-
 /** The query keys and value of the old Following tab's links: `/?tab=following`, and V1's `/?src=following`. */
 export const FOLLOWING_LINK_KEYS = ["tab", "src"] as const;
 
@@ -224,7 +240,7 @@ export function isFollowingLink(param: (key: (typeof FOLLOWING_LINK_KEYS)[number
 
 /** Prefs as an old Following link opens them: Trending with the Following chip on. */
 export function withFollowingLink(prefs: AppHomePrefs): AppHomePrefs {
-  return asSaved({ ...prefs, tab: "trending", following: true, myCoins: false });
+  return asSaved({ ...prefs, tab: "trending", following: true, positions: false });
 }
 
 /** The query keys Launches' Positions and Following switches write, so a Home link can carry them. */
@@ -240,7 +256,7 @@ export function launchFilterUrl(href: string, held: boolean, followed: boolean):
 }
 
 /** Prefs in the shape the cookie gives them back, so opening a link is never taken for a choice to save. */
-const asSaved = (prefs: AppHomePrefs) => parseAppHomePrefs(JSON.stringify(prefs));
+const asSaved = (prefs: AppHomePrefs) => parseAppHomePrefs(appHomePrefsValue(prefs));
 
 export function withLaunchSwitches(prefs: AppHomePrefs, held: boolean, followed: boolean): AppHomePrefs {
   return asSaved({ ...prefs, held, followed });
@@ -268,7 +284,15 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   const prefs = raw as Record<string, unknown>;
   return {
     ...(prefs.focus === true && { focus: true }),
-    ...(prefs.top === true && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...livePref(prefs.live),
+    ...columnsPref(prefs.columns),
+    ...layoutPref(prefs.layout),
+    ...hiddenPref("hidden", savedParts(prefs.hidden)),
+    ...hiddenPref("focusHidden", savedParts(prefs.focusHidden, startParts(true))),
+    ...hiddenPref("phoneHidden", savedParts(prefs.phoneHidden)),
+    ...hiddenPref("phoneFocusHidden", savedParts(prefs.phoneFocusHidden, startParts(true))),
+    ...tablePref(savedTable(prefs.table)),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -278,13 +302,46 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     headerSort: typeof prefs.headerSort === "string" && HEADER_ONLY_SORTS.has(prefs.headerSort) ? prefs.headerSort : null,
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
-    following: prefs.following === true || prefs.tab === "following",
-    ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
+    // My coins (before 2027) showed the coins you follow, which Following holds too.
+    following: prefs.following === true || prefs.tab === "following" || prefs.myCoins === true,
+    ...(prefs.positions === true && { positions: true }),
     ...(prefs.held === true && { held: true }),
     ...(prefs.followed === true && { followed: true }),
     ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
+    ...(prefs.thesesOnly === true && { thesesOnly: true }),
   };
 }
+
+/** How Home is set up, whatever its lists show. */
+const SETUP = ["focus", "top", "live", "columns", "layout", "hidden", "focusHidden", "phoneHidden", "phoneFocusHidden", "table"] as const;
+
+/** A return in the browser's history brings back what the lists showed there. How Home is set up stays as it is now: another account can have changed it since. */
+export const returnedPrefs = (saved: AppHomePrefs, now: AppHomePrefs): AppHomePrefs =>
+  parseAppHomePrefs(JSON.stringify({ ...saved, ...Object.fromEntries(SETUP.map((key) => [key, now[key]])) }));
+
+/** Blast's own order is the default, which the cookie leaves out. */
+const livePref = (value: unknown): Pick<AppHomePrefs, "live"> => {
+  const live = LIVE_BY.find((by) => by === value);
+  return live ? { live } : {};
+};
+
+function columnsPref(value: unknown): Pick<AppHomePrefs, "columns"> {
+  const columns = savedColumns(value);
+  return columns ? { columns } : {};
+}
+
+export function layoutPref(value: unknown): Pick<AppHomePrefs, "layout"> {
+  const layout = pick(value, COLUMN_LAYOUTS, "row");
+  return layout === "row" ? {} : { layout };
+}
+
+/** Which of them a screen reads and writes. */
+export const partsPref = (phone: boolean, focus = false) => phone ? focus ? "phoneFocusHidden" : "phoneHidden" : focus ? "focusHidden" : "hidden";
+type PartsPref = ReturnType<typeof partsPref>;
+
+const hiddenPref = (pref: PartsPref, hidden: HiddenParts | null): Pick<AppHomePrefs, PartsPref> => hidden ? { [pref]: hidden } : {};
+
+const tablePref = (table: OwnColumns | null): Pick<AppHomePrefs, "table"> => table ? { table } : {};
 
 /** Top is the default, which the cookie leaves out. */
 const savedOrder = (theses: ThesisOrder = "top") => theses === "top" ? {} : { theses };
@@ -327,13 +384,20 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   }));
   return encodeURIComponent(JSON.stringify({
     ...(prefs.focus && { focus: true }),
-    ...(prefs.top && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...livePref(prefs.live),
+    ...columnsPref(prefs.columns),
+    ...layoutPref(prefs.layout),
+    ...(prefs.hidden && { hidden: partsText(prefs.hidden) }),
+    ...(prefs.focusHidden && { focusHidden: partsText(prefs.focusHidden) }),
+    ...(prefs.phoneHidden && { phoneHidden: partsText(prefs.phoneHidden) }),
+    ...(prefs.phoneFocusHidden && { phoneFocusHidden: partsText(prefs.phoneFocusHidden) }),
+    ...(prefs.table && { table: columnsText(prefs.table) }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
-    ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
-    ...(prefs.held && { held: true }),
-    ...(prefs.followed && { followed: true }),
-    ...savedOrder(prefs.theses),
+    ...(prefs.following && { following: true }), ...(prefs.positions && { positions: true }),
+    ...(prefs.held && { held: true }), ...(prefs.followed && { followed: true }),
+    ...savedOrder(prefs.theses), ...(prefs.thesesOnly && { thesesOnly: true }),
   }));
 }
 
@@ -346,9 +410,7 @@ export type LiveFigures = Readonly<{
   /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
   changeWindow: HomeTrendingWindow;
-  /** The same move from the read alone: the stream's above can keep a trade that has left the window since. */
-  readChangeBps: number | null;
-  /** Nobody traded it for a day: its USD price only followed its quote, so no list ranks its move, and its line is the last one seen. */
+  /** Nobody traded it for a day: its USD price only followed its quote, so it shows no move, and its line is the last one seen. */
   quiet?: true;
   /** A full day's read of its curve counted no trade: a known zero, where a gap in the read is not. */
   untraded?: true;
@@ -358,6 +420,8 @@ export type LiveFigures = Readonly<{
   dexAsOfMs: number | null;
   dexTradeSides?: NonNullable<AppHomeCoin["dex_swaps"]>["sides"];
   tapeTrades?: TapeTrades;
+  /** The buys and sells of the very slices a rolled `volume` sums, none included. */
+  rolledTrades?: Readonly<{ buys: number; sells: number }>;
   /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
   liveTradeWindow: HomeTrendingWindow | null;
   holders: number | null;
@@ -370,6 +434,10 @@ export type LiveFigures = Readonly<{
   recentVolume?: LiveStat["recentVolume"];
   progressBps: number | null;
   asOfMs: number | null;
+  /** When the price itself was observed. A later figure without one moves `asOfMs` alone. */
+  priceAtMs: number | null;
+  /** `priceAtMs` is only the latest the price can be from (`capUndated`), so it never takes the place of a dated one elsewhere. */
+  priceUndated?: true | undefined;
   /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
   health?: TraderHealth;
 }>;
@@ -404,7 +472,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? String(Number(price.toPrecision(6))) : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "readChangeBps" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
+type Figures = Readonly<{ /** The day's move did not come with the market cap, so no other one may stand in for it. */ moveApart?: true }> & Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades" | "rolledTrades">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | null | undefined): Figures {
   if (!price || (price.fresh_until_ms === undefined && price.as_of_ms <= (row.price_as_of_ms ?? 0))) return figures;
@@ -412,7 +480,7 @@ function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | nul
   const priced = coinAtPrice(row as unknown as HomeCoin, price);
   // The price moves the cap with it: a newer price must never stand beside the read's older cap.
   const marketCapUsd = priced.mobile_market?.market_cap_usd ?? capFromPrice(row, priced.price_usd) ?? figures.marketCapUsd;
-  return { ...figures, priceUsd: priced.price_usd, marketCapUsd, changeBps: priced.change_24h_bps, asOfMs: price.as_of_ms };
+  return { ...figures, priceUsd: priced.price_usd, marketCapUsd, changeBps: priced.change_24h_bps, asOfMs: price.as_of_ms, priceAtMs: price.as_of_ms };
 }
 
 /** Circulating supply at `priceUsd`, to the cent; null without a supply or a price. */
@@ -430,25 +498,50 @@ function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics
   return {
     ...figures,
     marketCapUsd: cap ?? figures.marketCapUsd,
-    priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
+    ...pricedByCap(row, figures, cap, market.interval_end_ms),
     changeBps: market.change_24h_bps === null ? figures.changeBps : Number(market.change_24h_bps),
     asOfMs: market.interval_end_ms,
   };
 }
 
+/** The price a market cap observed at `atMs` gives, else the one known, with its own time. */
+function pricedByCap(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, capUsd: string | null | undefined, atMs: number, capUndated?: true): Pick<Figures, "priceUsd" | "priceAtMs" | "priceUndated"> {
+  const price = capUsd ? priceFromCap(row, capUsd) : null;
+  return price === null ? { priceUsd, priceAtMs } : { priceUsd: price, priceAtMs: atMs, ...(capUndated && { priceUndated: true }) };
+}
+
 /** A newer `coin_stats` frame updates the price-based figures. */
-function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined): Figures {
+function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined, nowMs = 0): Figures {
   if (!stat) return figures;
   const progressBps = currentProgress(row, stat, figures.progressBps);
   if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
-  const cap = stat.marketCapUsd;
-  return {
-    priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
-    marketCapUsd: cap ?? figures.marketCapUsd,
-    changeBps: stat.changeBps ?? figures.changeBps,
+  // The cap and the move are each as old as they say, and only a newer one takes the place of what is shown.
+  const readAt = figures.asOfMs ?? 0;
+  const [capAt, moveAt] = [stat.capAtMs ?? stat.atMs, stat.changeAtMs ?? stat.atMs];
+  const gone = capAt > readAt && stat.capGone;
+  const cap = capAt > readAt ? stat.marketCapUsd : null;
+  // A stat with a day window answers for its move: unknown there is unknown, not the older read's.
+  const moved = moveAt > readAt && (stat.windows["24h"] !== undefined || stat.changeBps !== null);
+  const next: Figures = {
+    ...pricedByCap(row, figures, cap, capAt, stat.capUndated),
+    ...(gone && { priceUsd: null }),
+    marketCapUsd: gone ? null : cap ?? figures.marketCapUsd,
+    changeBps: moved ? stat.changeBps : figures.changeBps,
     progressBps,
     asOfMs: stat.atMs,
   };
+  const shownAt = cap === null ? readAt : capAt;
+  if (next.marketCapUsd === null || next.changeBps === null || shownAt === (moved ? moveAt : readAt)) return next;
+  return { ...next, changeBps: next.priceAtMs === shownAt ? moveSinceDayOpen(row, next, nowMs) : null, moveApart: true };
+}
+
+/** The day's move at the price shown, as the coin's header measures it: from the exact opening price, and only for a price from inside that day. */
+function moveSinceDayOpen(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, nowMs: number): number | null {
+  const inputs = row.live_inputs;
+  if (!inputs?.open_24h_usd || row.change_24h_bps === null || priceAtMs === null) return null;
+  const from = row.change_24h_from_ms ?? row.activity.to_ms - HOME_WINDOW_MS["24h"];
+  const until = Math.min((row.change_24h_from_ms ?? Infinity) + HOME_WINDOW_MS["24h"], inputs.open_24h_until_ms ?? inputs.baselines_until_ms);
+  return priceAtMs >= from && Math.max(priceAtMs, nowMs) < until + OPEN_GRACE_MS ? changeBps(priceUsd, inputs.open_24h_usd) : null;
 }
 
 /** The read's close must still be the displayed price and inside the rolling minute. */
@@ -472,29 +565,28 @@ const SHORT_OPEN_GRACE_MS = 60_000;
  */
 function moveSinceOpen(row: AppHomeCoin, figures: Figures, window: HomeTrendingWindow, nowMs: number): number | null {
   const { activity } = row;
-  const pricedAt = figures.asOfMs ?? 0;
+  const pricedAt = figures.priceAtMs ?? 0;
   const until = activity.to_ms + (window === "5m" ? SHORT_OPEN_GRACE_MS : OPEN_GRACE_MS);
   const current = activity.window === window && pricedAt > activity.from_ms && Math.max(pricedAt, nowMs) < until;
   return current ? changeBps(figures.priceUsd, row.live_inputs?.open_window_usd ?? null) : null;
 }
 
-type WindowChange = Pick<LiveFigures, "changeBps" | "changeWindow" | "readChangeBps">;
+type WindowChange = Pick<LiveFigures, "changeBps" | "changeWindow">;
 
-/** The move over the picked window: the stream's, else the read's (`readChange`). `dayRead`: the 24 h move without the stream. */
-function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, dayRead: number | null): WindowChange {
+/** The move over the picked window: the stream's, else the read's (`readChange`). */
+function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): WindowChange {
   const window = live.window ?? "24h";
+  if (window === "24h" && figures.moveApart) return { changeBps: figures.changeBps, changeWindow: window };
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
   const streamed = streamedChange(live.stat, window, latest);
-  const read = readChange(row, figures, live, window);
-  const readBps = read.changeWindow === "24h" ? dayRead : read.changeBps;
-  if (streamed == null) return { ...read, readChangeBps: readBps };
-  return { changeBps: streamed, changeWindow: window, readChangeBps: read.changeWindow === window ? readBps : null };
+  const withdrawn = streamed === null && live.stat?.windows[window]?.withdrawn;
+  return streamed == null && !withdrawn ? readChange(row, figures, live, window) : { changeBps: streamed ?? null, changeWindow: window };
 }
 
 /** The read's comparison for the picked window, else the 24 h move labelled 24h. */
-function readChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, window: HomeTrendingWindow): Omit<WindowChange, "readChangeBps"> {
+function readChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, window: HomeTrendingWindow): WindowChange {
   const minute = window === "1m" ? minuteMove(row, figures, live) : null;
   if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
@@ -571,6 +663,7 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
     changeBps: row.change_24h_bps,
     progressBps: row.progress_bps,
     asOfMs: row.price_as_of_ms,
+    priceAtMs: row.price_as_of_ms,
   };
   // Socket-only rows lack supply and baselines. Their quote updates price independently
   // and must not date the old lane cap and move ahead of a newer pool observation.
@@ -578,11 +671,11 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   const priceOnly = !row.live_inputs && quoted !== figures;
   figures = withMetric(row, priceOnly ? figures : quoted, live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
-  figures = withStat(row, figures, live.stat);
-  const change = windowChange(row, figures, live, quoted.changeBps);
-  if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
+  figures = withStat(row, figures, live.stat, live.nowMs);
+  const change = windowChange(row, figures, live);
+  if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, priceAtMs: quoted.priceAtMs, priceUndated: undefined, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
   if (live.price === null && row.lifecycle === "migrated") {
-    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, changeBps: null, readChangeBps: null };
+    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, priceAtMs: null, changeBps: null };
   }
   return { ...figures, ...change };
 }
@@ -592,7 +685,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const figures = marketFigures(row, live);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  // The dollar move of a coin quiet for a day is its quote's drift: shown, but never ranked or drawn as its line.
+  // The dollar move of a coin quiet for a day is its quote's drift, so it is never shown, ranked or drawn as its line.
   // The first trade after a quiet day makes the move its own at once and for a day: a newer count of trades in a window inside
   // the day (DEX swaps or the tape) proves it, or a trade the read missed (`tradedAfterRead`).
   const since = tradedAfterRead(row, live, recentVolume);
@@ -669,7 +762,23 @@ function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeTrend
   return nowMs - tape.atMs < TAPE_TRADES_FRESH_MS ? tape : undefined;
 }
 
-function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"], sinceRead: number): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades" | "tradedSinceMs"> {
+/** The count of the slices a rolled volume sums, so the two are of the same trades. */
+function rolledTradesOf(flow: LiveStat["windows"][HomeTrendingWindow], nowMs: number | undefined) {
+  return flow?.rolled && flow.buckets ? rolledHomeLaneTrades(flow.buckets, nowMs ?? flow.atMs ?? 0) : null;
+}
+
+/** The rank's own figures while they are of the same activity as the read's and no older. */
+function activityRank(row: AppHomeCoin, rank: LiveInputs["rank"]): HomeRankRow | null {
+  return rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null;
+}
+
+/** Whether a rank's day is as new as the stream's and as complete. */
+function rankCovers(rank: NonNullable<LiveInputs["rank"]>, day: LiveStat["dayVolume"]): boolean {
+  return !day || (rank.dexClockMs !== null && rank.marketCheckpoint >= day.checkpoint && rank.dexClockMs >= day.atMs
+    && (rank.metrics.volume_complete || !day.complete));
+}
+
+function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"], sinceRead: number): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades" | "rolledTrades" | "tradedSinceMs"> {
   const window = live.window ?? HOME_DEFAULT_WINDOW;
   const rank = live.rank?.window === window ? live.rank : undefined;
   const sameWindow = row.activity.window === window;
@@ -679,18 +788,15 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
   const currentFlow = windowFlow(live.stat, window, row.activity.to_ms, live.nowMs);
   const newerDexRank = rankHasNewerDexRead(rank, dexRead) ? rank : undefined;
   const dexRank = dexRead ? newerDexRank : rankForLegacyVolume(rank, row, hasDexRead);
-  const rankCoversDayVolume = !dayVolume || (dexRank?.dexClockMs != null
-    && dexRank.marketCheckpoint >= dayVolume.checkpoint && dexRank.dexClockMs >= dayVolume.atMs
-    && (dexRank.metrics.volume_complete || !dayVolume.complete));
-  const volume = dexRank?.metrics.volume_source === "dex_volume" && rankCoversDayVolume
-    ? rankVolume(dexRank.metrics, window)
-    : activityWindowVolume(row, window, {
-      rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
-      currentFlow, dayVolume, hasDexRead, sameWindow, feedLive: live.feedLive !== false, nowMs: live.nowMs,
-    });
+  const ranked = dexRank?.metrics.volume_source === "dex_volume" && rankCovers(dexRank, dayVolume) ? dexRank : undefined;
+  const feedLive = live.feedLive !== false;
+  const volume = ranked
+    ? rankVolume(ranked.metrics, window)
+    : activityWindowVolume(row, window, { rank: activityRank(row, rank), currentFlow, dayVolume, hasDexRead, sameWindow, feedLive, nowMs: live.nowMs });
   // The stream's exact roll emptied a 1m or 5m window: the frame's trade tallies predate that and prove nothing now.
   const emptied = rolledEmpty(currentFlow, live.nowMs);
   const tape = emptied ? undefined : currentTapeTrades(row, live, window);
+  const rolledTrades = ranked || !feedLive ? null : rolledTradesOf(currentFlow, live.nowMs);
   const provenVolume = row.venue === "blast_curve" ? undefined : recentVolume;
   const traded = !emptied && ((tape && tape.buys + tape.sells > 0)
     || tradedIn(live.stat, provenVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0), sinceRead));
@@ -700,6 +806,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
     ...dex,
     tradedSinceMs: Math.max(sinceRead, live.stat?.tradedSinceMs ?? 0, tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
     tapeTrades: tape,
+    ...(rolledTrades && { rolledTrades }),
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
 }
@@ -843,7 +950,7 @@ function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][Ho
   if (rolledEmpty(flow, nowMs)) return noTradesVolume(window);
   // A slice still to leave holds a trade, even one worth $0 ("0" or "0.00").
   if (flow?.rolled && flow.volumeUsd != null && Number(flow.volumeUsd) === 0) return volumeFigure(window, { usd: "0", usd_complete: true }, "pool");
-  if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: false }, "pool");
+  if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: flow.priced === true }, "pool");
   // The roll is newer than any read: an older read's sum would bring back trades that have left the window.
   if (flow?.rolled) return volumeFigure(window, null);
   return undefined;

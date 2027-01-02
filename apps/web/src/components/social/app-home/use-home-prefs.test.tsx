@@ -144,9 +144,25 @@ test("Launches' switches hold when Home opens again without them in its URL, and
     assert.deepEqual([view.seen.held, view.seen.followed], [true, undefined], "the link's own board");
     assert.equal(tab.writes.length, writes);
     assert.equal(tab.stored().followed, true, "the saved choice stays");
-    await act(async () => view.restore({ ...view.seen, focus: true }));
-    assert.equal(view.seen.focus, true);
+    await act(async () => view.restore({ ...view.seen, view: "grid" }));
+    assert.equal(view.seen.view, "grid");
     assert.equal(tab.writes.length, writes, "nor does Back to a board a link opened replace it");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("Back brings the lists' switches, and leaves the phone's and the computer's own rows as they are now", async () => {
+  const tab = await freshTab("back-to-lists");
+  const { view } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    const left = { ...view.seen, held: true, positions: true };
+    await act(async () => view.update((now) => ({ ...now, phoneHidden: { new: ["links"] }, columns: ["movers", "new"] })));
+    await act(async () => view.restore(left));
+    for (const prefs of [view.seen, tab.stored()]) {
+      assert.deepEqual([prefs.held, prefs.positions, prefs.phoneHidden, prefs.columns], [true, true, { new: ["links"] }, ["movers", "new"]]);
+    }
   } finally {
     await tab.close();
   }
@@ -165,9 +181,9 @@ test("Display away from Home updates only density, preserving the route and late
   try {
     tab.dom.window.history.replaceState(null, "", "/vesting?tab=following");
     await act(async () => root.render(<Display />));
-    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", view: "grid", top: true });
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", view: "grid", top: false });
     await act(async () => setFocus(true));
-    assert.equal(tab.stored().top, true);
+    assert.equal(tab.stored().top, false);
     assert.deepEqual([tab.stored().focus, tab.stored().tab, tab.stored().view], [true, "trending", "grid"]);
     assert.equal(tab.dom.window.location.pathname + tab.dom.window.location.search, "/vesting?tab=following");
   } finally {

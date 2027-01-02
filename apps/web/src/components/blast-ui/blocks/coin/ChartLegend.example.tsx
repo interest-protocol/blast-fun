@@ -7,9 +7,9 @@ const events: DevEvents = [
   { timestamp_ms: 1797313383673, kind: "vest", digest: "A".repeat(43), schedule_id: "0x" + "1".repeat(64) },
   { timestamp_ms: 1797313000000, kind: "transfer", digest: "B".repeat(43), schedule_id: null },
 ];
-const hidden: LegendNote = { text: "Trades under $100 hidden", short: null, under: 100 };
-const since: LegendNote = { text: "Trades of $100 or more since Dec 3", short: "Since Dec 3", under: 100 };
-const every: LegendNote = { text: "Trades since 09:12", short: "Since 09:12", under: null };
+const hidden: LegendNote = { text: "Markers under $100 hidden", short: null, under: 100 };
+const since: LegendNote = { text: "Markers for trades of $100 or more since Dec 3", short: "Since Dec 3", under: 100 };
+const every: LegendNote = { text: "Markers since 09:12", short: "Since 09:12", under: null };
 
 const examples: KitExample[] = [
   { id: "coin-chart-legend", title: "Chart legend: dev vested and hidden small trades", frame: "both", render: () => <LegendExample signals={events} note={hidden} /> },

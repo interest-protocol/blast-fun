@@ -17,6 +17,7 @@ import {
   presetField,
   quoteErrorText,
   quoteRows,
+  sourceMax,
   transferState,
   usdBand,
 } from "./bridge-model.ts";
@@ -33,6 +34,11 @@ test("typed amounts become atoms; presets and the balance check keep gas back fo
     assert.deepEqual(parseBridgeAmount(input, ETH.decimals), { atoms: null, error: "Enter a positive number like 0.01. Code: bridge_amount_invalid." }, input);
   }
   assert.equal(parseBridgeAmount("0.01", ETH.decimals).atoms, 10_000_000_000_000_000n);
+  assert.deepEqual(parseBridgeAmount("1.", USDC.decimals), { atoms: null });
+  // Astra, 2026-12-31: Sui's limit on an amount stood on what Polygon sends, so 20 POL had no quote and no reason.
+  const max = presetField(20_000_000_000_000_000_000n, POL, "max");
+  assert.deepEqual([max, parseBridgeAmount(max, POL.decimals, sourceMax("polygon"))], ["19.7", { atoms: 19_700_000_000_000_000_000n }]);
+  assert.deepEqual(parseBridgeAmount(max, POL.decimals, sourceMax("solana")), { atoms: null, error: "Enter a smaller amount. Code: bridge_amount_too_large." });
 
   assert.equal(presetField(5_000_000n, USDC, "max"), "5");
   assert.equal(presetField(25n, { ...USDC, decimals: 8 }, "max"), "0.00000025");

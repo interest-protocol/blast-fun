@@ -1,31 +1,38 @@
+import { Fragment } from "react";
+
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { PhoneStage, StageSection } from "../phone/example-phone-stage.tsx";
-import styles from "./example-posts.module.css";
 import { thesisSamples } from "../../coin/example-theses.tsx";
 import { PostedThesis } from "../../coin/PostedThesis.tsx";
-import { LatestTrades, PostPlaceholders, PostRows, PostsFrame, PostsLoading, PostSurface, ThesesLoading } from "./PostsFrame.tsx";
+import { PhoneStage } from "../phone/example-phone-stage.tsx";
+import { feedTrades } from "./example-feed.tsx";
+import styles from "./example-posts.module.css";
+import { FeedTradesExample } from "./FeedTrades.example.client.tsx";
+import { LatestTrades, PostRows, PostsFrame, ThesesLoading } from "./PostsFrame.tsx";
+import { WriteThesisExample } from "./WriteThesis.example.client.tsx";
 
-/** People's theses over the trades still on their way. */
-const theses = (frame: "desktop" | "phone", grid: boolean) => (
-  <PostsFrame frame={frame} grid={grid} theses={<PostSurface frame={frame} grid={grid}><PostRows grid={grid}>{thesisSamples(true).map((sample) => <PostedThesis key={sample.thesis.id} {...sample} />)}</PostRows></PostSurface>}>
-    <PostPlaceholders count={2} grid={grid} label="Loading trades" />
+/** One feed: the writing line, then trades between people's theses. */
+const feed = (frame: "desktop" | "phone", grid: boolean) => (
+  <PostsFrame frame={frame} grid={grid} waiting={2} write={<WriteThesisExample frame={frame} grid={grid} />}>
+    <PostRows grid={grid}>
+      {thesisSamples(true).map((sample, index) => <Fragment key={sample.thesis.id}>
+        {index < 2 && <FeedTradesExample grid={grid} rows={feedTrades(frame).slice(index * 2)} />}
+        <PostedThesis {...sample} />
+      </Fragment>)}
+    </PostRows>
   </PostsFrame>
+);
+const loading = (frame: "desktop" | "phone", grid: boolean) => (
+  <PostsFrame frame={frame} grid={grid} write={<WriteThesisExample frame={frame} grid={grid} />}><ThesesLoading grid={grid} /></PostsFrame>
 );
 
 const examples: KitExample[] = [
-  { id: "posts-frame-desktop", title: "The Theses tab before its code: rows", frame: "desktop", height: 1100,
-    render: () => <div className={styles.desk}><PostsLoading frame="desktop" view="list" /></div> },
-  { id: "posts-frame-desktop-grid", title: "The Theses tab before its code: cards", frame: "desktop", height: 700,
-    render: () => <div className={styles.wide}><PostsLoading frame="desktop" view="grid" /></div> },
-  { id: "posts-frame-phone", title: "The Theses tab before its code (phone)", frame: "phone", height: 844,
-    render: () => <PhoneStage><StageSection><PostsLoading frame="phone" /></StageSection></PhoneStage> },
-  { id: "posts-frame-theses", title: "Theses over the latest trades", frame: "desktop", height: 1200, render: () => <div className={styles.wide}>{theses("desktop", false)}</div> },
-  { id: "posts-frame-theses-loading", title: "Theses on their way", frame: "desktop", height: 600, render: () => <div className={styles.wide}><ThesesLoading frame="desktop" grid={false} /></div> },
-  { id: "posts-frame-trades", title: "Over the trades", frame: "both", render: () => <LatestTrades level={3} /> },
-  { id: "posts-frame-theses-grid", title: "Theses as cards of one height", frame: "desktop", height: 900, render: () => <div className={styles.wide}>{theses("desktop", true)}</div> },
-  { id: "posts-frame-theses-phone", title: "Theses over the latest trades (phone)", frame: "phone", height: 844, render: () => <PhoneStage><StageSection>{theses("phone", false)}</StageSection></PhoneStage> },
-  { id: "posts-frame-more", title: "Loading more alone in the tab's frame", frame: "desktop", height: 500,
-    render: () => <div className={styles.wide}><PostsFrame frame="desktop" grid more={<PostPlaceholders count={2} grid label="Loading more trades" />}>{null}</PostsFrame></div> },
+  { id: "posts-frame-feed", title: "Theses and trades in one feed", frame: "desktop", height: 1200, render: () => <div className={styles.wide}>{feed("desktop", false)}</div> },
+  { id: "posts-frame-feed-grid", title: "Theses and trades as cards of one height", frame: "desktop", height: 900, render: () => <div className={styles.wide}>{feed("desktop", true)}</div> },
+  { id: "posts-frame-feed-phone", title: "Theses and trades in one feed (phone)", frame: "phone", height: 844, render: () => <PhoneStage>{feed("phone", false)}</PhoneStage> },
+  { id: "posts-frame-loading", title: "The feed on its way: rows", frame: "desktop", height: 900, render: () => <div className={styles.wide}>{loading("desktop", false)}</div> },
+  { id: "posts-frame-loading-grid", title: "The feed on its way: cards", frame: "desktop", height: 700, render: () => <div className={styles.wide}>{loading("desktop", true)}</div> },
+  { id: "posts-frame-loading-phone", title: "The feed on its way (phone)", frame: "phone", height: 844, render: () => <PhoneStage>{loading("phone", false)}</PhoneStage> },
+  { id: "posts-frame-trades", title: "Over an author's own trades", frame: "both", render: () => <LatestTrades /> },
 ];
 
 export default examples;

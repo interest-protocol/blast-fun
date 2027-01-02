@@ -7,6 +7,7 @@ import { LAUNCHES_WINDOW } from "#web/components/social/app-home/app-home-model.
 
 import { readAppHomeFromBackend } from "./launches-read.ts";
 import { sharedPageRead } from "./private-page-read.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /** Ours: no visitor waits for this read, so it may take longer than the strict page's one second. */
 const SHARED_READ_BUDGET_MS = 5_000;
@@ -41,8 +42,8 @@ export async function readSharedHomeBoard(nowMs: number): Promise<SharedBoard> {
   }
   const kept = await keptBoard().catch(() => null);
   // An older build may have kept it.
-  const checked = appHomeSchema.safeParse(kept?.home);
-  const region = kept && checked.success ? { home: checked.data, readAtMs: kept.readAtMs } : null;
+  const checked = parseSocialResponse(appHomeSchema, kept?.home);
+  const region = kept && checked ? { home: checked.data, readAtMs: kept.readAtMs } : null;
   if (!newest || (region && region.readAtMs > newest.readAtMs)) return region ?? read;
   return newest;
 }

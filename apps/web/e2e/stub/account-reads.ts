@@ -10,6 +10,7 @@ import { homeChartTradesPageSchema } from "@blast/core/modules/social/contracts/
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { COINS, VIEWER } from "./board.ts";
+import { BUSY_PEOPLE } from "./coin-market.ts";
 import { checked } from "./reads.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
@@ -91,7 +92,18 @@ export const accountRoutes: Route[] = [
       : json(checked(creatorCommitmentSchema, { account_commitment: "a".repeat(64) }))),
   },
   { method: "GET", path: "/api/social/me/creator-earnings", handle: signedIn(() => json(checked(creatorEarningsSchema, { earnings: [], vestings: [], next_cursor: null }))) },
-  { method: "GET", path: SMART_MONEY_PATH, handle: () => json({ asOfMs: Date.now(), checkpoint: "100", wallets: [], trades: [], next: null } satisfies SmartMoneyPage) },
+  // Two of the busy chart's traders are Smart Money, and each of its people shows their one wallet.
+  {
+    method: "GET", path: SMART_MONEY_PATH, handle({ url }) {
+      const callsign = url.searchParams.get("callsign"), people = [...BUSY_PEOPLE];
+      const accountWallets = people.flatMap(([wallet, person]) => person.callsign === callsign ? [wallet] : []);
+      const wallets = url.searchParams.has("leaderboard") ? [people[4]!, people[8]!].map(([wallet]) => ({ wallet, callsign: null, avatarUrl: null, smart: true, realizedUsd: "900.00", buys: 9, sells: 9, wins: 7, losses: 2 })) : [];
+      return json({
+        asOfMs: Date.now(), checkpoint: "100", wallets, trades: [], next: null,
+        ...(accountWallets.length && { accountWallets }),
+      } satisfies SmartMoneyPage);
+    },
+  },
   // A wallet that launched nothing and has nothing to claim.
   ...["launch-rewards", "launches"].map((kind): Route => ({
     method: "GET", path: `/internal/public-read/api/v1/${kind === "launches" ? "" : "market/"}wallets/:address/${kind}`,

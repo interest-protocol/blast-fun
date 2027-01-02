@@ -19,7 +19,7 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.deepEqual(await response.json(), {
       [traderProfileKey(before)]: null,
-      [traderProfileKey(after)]: { callsign: "late", avatarUrl: null },
+      [traderProfileKey(after)]: { callsign: "late", avatarUrl: null, sharesPortfolio: true },
       [traderProfileKey(privateTrader)]: null,
       [traderProfileKey(unlinked)]: null,
     });
@@ -33,7 +33,7 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     const maya = await one(tradeId(23));
     assert.equal(maya.status, 200);
     assert.equal(maya.headers.get("cache-control"), "public, s-maxage=10", "shared ten seconds, so one fill costs the origin one read");
-    assert.deepEqual(await maya.json(), { callsign: "maya", avatarUrl: null });
+    assert.deepEqual(await maya.json(), { callsign: "maya", avatarUrl: null }, "a shared answer says who, not whether they show their portfolio");
     // The rule at the trade's own time, which the trade decides and no caller can move: late shares
     // from a second before now, and this trade of theirs is two minutes old.
     assert.equal(await (await one(tradeId(21))).json(), null, "a trade from before its trader began sharing");
@@ -66,10 +66,37 @@ test("trader profiles enforce event-time public naming on replica and uncached r
       assert.match(bad.headers.get("cache-control") ?? "", /no-store/, path);
     }
 
+    // Two people of whom one blocked the other are nobody to each other here, where names stand beside holdings and profit.
+    const maya5 = { address: activityWallets.public, timestampMs: now - 5 * 60_000 };
+    const as = async (name: string | null, traders = [maya5, after], authorization = name && fixture.bearer(name)) => {
+      const answer = await fixture.routes().TRADER_PROFILES(new Request(activityOrigin + traderProfilesPath(traders), { headers: { "x-forwarded-for": "203.0.113.93", ...(authorization && { authorization }) } }), testClient("203.0.113.93"));
+      assert.equal(answer.headers.get("cache-control"), "private, no-store");
+      return { status: answer.status, body: await answer.json() as Record<string, { callsign: string } | null> };
+    };
+    const names = async (name: string | null) => { const { body } = await as(name); return [maya5, after].map((trader) => body[traderProfileKey(trader)]?.callsign ?? null); };
+    for (const [blocker, blocked] of [[4, 1], [1, 4]] as const) {
+      await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [accountId(blocker), accountId(blocked)]);
+      assert.deepEqual(await names("solo"), [null, "late"], `${blocker} blocked ${blocked}`);
+      assert.deepEqual(await names("late"), ["maya", "late"], "a block is between those two");
+      assert.deepEqual(await names(null), ["maya", "late"], "and a visitor has none");
+      assert.equal((await as("solo", [maya5], "Bearer gone")).status, 401, "a session that does not check out is not a visitor's");
+      await admin.query("DELETE FROM social_account_blocks");
+    }
+    assert.deepEqual(await names("solo"), ["maya", "late"]);
+    await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [accountId(4), accountId(1)]);
+    await admin.query("REVOKE SELECT ON social_account_blocks FROM blast_web");
+    const unread = await as("solo");
+    assert.ok(unread.status >= 500 && !JSON.stringify(unread.body).includes("maya"), "while blocks can't be read nobody is named");
+    await admin.query("GRANT SELECT ON social_account_blocks TO blast_web");
+    await admin.query("DELETE FROM social_account_blocks");
+
     await admin.query("UPDATE social_account_wallets SET verified_at = to_timestamp($1::numeric / 1000) WHERE address = $2", [now - 999.5, after.address]);
     assert.deepEqual(await (await read([after])).json(), { [traderProfileKey(after)]: null });
     const linked = { ...after, timestampMs: now - 999 };
-    assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null } });
+    assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null, sharesPortfolio: true } });
+    // Trading in the open is one choice and showing a portfolio another: the name stays, and says that it is for the trade alone.
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accountId(3)]);
+    assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null, sharesPortfolio: false } });
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accountId(3)]);
     assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: null });
     // A coin page asks about its dev as of a few minutes ago: an account that is not public now is unnamed at every time.

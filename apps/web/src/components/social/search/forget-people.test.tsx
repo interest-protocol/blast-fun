@@ -23,12 +23,15 @@ test("a page erases the people an older version kept, and again when a tab still
   await act(async () => root.render(<ForgetPeople />));
   t.after(() => act(async () => root.unmount()));
   assert.deepEqual(kept(), [null, JSON.stringify([SNOW])]);
-  for (const [written, left] of [[[SNOW, KAI], [SNOW]], [[{ ...KAI, key: "c:kai" }, SNOW], [SNOW]], [[{ key: "c:kai", name: "Kai" }], []], ["kai", []], [[SNOW], [SNOW]]] as const) {
+  for (const [written, left] of [[[SNOW, KAI], [SNOW]], [[{ ...KAI, key: "c:kai" }, SNOW], [SNOW]], [[{ key: "c:kai", name: "Kai" }], []], [[null, { key: { toString: 1 } }, KAI, SNOW], [SNOW]], ["kai", []], [[SNOW], [SNOW]]] as const) {
     olderTabWrites(JSON.stringify(written));
-    window.dispatchEvent(new window.Event("storage"));
+    window.dispatchEvent(new window.StorageEvent("storage", { key: PICKS_KEY }));
     assert.deepEqual(kept(), [null, JSON.stringify(left)]);
   }
   olderTabWrites("kai");
-  window.dispatchEvent(new window.Event("storage"));
+  window.dispatchEvent(new window.StorageEvent("storage", { key: PICKS_KEY }));
   assert.deepEqual(kept(), [null, "[]"], "what can't be read goes too");
+  const read = t.mock.method(window.Storage.prototype, "getItem");
+  window.dispatchEvent(new window.StorageEvent("storage", { key: "blast.other" }));
+  assert.equal(read.mock.callCount(), 0, "another key's change is no news");
 });

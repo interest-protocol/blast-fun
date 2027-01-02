@@ -5,9 +5,9 @@ import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 
-import type { FactsRow, HomeReadContext } from "./coins.ts";
+import { isFillingCurve, type FactsRow, type HomeReadContext } from "./coins.ts";
 import { readDexVolumes, recentVolumeOf } from "./dex-volume.ts";
-import { liquidityOf, readTrackedLiquidity, trackedLiquidityOf } from "./pool-liquidity.ts";
+import { curveLiquidityOf, liquidityOf, readTrackedLiquidity, trackedLiquidityOf } from "./pool-liquidity.ts";
 import type { HomeBounds } from "./sql.ts";
 
 // One bounded batch for the displayed rows. Match the exact pool, and never jump past the
@@ -82,13 +82,16 @@ export async function readAppHomeMetrics(
     optionalWithinBudget("app_home_volume_5m", () => readDexVolumes(db, coins, "5m", bounds, kinds), 1_000, undefined),
     readTrackedLiquidity(coins, trackedPoolMarket),
   ]);
+  const curves = new Map(coins.filter(isFillingCurve).map((row) => [row.coin_type, row]));
   return (coin: AppHomeCoin) => {
     const row = observations?.get(coin.coin_type);
+    const curve = curveLiquidityOf(curves.get(coin.coin_type), marketClockMs);
     const pool = (row && liquidityOf(coin, row, marketClockMs)) ?? trackedLiquidityOf(tracked?.[coin.coin_type], coin.pool_key);
     const recent = volumes?.get(coin.coin_type);
     return {
       ...(row && holderFields(row, marketCheckpoint, marketClockMs)),
       ...(pool && { pool_liquidity: pool }),
+      ...(curve && { curve_liquidity: curve }),
       ...(recent && { volume_5m: recentVolumeOf(recent) }),
     };
   };

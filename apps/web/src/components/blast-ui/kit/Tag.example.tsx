@@ -3,7 +3,7 @@ import type { KitExample } from "./catalog/example.ts";
 import styles from "./Tag.example.module.css";
 import { sampleWallet } from "../example-coins.ts";
 import { CopyControl } from "./CopyControl.tsx";
-import { BlastTag, HotTag, Tag, TagButton, VerifiedMark } from "./Tag.tsx";
+import { BlastTag, CautionMark, HotTag, Tag, TagButton, VerifiedMark } from "./Tag.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "./KitPopover.tsx";
 
 /** The desktop rich row's second line (price, age, links), so the first line sits where the board's does. */
@@ -132,6 +132,20 @@ const examples: KitExample[] = [
             </span>
           </span>
         </div>
+      </div>
+    ),
+  },
+  {
+    // Hung in front of a column's figure with its tip, and after a figure that starts its line.
+    // Only desktop rows link the mark: on a phone it is a plain sign inside the row's own link.
+    id: "tag-caution-mark",
+    title: "Caution mark on a market cap: before the figure, and inline",
+    frame: "desktop",
+    height: 80,
+    render: () => (
+      <div className={styles.row}>
+        <b className={clsx("num", styles.figure)}><CautionMark href="#brrr" say="Only $144 is behind this market cap" />$3M</b>
+        <b className="num">$3M<CautionMark inline say="Only $144 is behind this market cap" /></b>
       </div>
     ),
   },

@@ -8,12 +8,16 @@ import { Children, useId, useState, type ChangeEvent, type ReactNode } from "rea
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { SlidersIcon } from "../../../Icons.tsx";
+import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
+import { FollowingIcon, PeopleIcon, PieIcon, SlidersIcon, TrendIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuRadioGroup, KitMenuRadioItem, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
+import { filterName } from "../filter-name.ts";
+import { FiltersOn, type FilterOn } from "../FiltersOn.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
+import { COLUMN_WORD, isStage, LAUNCH_COLUMNS, NO_PARTS, type ColumnList, type ColumnPart, type LaunchColumn } from "../launch-columns.ts";
 import { StageIcon } from "../StageIcon.tsx";
 import { boxText, capRangeError } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
@@ -24,7 +28,7 @@ import styles from "./DesktopLane.module.css";
  * the lane only draws and edits them.
  */
 export type DesktopLaneFilter = Readonly<{
-  /** Launched within, minutes: 5, 15, 60 or 1440 (New). */
+  /** Launched within, minutes. */
   age?: number;
   /** Market cap bounds as typed ("5K", "1.2M"); digits, a dot and K/M/B only. */
   mcMin?: string;
@@ -35,8 +39,10 @@ export type DesktopLaneFilter = Readonly<{
   devMax?: number;
   /** Bonding progress at least, percent (Graduating). */
   progress?: number;
-  /** Volume in the last hour at least, dollars. */
-  volume1h?: number;
+  /** Volume over 24 hours at least, dollars. */
+  volume?: number;
+  /** Liquidity at least, dollars. */
+  liquidity?: number;
   /** Top 10 holders' share at most, percent (Graduating). */
   top10Max?: number;
   /** Last trade within, minutes (Graduated). */
@@ -45,7 +51,8 @@ export type DesktopLaneFilter = Readonly<{
   verified?: boolean;
 }>;
 
-export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume1h" | "top10Max" | "lastTrade";
+export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume" | "liquidity" | "top10Max" | "lastTrade";
+export type LaneFilterName = ChipField | "marketCap" | "verified";
 type FilterGroup = Readonly<{ field: ChipField; label: string; options: readonly (readonly [number, string])[] }> | "marketCap";
 
 /** Each lane filters on what it is for, in the board's order. */
@@ -53,19 +60,25 @@ const GROUPS: Record<DesktopLaneKey, readonly FilterGroup[]> = {
   new: [
     { field: "age", label: "Launched within", options: [[5, "5m"], [15, "15m"], [60, "1h"], [1440, "24h"]] },
     "marketCap",
+    { field: "volume", label: "Volume 24h", options: [[100, "$100+"], [1000, "$1K+"], [5000, "$5K+"]] },
+    { field: "liquidity", label: "Liquidity", options: [[500, "$500+"], [1000, "$1K+"], [5000, "$5K+"]] },
     { field: "holders", label: "Holders", options: [[25, "25+"], [50, "50+"], [100, "100+"]] },
     { field: "devMax", label: "Dev max", options: [[5, "5%"], [10, "10%"], [20, "20%"]] },
   ],
   graduating: [
     { field: "progress", label: "Bonding progress", options: [[50, "50%+"], [75, "75%+"], [90, "90%+"]] },
+    { field: "age", label: "Launched within", options: [[60, "1h"], [1440, "24h"], [10080, "7d"]] },
     "marketCap",
-    { field: "volume1h", label: "Volume 1h", options: [[1000, "$1K+"], [5000, "$5K+"], [20000, "$20K+"]] },
+    { field: "volume", label: "Volume 24h", options: [[1000, "$1K+"], [5000, "$5K+"], [20000, "$20K+"]] },
+    { field: "liquidity", label: "Liquidity", options: [[1000, "$1K+"], [5000, "$5K+"], [10000, "$10K+"]] },
     { field: "holders", label: "Holders", options: [[50, "50+"], [100, "100+"], [250, "250+"]] },
     { field: "top10Max", label: "Top 10 max", options: [[20, "20%"], [30, "30%"], [50, "50%"]] },
   ],
   graduated: [
+    { field: "age", label: "Launched within", options: [[1440, "24h"], [10080, "7d"], [43200, "30d"]] },
     "marketCap",
-    { field: "volume1h", label: "Volume 1h", options: [[5000, "$5K+"], [25000, "$25K+"], [100000, "$100K+"]] },
+    { field: "volume", label: "Volume 24h", options: [[5000, "$5K+"], [25000, "$25K+"], [100000, "$100K+"]] },
+    { field: "liquidity", label: "Liquidity", options: [[10000, "$10K+"], [50000, "$50K+"], [100000, "$100K+"]] },
     { field: "holders", label: "Holders", options: [[250, "250+"], [500, "500+"], [1000, "1K+"]] },
     { field: "lastTrade", label: "Last trade", options: [[1, "1m"], [5, "5m"], [60, "1h"]] },
   ],
@@ -78,51 +91,85 @@ const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
 };
 
 export type DesktopLaneProps = Readonly<{
-  lane: DesktopLaneKey;
-  /** The lane's one-word title: "New", "Bonding", "Graduated". */
-  title: string;
-  filter: DesktopLaneFilter;
-  /** The lane's whole filter after a change, and which of its fields the trader changed. */
-  onFilterChange: (next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]) => void;
-  /** The Filters popover, when the screen controls it (one lane popover open at a time). */
-  filtersOpen?: boolean;
-  onFiltersOpenChange?: (open: boolean) => void;
-  /** Counts coins landing in this lane; each new count glows the title once. */
-  arrival?: number;
+  lane: LaunchColumn;
+  /** Puts another list in this column, from its name. Left out, the name is only a title. */
+  pick?: ColumnPick;
+  /** What the two figures at the end of every row are; null where a row has none. */
+  figures?: "MCap · 24h" | "Worth · Gain" | "Worth · 24h" | null;
+  /** What the rows leave out (`ColumnParts`). */
+  hidden?: readonly ColumnPart[];
+  /** The Filters button and popover of one of Blast's stages (`LaneFiltersPopover`), a list's own (`ColumnPartsPopover`), or Live's All and Following. */
+  filters?: ReactNode;
+  /** Those that are on, under the title (`FiltersOn`). */
+  filtersOn?: readonly FilterOn[];
   /** More rows are on their way: the spinner row closes the lane. */
   loading?: boolean;
-  /** Filter rows the screen cannot apply: left out of the popover. */
-  hidden?: readonly ChipField[];
   empty: ReactNode;
   notice?: ReactNode;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the stage’s empty state. */
   children?: ReactNode;
 }>;
 
+export type ColumnPick = Readonly<{
+  onPick: (column: LaunchColumn) => void;
+  /** Trades places with the column before or after it. Left out at that end of the board. */
+  onLeft?: () => void;
+  onRight?: () => void;
+  /** Takes the column off the board; left out for the only one. */
+  onRemove?: () => void;
+  /** Back to New, Bonding and Graduated; left out while the columns are those. */
+  onReset?: () => void;
+}>;
+
+const LIST_ICON: Readonly<Record<ColumnList, ReactNode>> = {
+  movers: <TrendIcon size={18} />, holders: <PeopleIcon size={18} />, following: <FollowingIcon size={18} />, positions: <PieIcon size={18} />, live: <i aria-hidden="true" className={styles.dot} />,
+};
+
+/** The column's name, which opens the lists that can take its place, and what else can be done with the column. */
+function ColumnName({ lane, pick: { onPick, onLeft, onRight, onRemove, onReset } }: Readonly<{ lane: LaunchColumn; pick: ColumnPick }>) {
+  const title = COLUMN_WORD[lane];
+  return <KitMenu>
+    <KitMenuTrigger render={<DisclosureButton aria-label={`${title}, change this column`} size="sm" variant="heading">{title}</DisclosureButton>} />
+    <KitMenuPopup aria-label={`Change ${title}`} className={kitSlots.accountMenu} placement="below-start">
+      <KitMenuRadioGroup label="Show in this column" onValueChange={onPick} value={lane}>
+        {LAUNCH_COLUMNS.map((column) => <KitMenuRadioItem key={column} value={column}>{COLUMN_WORD[column]}</KitMenuRadioItem>)}
+      </KitMenuRadioGroup>
+      {(onLeft || onRight || onRemove || onReset) && <KitMenuSeparator />}
+      {onLeft && <KitMenuItem onClick={onLeft}>Move left</KitMenuItem>}
+      {onRight && <KitMenuItem onClick={onRight}>Move right</KitMenuItem>}
+      {onRemove && <KitMenuItem onClick={onRemove}>Remove column</KitMenuItem>}
+      {onReset && <KitMenuItem onClick={onReset}>Back to Blast’s columns</KitMenuItem>}
+    </KitMenuPopup>
+  </KitMenu>;
+}
 
 /**
- * One desktop Home lane: the stage heading with its Filters button, then the rows. The title
- * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
+ * One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows. The
+ * filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, notice, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, pick, figures = "MCap · 24h", hidden = NO_PARTS, filters, filtersOn = [], loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
+  const title = COLUMN_WORD[lane];
   const empty = Children.toArray(children).length === 0;
+  const left = new Set(hidden);
+  const legend = figures?.split(" · ").filter((_, at) => !left.has(at ? "change" : "cap")).join(" · ");
   return (
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
     // name the chart's room before the lane runs out, and drops the chart under 366px.
     // `k-card m list` is the board's module surface at its 4px padding: 8px would move every
     // row-level container query by that much and cost the third lane its 1220px window.
-    <div className={clsx("lane-col k-card m list", styles.lane)}>
+    <div className={clsx("lane-col k-card m list", styles.lane)} data-hide={hidden.length ? hidden.join(" ") : undefined}>
       <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
-        <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
-          <StageIcon stage={lane} />
-          {title}
+        <h3 className={clsx("lane-h", styles.title)} data-lane-sign={lane}>
+          {isStage(lane) ? <StageIcon stage={lane} /> : LIST_ICON[lane]}
+          {pick ? <ColumnName lane={lane} pick={pick} /> : title}
         </h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
-            row already speaks "market cap" and "24 hours" in its own label, so saying it again here
+            row already speaks its figures by name in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
-        <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>MCap · 24h</span>
-        <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
+        {legend && <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>{legend}</span>}
+        {filters}
       </div>
+      <FiltersOn className={styles.on} filters={filtersOn} />
       {notice}
       {empty && !loading ? (typeof emptyLine === "string" ? <HomeEmpty title={emptyLine} /> : emptyLine) : null}
       {children}
@@ -133,7 +180,18 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
   );
 }
 
-export type LaneFiltersPopoverProps = Pick<DesktopLaneProps, "lane" | "title" | "filter" | "onFilterChange" | "hidden"> & Readonly<{
+export type LaneFiltersPopoverProps = Readonly<{
+  lane: DesktopLaneKey;
+  filter: DesktopLaneFilter;
+  /** The lane's whole filter after a change, and which of its fields the trader changed. */
+  onFilterChange: (next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]) => void;
+  /** Filter rows the screen cannot apply: left out of the popover. */
+  hidden?: readonly ChipField[];
+  /** The filters picked but not applied: each says so in its name. */
+  notApplied?: ReadonlySet<LaneFilterName>;
+  /** What the rows show (`ColumnParts`), under the filters. */
+  parts?: ReactNode;
+  /** Controlled, so one lane's popover is open at a time. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /**
@@ -144,7 +202,8 @@ export type LaneFiltersPopoverProps = Pick<DesktopLaneProps, "lane" | "title" | 
 }>;
 
 /** A lane's Filters button and popover: the same filters from the lane's title or the tabs row. */
-export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden = [], open, onOpenChange, place }: LaneFiltersPopoverProps) {
+export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], notApplied, parts, open, onOpenChange, place }: LaneFiltersPopoverProps) {
+  const title = COLUMN_WORD[lane];
   const on = isFilterOn(filter);
   const label = `Filters for ${title}${on ? ", on" : ""}`;
   return (
@@ -153,8 +212,9 @@ export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden
         <KitPopoverTrigger render={place === "lane"
           ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><SlidersIcon /></IconButton>
           : <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters"><SlidersIcon /></IconButton>} />
-        <KitPopoverPopup aria-label={`Filters for ${title}`} className={kitSlots.lanePopup}>
-          <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
+        <KitPopoverPopup aria-label={`Filters for ${title}`} className={clsx(kitSlots.lanePopup, styles.panel)}>
+          <LaneFilters filter={filter} hidden={hidden} lane={lane} notApplied={notApplied} on={on} onChange={onFilterChange} />
+          {parts && <div className={styles.show}>{parts}</div>}
         </KitPopoverPopup>
       </KitPopover>
     </div>
@@ -166,14 +226,15 @@ export function isFilterOn(filter: DesktopLaneFilter): boolean {
   return Object.values(filter).some((value) => value !== undefined && value !== "" && value !== false);
 }
 
-type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: DesktopLaneProps["onFilterChange"] }>;
+type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; notApplied?: ReadonlySet<LaneFilterName>; on: boolean; onChange: LaneFiltersPopoverProps["onFilterChange"] }>;
 
 /** Input that puts outside text in the box at once. An IME's commit ("insertFromComposition") is typing. */
 const PASTE_INPUT = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
 
 /** The popover's body: preset chips (press again to clear), the market cap range and Verified. */
-function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
+function LaneFilters({ lane, filter, hidden, notApplied, on, onChange }: LaneFiltersProps) {
   const id = useId();
+  const named = (name: LaneFilterName, label: string) => filterName(label, notApplied?.has(name));
   // What the trader is typing in a market cap box: kept as typed ("1.", "10004") while the box has
   // focus, since the saved filter reads it back in short ("1", "10K"). Leaving the box shows the filter.
   const [typing, setTyping] = useState<Partial<Record<CapBox, string>>>({});
@@ -193,7 +254,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       const text = boxText(decimalText(event), PASTE_INPUT.has(inputType));
       const shown = text ?? before;
       // The caret stays where the trader is typing, not at the end of the rewritten text.
-      if (shown !== input.value) keepCaret(input, (input.selectionStart ?? input.value.length) - (input.value.length - shown.length), shown);
+      if (shown !== input.value) keepCaret(input, input.value.length - (input.selectionStart ?? input.value.length));
       if (text === null) return;
       setTyping((now) => ({ ...now, [box]: text }));
       const patch = { ...draft, [box]: text };
@@ -214,7 +275,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         if (group === "marketCap") {
           return (
             <div className="lane-fg" key="mc">
-              <span className="k-flabel" id={`${id}-mc`}>Market cap</span>
+              <span className="k-flabel" id={`${id}-mc`}>{named("marketCap", "Market cap")}</span>
               <div aria-labelledby={`${id}-mc`} className="lane-mc" role="group">
                 <FieldBox element="div" num size="sm">
                   <span>$</span>
@@ -233,7 +294,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         const labelId = `${id}-${group.field}`;
         return (
           <div className="lane-fg" key={group.field}>
-            <span className="k-flabel" id={labelId}>{group.label}</span>
+            <span className="k-flabel" id={labelId}>{named(group.field, group.label)}</span>
             <div aria-labelledby={labelId} className="lane-chips" role="group">
               {group.options.map(([value, label]) => {
                 const pressed = filter[group.field] === value;
@@ -246,7 +307,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         );
       })}
       <div className="flt-ver">
-        <span><span className="flt-t" id={`${id}-ver`}>Verified</span></span>
+        <span><span className="flt-t" id={`${id}-ver`}>{named("verified", "Verified")}</span></span>
         <Switch aria-labelledby={`${id}-ver`} checked={filter.verified ?? false} onCheckedChange={(verified) => set({ verified })} />
       </div>
       <div className={clsx("k-actions", styles.actions)}>

@@ -261,3 +261,40 @@ for (const native of [true, false]) test(`only automatic ranges can open closer 
     }
   }
 });
+
+test("the first pool read and the interactive chart both open on saved one-second candles", async t => {
+  const { savedPoolControls } = await import("./chart-preferences.ts");
+  const key = "blast.coin-chart.controls";
+  dom.window.history.replaceState(null, "", "/coin/x");
+  dom.window.localStorage.setItem(key, "range=365d&seconds=1s");
+  t.after(() => dom.window.localStorage.removeItem(key));
+  const live = { range: "live", interval: "1s" };
+  const initial = { range: "all", interval: "15m" } as const;
+  assert.deepEqual(savedPoolControls("pool", initial).controls, live);
+  const chart = harness(t, true, "pool");
+  await chart.render(initial, false);
+  assert.deepEqual(chart.hooks.controls.controls, live);
+});
+
+for (const native of [true, false]) test(`seconds exit to overview or a saved manual candle on ${native ? "launch" : "pool"} charts`, async t => {
+  const key = "blast.coin-chart.controls";
+  dom.window.history.replaceState(null, "", "/coin/x");
+  dom.window.localStorage.removeItem(key);
+  t.after(() => dom.window.localStorage.removeItem(key));
+  const chart = harness(t, native);
+  const initial = { range: "all", interval: "4h" } as const;
+  await chart.render(initial);
+  const press = async (choice: ChartControls, exact = true) => act(async () => { chart.hooks.controls.commit(choice, true, undefined, exact); });
+  const all = { range: "all", interval: "15m" } as const;
+  for (const viaDay of [false, true]) {
+    await press({ range: "all", interval: "30s" });
+    if (viaDay) await press({ range: "24h", interval: "5m" });
+    await press(all, false);
+    assert.deepEqual(chart.hooks.controls.controls, initial);
+    assert.equal(new URLSearchParams(dom.window.localStorage.getItem(key)!).has("seconds"), false);
+  }
+  await press({ range: "365d", interval: "1d" });
+  await press({ range: "all", interval: "15s" });
+  await press({ range: "all", interval: "1m" });
+  assert.deepEqual(coinChoice(dom.window.localStorage.getItem(key)!, "blast_curve:0xcoin"), { range: "all", interval: "1m" });
+});

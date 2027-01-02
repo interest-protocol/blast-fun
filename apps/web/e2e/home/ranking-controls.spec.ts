@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Page } from "playwright-core";
 
 import { eventually, openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
@@ -140,6 +141,42 @@ test("phone: new coins wait behind a pill, so no Buy moves to another coin under
   await pill.waitFor({ state: "detached" });
 });
 
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: a filter that is on stands over its list and one press turns it off`, async (t) => {
+    const { page } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    if (frame === "desktop") await waitForDesktopToolbar(page);
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.searchParams.has("new_age_minutes")) asked.push(url.search);
+    });
+    const on = (list: string) => page.getByRole("tabpanel", { name: list }).getByRole("group", { name: "Filters that are on" });
+    await page.getByRole("button", { name: frame === "phone" ? /^New filters/ : /^Filters for New/ }).click();
+    const laneFilters = page.getByRole("dialog", { name: /Filters/ });
+    const picks = frame === "phone" ? [["Launched within", "24h"], ["Volume 24h min", "$1K"], ["Liquidity min", "$500"]] : [["Launched within", "24h"], ["Volume 24h", "$1K+"], ["Liquidity", "$500+"]];
+    for (const [group, chip] of picks) await laneFilters.getByLabel(group!, { exact: true }).getByText(chip!, { exact: true }).click();
+    await page.keyboard.press("Escape");
+    const lane = on(frame === "phone" ? "New" : "Launches").filter({ visible: true });
+    for (const label of ["Under 24h old", "Vol 24h $1K+", "Liq $500+"]) await lane.getByRole("button", { name: `${label}, turn off` }).waitFor();
+    await eventually(async () => asked.some((query) => /new_min_volume=1000/.test(query) && /new_min_liquidity=500/.test(query) && /new_age_minutes=1440/.test(query)), "the server filters by all three");
+    await lane.getByRole("button", { name: "Vol 24h $1K+, turn off" }).click();
+    await lane.getByRole("button", { name: "Vol 24h $1K+, turn off" }).waitFor({ state: "detached" });
+    await lane.getByRole("button", { name: "Liq $500+, turn off" }).waitFor();
+
+    await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    const panel = frame === "phone" ? page.locator("[data-home-filters]") : page.getByRole("tabpanel", { name: "Trending" });
+    const rows = page.getByRole("tabpanel", { name: "Trending" }).locator("[data-list-row]");
+    await rows.first().waitFor();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    const filters = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Filters", exact: true }) });
+    await filters.getByRole("group", { name: "Liquidity" }).getByLabel("Min", { exact: true }).fill("50K");
+    await page.keyboard.press("Escape");
+    await eventually(async () => await rows.count() === 1, "only the coin with a pool that deep");
+    await panel.getByRole("button", { name: "Liq $50K+, turn off" }).click();
+    await eventually(async () => await rows.count() > 1, "every coin is back");
+  });
+}
+
 test("phone: filters contain focus and keep an invalid range editable", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 640 });
@@ -218,7 +255,7 @@ for (const frame of ["desktop", "phone"] as const) {
               !!(buy && buy.left < figures.right && buy.top < figures.bottom && buy.bottom > figures.top),
           };
         });
-        assert.ok(!size.clipped && !size.overlaps, `${symbol} at ${width}px must be fully readable`);
+        assert.ok(!size.clipped && !size.overlaps, `${symbol} at ${width}px must be fully readable: ${JSON.stringify(size)}`);
         assert.ok(size.lines <= (symbol === short ? 1 : symbol === longest ? 3 : 2), `${symbol} wraps to ${size.lines} lines at ${width}px`);
       }
     }
@@ -321,3 +358,152 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await count(), "2");
   });
 }
+
+/** Where a row's own animation takes it from, as `translate` in its first frame; null while it only fades or stays. */
+const travelOf = (page: Page) => page.evaluate(() => {
+  const glow = document.querySelector('.blast-energy[data-cue="graduation"]');
+  const moves = glow?.parentElement?.getAnimations().flatMap((animation) => (animation.effect as KeyframeEffect).getKeyframes()) ?? [];
+  const from = moves.find((frame) => frame.zIndex === "3")?.translate;
+  return typeof from === "string" ? from.split(" ").map(Number.parseFloat) : null;
+});
+
+for (const reducedMotion of [false, true]) {
+  test(`desktop: a graduate ${reducedMotion ? "appears in Graduated without moving under Reduce Motion" : "travels in gold from Bonding to Graduated"}`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", reducedMotion, autoTicker: false });
+    const { page } = home;
+    await home.row("STONE").waitFor();
+    for (const scope of ["home:new", "home:graduating", "home:graduated"] as const) await home.live({ scope });
+    await home.live();
+    const glow = page.locator('[data-list-lane="graduated"] > .blast-energy[data-cue="graduation"]');
+    const seen = glow.waitFor({ state: "attached", timeout: 10_000 }).then(() => travelOf(page));
+    await stub.graduate("STONE");
+    const from = await seen;
+    if (reducedMotion) assert.equal(from, null, "nothing travels");
+    else assert.ok(from && from[0]! < -100, `it comes from the column on its left, not from ${from?.join(" ")}`);
+    await glow.waitFor({ state: "detached" });
+    const lanes = await page.locator("[data-list-lane]:visible", { hasText: "STONE" }).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-list-lane")));
+    assert.deepEqual(lanes, ["graduated"]);
+  });
+}
+
+/** Graduates STONE and stops it where it first lies over another coin's Buy: which, and where that is. */
+async function stopOverBuy(page: Page) {
+  await page.evaluate(() => {
+    const play = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args) {
+      const animation = play.apply(this, args);
+      const frames = args[0] as Keyframe[];
+      if (this.classList.contains("blast-energy")) animation.pause();
+      if (Array.isArray(frames) && frames[0]?.zIndex === 3) {
+        animation.pause();
+        Object.assign(window, { crossing: { animation, row: this } });
+      }
+      return animation;
+    };
+  });
+  await stub.graduate("STONE");
+  const over = await page.waitForFunction(() => {
+    const { crossing } = window as unknown as { crossing?: { animation: Animation; row: Element } };
+    if (!crossing) return null;
+    for (let ms = 0; ms < 1000; ms += 20) {
+      crossing.animation.currentTime = ms;
+      const box = crossing.row.getBoundingClientRect();
+      for (const buy of document.querySelectorAll('[data-list-lane="graduating"] [data-quick-buy]')) {
+        const { left, top, width, height } = buy.getBoundingClientRect();
+        const [x, y] = [left + width / 2, top + height / 2];
+        if (x > box.left && x < box.right && y > box.top && y < box.bottom) return { x, y, name: buy.getAttribute("aria-label")! };
+      }
+    }
+    return null;
+  });
+  return (await over.jsonValue())!;
+}
+
+for (const pointer of ["mouse", "touch"] as const) {
+  test(`desktop: a ${pointer} press on a crossing graduate buys nothing, and the coin under it can be bought once it has passed`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false });
+    const { page } = home;
+    await home.row("STONE").waitFor();
+    for (const scope of ["home:new", "home:graduating", "home:graduated"] as const) await home.live({ scope });
+    await home.live();
+    const cdp = await page.context().newCDPSession(page);
+    const down = async (x: number, y: number) => {
+      if (pointer === "touch") return void await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+    };
+    const up = () => pointer === "mouse" ? page.mouse.up() : cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const { x, y, name } = await stopOverBuy(page);
+    await page.evaluate(() => {
+      Object.assign(window, { pressed: [] });
+      document.addEventListener("click", ({ target }) => {
+        (window as unknown as { pressed: unknown[] }).pressed.push((target as Element).closest("[data-quick-buy]")?.getAttribute("aria-label"));
+      }, { capture: true });
+    });
+    const pressed = () => page.evaluate(() => (window as unknown as { pressed: unknown[] }).pressed);
+    await down(x, y);
+    await up();
+    await down(x, y);
+    await page.evaluate(() => (window as unknown as { crossing: { animation: Animation } }).crossing.animation.finish());
+    await up();
+    assert.deepEqual(await pressed(), [], `neither reaches ${name}, also when the graduate moves on before the press ends`);
+    await down(x, y);
+    await up();
+    await eventually(async () => (await pressed()).length > 0, `a press on ${name}`);
+    assert.deepEqual(await pressed(), [name]);
+  });
+}
+
+test("phone: a graduation lights the Graduated button and moves no row", async (t) => {
+  const home = await openHome(t, { frame: "phone", reducedMotion: false, autoTicker: false });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live({ scope: "home:new" });
+  await home.live({ scope: "home:graduating" });
+  await page.locator('[data-phone-home][data-feed-live="true"]').waitFor();
+  const before = await home.row("MOON").boundingBox();
+  const light = page.locator('[data-lane-sign="graduated"] .blast-lane-light');
+  const lit = light.waitFor({ state: "attached", timeout: 10_000 });
+  await stub.graduate("STONE");
+  await lit;
+  assert.deepEqual(await home.row("MOON").boundingBox(), before);
+  await light.waitFor({ state: "detached" });
+});
+
+test("desktop: the reader picks Trending's columns and their order, and Reset brings Blast's back", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false });
+  const { page } = home;
+  // A window with no room for Price, so the first press has a column to add.
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await waitForDesktopToolbar(page);
+  await page.getByRole("tab", { name: "Trending" }).first().click();
+  await page.locator("[data-list-row]").first().waitFor();
+  const shown = () => page.locator("[data-column]").evaluateAll((heads) => heads.filter((head) => (head as HTMLElement).offsetParent).map((head) => (head as HTMLElement).dataset.column));
+  const blast = await shown();
+  assert.ok(blast.includes("tx") && !blast.includes("price"), blast.join(" "));
+  const button = page.getByRole("button", { name: /^Columns/ });
+  await button.click();
+  assert.equal(await page.getByRole("switch", { name: "Trades" }).getAttribute("aria-checked"), "true", "the switches start from what the table shows");
+  assert.equal(await page.getByRole("switch", { name: "Price" }).getAttribute("aria-checked"), "false");
+  await page.getByRole("switch", { name: "Trades" }).click();
+  await page.getByRole("switch", { name: "Price" }).click();
+  await page.getByRole("button", { name: "Move Volume, position 5 of 12" }).focus();
+  for (let at = 4; at > 0; at--) {
+    await page.keyboard.press("Alt+ArrowUp");
+    await page.getByRole("button", { name: `Move Volume, position ${at} of 12` }).waitFor();
+  }
+  // The order is the reader's; how many of them stand is the window's, and Price takes more room than Trades did.
+  const order = ["vol", ...blast.filter((column) => column !== "vol" && column !== "tx")];
+  order.splice(order.indexOf("hold") + 1, 0, "price");
+  await eventually(async () => { const now = await shown(); return now.includes("price") && now[0] === "vol" && now.join() === order.filter((column) => now.includes(column)).join(); }, async () => `${order} not ${await shown()}`);
+  const own = await shown();
+  const texts = await page.locator("[data-list-row] [role=row]").first().getByRole("cell").allTextContents();
+  assert.match(texts[2], /^\$/, "a row's figures follow the heads");
+  await page.reload();
+  await page.locator("[data-list-row]").first().waitFor();
+  assert.deepEqual(await shown(), own, "kept on this device");
+  await waitForDesktopToolbar(page);
+  await button.click();
+  await page.getByRole("button", { name: "Reset" }).last().click();
+  await eventually(async () => (await shown()).join() === blast.join(), "Blast's columns");
+});

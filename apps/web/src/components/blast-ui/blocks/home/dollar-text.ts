@@ -77,6 +77,15 @@ export function exactRangeText(amount: number): string {
   return capNumber(short) === amount ? short : String(amount);
 }
 
+export const dollars = (amount: number) => `$${exactRangeText(amount)}`;
+
+/** A dollar range in words; null when neither end is set. */
+export function rangeText(min: number | null, max: number | null): string | null {
+  if (min !== null && max !== null) return `${dollars(min)}–${dollars(max)}`;
+  if (min !== null) return `${dollars(min)}+`;
+  return max === null ? null : `Up to ${dollars(max)}`;
+}
+
 /** Text on its way to a bound while it is typed ("1.", ".5", "2K"): K, M or B only after a digit. */
 const BOX_TYPING = /^(?:\d*\.?\d{0,6}|(?:\d+\.?\d{0,6}|\.\d{1,6})[KMB])$/i;
 

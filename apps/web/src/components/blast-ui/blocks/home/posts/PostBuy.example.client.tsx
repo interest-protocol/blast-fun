@@ -1,13 +1,14 @@
 "use client";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { usePresses } from "./example-posts-live.tsx";
-import type { PostView } from "./post.ts";
+import type { PostTrading } from "./post.ts";
 import { PostBuy } from "./PostBuy.tsx";
 import type { PostFrame } from "./PostParts.tsx";
 
-/** A thesis's buy alone; a press shows it at work for a moment. */
-export function PostBuyExample({ frame, post }: Readonly<{ frame: PostFrame; post: PostView }>) {
-  const pressed = usePresses([post], {});
-  return <><KitDefs /><PostBuy frame={frame} handlers={pressed.handlers} post={pressed.posts[0]!} /></>;
+const noop = () => undefined;
+
+/** The buy at the end of a sample thesis or trade; its press goes nowhere. */
+export function PostBuyExample({ busy = false, frame, name = "Augustus" }: Readonly<{ busy?: boolean; frame: PostFrame; name?: string }>) {
+  const quickBuy: PostTrading["quickBuy"] = { label: `Quick buy 2 SUI of ${name}`, amount: "2", coin: "SUI", busy };
+  return <><KitDefs /><PostBuy frame={frame} name={name} onBuy={noop} quickBuy={quickBuy} /></>;
 }

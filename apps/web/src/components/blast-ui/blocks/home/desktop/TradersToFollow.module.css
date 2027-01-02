@@ -1,0 +1,54 @@
+/* Beside the feed. It fills the screen under the pinned toolbar and stays there while the feed scrolls. */
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  position: sticky;
+  top: var(--pin-top);
+  block-size: calc(100dvh - var(--pin-top) - var(--side-end, 5rem));
+  min-block-size: 21rem;
+}
+.card {
+  composes: surface from "../../../FadeCard.module.css";
+  display: flex;
+  flex: 0 1 auto;
+  min-block-size: 14rem;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--rd-board);
+  background: var(--home-board-fill, var(--card));
+  box-shadow: var(--home-board-edge, none);
+  color: var(--ink);
+}
+
+/* The lanes' own heading line. */
+.head { display: flex; align-items: center; gap: .5rem; flex: none; min-block-size: 2.75rem; padding: .25rem .25rem 0 .75rem; }
+.title { display: flex; align-items: center; gap: .5rem; flex: 1 1 auto; margin: 0; font-size: .9375rem; font-weight: 600; line-height: 1.5rem; white-space: nowrap; }
+.total { padding-inline-end: .5rem; font-size: .8125rem; color: var(--muted); }
+
+.list { flex: 0 1 auto; min-block-size: 0; margin: 0; padding: 0 0 .5rem; overflow-y: auto; scrollbar-width: none; list-style: none; }
+.trader {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 3.5rem;
+  padding: .25rem .75rem;
+  font-size: .8125rem;
+  line-height: 1.25rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .trader:hover { background: var(--ink-tint-6); }
+}
+.open { min-width: 0; color: inherit; text-decoration: none; }
+/* The trader's link covers its row. */
+.open::after { content: ""; position: absolute; inset: 0; }
+.open:focus-visible { outline: none; }
+.open:focus-visible::after { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; border-radius: var(--rd-m); }
+.name { display: block; line-height: 1.25rem; overflow: hidden; font-size: .875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.profit { display: block; color: var(--up); }
+/* Its room is kept while the page learns whom the reader follows. */
+.follow { position: relative; z-index: 1; display: flex; justify-content: flex-end; min-inline-size: 4.5rem; }
+.more { flex: none; align-self: flex-start; margin: 0 .25rem .5rem; }

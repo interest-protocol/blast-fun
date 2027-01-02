@@ -22,7 +22,6 @@ import {
   minimumLabel,
   payBalance,
   presetAmount,
-  sanitizeAmount,
   saleIsOpen,
   shareLine,
   walletRoom,
@@ -288,13 +287,10 @@ test("T-028: Max never offers more than the wallet holds, and the presets press 
   );
 });
 
-test("T-028: the amount box takes digits and one dot with at most two decimals", () => {
-  assert.equal(sanitizeAmount("1,234"), "1234");
-  assert.equal(sanitizeAmount("12.345"), "12.34");
-  assert.equal(sanitizeAmount("12.3.4"), "12.34");
-  assert.equal(sanitizeAmount("-5e3"), "53");
-  assert.equal(sanitizeAmount("abc"), "");
-  assert.equal(sanitizeAmount(".5"), ".5");
+test("T-028: only a plain number in the box is an amount; anything else is none, never another number", () => {
+  const typed = (text: string) => commitAmounts(panel({ typed: text })).typed;
+  assert.deepEqual(["1234", "12.345", ".5", "5.", ""].map(typed), [1234, 12.345, 0.5, 5, 0]);
+  for (const text of ["-5", "1e-3", "12abc", "$15", "12.3.4", "0x10", "Infinity", " 5"]) assert.equal(typed(text), 0, text);
 });
 
 test("T-028-AC-3: the terms are the viewer's own, and oversubscription is shown as the reference words it", () => {
@@ -412,11 +408,9 @@ test("R3-41-AC-5: the toast says which coin paid: `Paid with SUI · through Mira
   assert.equal(commitToastSub({ payWith: "SUI", quoteCoin: "SUI", usd: 0, quote: 125, throughName: null }), "Paid with SUI");
 });
 
-test("R3-41-AC-8: the box takes digits and one dot with at most two decimals, in both units; the atoms it sends are the view's decimals", () => {
-  for (const raw of ["125.555", "1,25.5", "12a5.5"]) assert.match(sanitizeAmount(raw), /^\d*(\.\d{0,2})?$/);
-  assert.equal(sanitizeAmount("125.555"), "125.55");
-  assert.equal(toAtoms(Number(sanitizeAmount("125.55")), DRIFTWOOD.quoteDecimals!), 125_550_000_000n);
-  assert.equal(toAtoms(Number(sanitizeAmount("10.01")), 6), 10_010_000n);
+test("R3-41-AC-8: the atoms it sends are the view's decimals", () => {
+  assert.equal(toAtoms(125.55, DRIFTWOOD.quoteDecimals!), 125_550_000_000n);
+  assert.equal(toAtoms(10.01, 6), 10_010_000n);
 });
 
 test("an unpriced TSUI commitment keeps quote units, precision and balances without borrowing SUI's USD price", () => {
@@ -427,7 +421,6 @@ test("an unpriced TSUI commitment keeps quote units, precision and balances with
   assert.equal(commitPrimary(input).label, "Blast 25.000000001 TSUI");
   assert.equal(balanceLine(input), "Balance 25.000000001 TSUI");
   assert.equal(coinMoney(0.000000001, "TSUI"), "0.000000001 TSUI");
-  assert.equal(sanitizeAmount("25.0000000019", 9), "25.000000001");
   assert.equal(commitRefusal({ ...input, typed: "26" }), "insufficient");
 });
 

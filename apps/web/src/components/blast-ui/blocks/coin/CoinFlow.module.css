@@ -1,0 +1,35 @@
+.flow { container-type: inline-size; display: grid; gap: .25rem; padding: .5rem; border-radius: var(--rd-l); background: var(--card); font-variant-numeric: tabular-nums; }
+.windows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+/* The day alone, at the height of the window buttons, so they can come without moving what is under the block. */
+.only { display: grid; grid-template-rows: 1rem 1rem; align-content: center; justify-items: center; gap: .125rem; min-block-size: max(48px, 3.25rem); margin: 0; color: var(--muted); font-size: .75rem; line-height: 1rem; }
+/* Under a phone's changes, which name the time already: one quiet line. */
+.line { display: flex; justify-content: space-between; gap: .5rem; margin: 0; padding-inline: .5rem; color: var(--muted); font-size: .75rem; line-height: 1rem; }
+.line b { color: var(--ink-2); font-weight: 500; }
+.only b { color: var(--ink); font-size: .875rem; font-weight: 600; }
+.move { white-space: nowrap; font-size: .875rem; }
+.move[data-direction="up"], .side[data-side="up"] b { color: var(--up); }
+.move[data-direction="down"], .side[data-side="down"] b { color: var(--down); }
+/* The two sides over their bar, each with its dollars under its trades: one height, and a bar of one width, with or without the figures. All of it opens what it counts. */
+.sides {
+  display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-content: center; gap: .25rem;
+  inline-size: 100%; min-block-size: 2.75rem; padding: 0 .5rem; border: 0; border-radius: var(--rd-m);
+  background: transparent; color: var(--muted); font: inherit; font-size: .75rem; line-height: 1rem; white-space: nowrap; cursor: help;
+}
+/* On a 320px phone four digits on each side and a date between them need all of the width. */
+@container (width < 19rem) { .sides { column-gap: .125rem; padding-inline: .25rem; } }
+.sides:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+.side, .middle { display: grid; grid-template-rows: 1rem 1rem; text-align: start; }
+.side[data-side="down"] { text-align: end; }
+.middle { text-align: center; }
+/* The room of the net and its time before they are known, so the two sides stand still when they come. */
+@container (width >= 19rem) { .middle { min-inline-size: 5.5rem; } }
+.side b { font-weight: 600; }
+.note { display: grid; gap: .5rem; }
+.note p { margin: 0; }
+/* Its own width would widen the columns over it. */
+.bar { grid-column: 1 / -1; display: block; inline-size: 0; min-inline-size: 100%; block-size: .25rem; border-radius: var(--rd-f); background: var(--track); overflow: hidden; }
+.buy { fill: var(--up); }
+.sell { fill: var(--down); }
+@media (prefers-reduced-motion: no-preference) {
+  .bar rect { transition: width var(--t2) var(--ease-std), x var(--t2) var(--ease-std); }
+}

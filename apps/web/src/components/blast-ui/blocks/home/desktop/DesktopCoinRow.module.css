@@ -42,34 +42,8 @@
   line-height: 1.25rem;
 }
 
-/* Give the ticker its natural width and reserve one control. Query only the
-   space left for links, so folding them never changes the measured width. */
-.options {
-  container: row-links / inline-size;
-  display: flex;
-  align-items: center;
-  flex: 1 0 1.375rem;
-  min-inline-size: 0;
-  /* Prefer room for all four links plus focus clearance before spending
-     the remaining width on a wider chart. */
-  contain-intrinsic-inline-size: 5.75rem;
-}
-
-.links {
-  display: inline-flex;
-  flex: none;
-  gap: .5rem;
-}
-
-[data-blast-ui] .links > :global(.coinPostQuantumLink) {
-  --coin-post-quantum-link-margin: 0 -.25rem;
-}
-
-[data-blast-ui] .line .more { display: none; }
 /* The icons rest a step behind the ticker. The kit still brings one to full ink under the pointer. */
-[data-blast-ui] .line > button,
-[data-blast-ui] .links > a,
-[data-blast-ui] .options > button { color: var(--row-icon); }
+[data-blast-ui] .line > button { color: var(--row-icon); }
 
 /* The First buy shortcut must never reach up into Copy or the links. Keep
    its extra hit area below the label, within the row even on touchscreens. */
@@ -80,30 +54,10 @@
   height: 1.5rem;
 }
 
-/* Each link needs a 22px hit box. The focus guards around an open trigger
-   are siblings too, so the trigger need not immediately follow the links. */
-@container row-links (width < 5.5rem) {
-  .options[data-count="4"] .links { display: none; }
-  [data-blast-ui] .options[data-count="4"] .links ~ .more { display: inline-flex; }
-}
-@container row-links (width < 4.125rem) {
-  .options[data-count="3"] .links { display: none; }
-  [data-blast-ui] .options[data-count="3"] .links ~ .more { display: inline-flex; }
-}
-@container row-links (width < 2.75rem) {
-  .options[data-count="2"] .links { display: none; }
-  [data-blast-ui] .options[data-count="2"] .links ~ .more { display: inline-flex; }
-}
-
 @media (pointer: coarse) {
   [data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) { block-size: 4rem; }
   [data-blast-ui] .row .line { block-size: 44px; }
-  .options { flex-basis: 44px; }
-  [data-blast-ui] .line .inlineCopy { display: none; }
-  .links { display: none; }
-  [data-blast-ui] .line > button,
-  [data-blast-ui] .line .more {
-    display: inline-flex;
+  [data-blast-ui] .line > button {
     width: 44px;
     height: 44px;
     margin: 0;
@@ -114,7 +68,7 @@
   /* Reserve the right side for one touch control. First buy occupies the
      lower left, below the ticker. Its age stays in the row link’s label. */
   [data-blast-ui] .row[data-first-buy] .line { justify-content: space-between; }
-  [data-blast-ui] .row[data-first-buy] .options { justify-content: flex-end; }
+  [data-blast-ui] .row[data-first-buy] .line > [data-links] { justify-content: flex-end; }
   [data-blast-ui] .row .line > b,
   [data-blast-ui] .row .line :global(.lr2-hot) { align-self: flex-start; margin-block-start: .25rem; }
   [data-blast-ui] .row[data-first-buy] .line :global(.lr2-hot),
@@ -133,18 +87,6 @@
 
 /* HOT is the hover tip's link; the kit's link hover would turn its pink words to ink. */
 [data-blast-ui] .line :global(a.lr2-hot) { color: var(--pink-text); }
-
-.actions { display: flex; justify-content: space-evenly; }
-[data-blast-ui] .actions > button { display: none; }
-@media (pointer: coarse) {
-  [data-blast-ui] .actions > button { display: inline-flex; }
-}
-[data-blast-ui] .actions > :is(a, button) {
-  margin: 0;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-}
-[data-blast-ui] .actions > a svg { width: 1rem; height: 1rem; }
 
 [data-blast-ui] .row .line > b.ticker {
   font-size: 1rem;
@@ -169,13 +111,22 @@
   block-size: 1lh;
 }
 
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  [data-desktop-home] .row:global(.lr2) {
+    transition:background-color calc(var(--t1) / 2) var(--ease-std);
+  }
+  [data-desktop-home] .row:global(.lr2):has(> :global(.lr2-lnk:hover)) {
+    transition-duration:var(--t1);
+  }
+}
+
 [data-desktop-home] .row:global(.lr2) {
   block-size:var(--launch-height); padding-inline:.5rem; gap:.25rem;
   border-radius: var(--rd-toolbar);
 }
 [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 2.5rem; }
-/* A wide lane has room to show the shape of the day. */
-@container (width >= 26rem) {
+/* A wide lane has room to show the shape of the day, past a ticker of ten letters. */
+@container (width >= 27rem) {
   [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3.5rem; }
 }
 /* From here the price line stands beside the words. Room for a usual cap and a two-digit move keeps the lines in one column. */
@@ -210,14 +161,14 @@
 @container (width < 22rem) {
   [data-desktop-home] .row:global(.lr2) { gap:.25rem; }
   [data-desktop-home] .row :global(.lr-end) { min-inline-size:4.75rem; }
-  [data-desktop-home] .row .line :global(.lr2-hot) { display:none; }
   [data-desktop-home] .row .line { gap:.125rem; }
 }
+@container (width < 21rem) { [data-desktop-home] .row .line :global(.lr2-hot) { display:none; } }
 
-/* Narrow lanes keep the price column fixed and move signals below the ticker. */
+/* Narrow lanes keep the price column fixed and move signals below the ticker. The row says so itself: the page can be drawn before the signals have arrived, and must not move then. */
 @media (pointer:fine) {
   @container (width < 24.75rem) {
-    [data-density="standard"] [data-desktop-home] .row:global(.lr2):has(> .main + [data-signals]) :is(.main,.tile) {
+    [data-density="standard"] [data-desktop-home] .row:global(.lr2)[data-with-signals] :is(.main,.tile) {
       margin-block-end:1rem;
     }
   }
@@ -271,3 +222,115 @@
 .details > div { display:flex; justify-content:space-between; gap:.5rem; }
 .details .risk { flex:none; white-space:nowrap; }
 [data-blast-ui] .details > svg { width:100%; height:3rem; margin-block-end:.25rem; }
+/* The caution mark hangs in front of the market cap. */
+[data-blast-ui] .cap { position: relative; }
+
+/* Six columns side by side: the name comes first. The icons and the graph wait for a wider column, the figures step down. */
+@container (width < 17rem) {
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals],
+  [data-desktop-home] .row .line :global(.lr2-hot) { display: none; }
+  /* Out of sight and out of a pointer's reach, and still there for a screen reader and the keyboard: on one of them they
+     take the second line's place. The links keep to their one button, or the link in focus would go as the row makes room.
+     A finger has neither, so on a touch screen that button stays in sight, and Copy where a coin has no links. */
+  @media not (pointer: coarse) {
+    [data-desktop-home] .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
+    [data-desktop-home] .row .line > [data-links] { position: absolute; clip-path: inset(50%); flex-grow: 0; inline-size: 1.375rem; }
+  }
+  [data-desktop-home] .row .line.line:has(> :global(.lr2-cp:focus-visible), > [data-links] :focus-visible) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    block-size: auto;
+    > .ticker { flex: 1 0 100%; }
+    > :is(:global(.lr2-cp), [data-links]) { position: relative; clip-path: none; }
+    ~ :global(.k-row-sub) { display: none; }
+  }
+  [data-density] [data-desktop-home] .row:global(.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
+  [data-density] [data-desktop-home] .tile { --picture: 2.25rem; }
+  [data-desktop-home] .row :global(.lr-end) { min-inline-size: 0; }
+  [data-blast-ui] [data-desktop-home] .row .line > b.ticker { font-size: .9375rem; }
+  [data-blast-ui] [data-desktop-home] .row :global(.lr-end)[data-cap]::before,
+  [data-blast-ui] [data-desktop-home] .row :global(.lr-mc) { font-size: 1rem; }
+}
+
+/* Four columns or more: a graph that does not fit beside the name is left out. Under the words it crowds the rows. */
+@container (width < 24.75rem) {
+  :global([data-layout]) .row:global(.lr2.lr2) > [data-signals] { display: none; }
+  :global([data-layout]) .row:global(.lr2.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
+}
+
+/* What the reader took out of this column's rows (`ColumnParts`). */
+:global([data-hide~="graph"]) .row:global(.lr2) > [data-signals],
+:global([data-hide~="cap"]) .row :global(.lr-end) > :global(.lr-mc),
+:global([data-hide~="change"]) .row :global(.lr-end) > :global(.k-delta),
+:global([data-hide~="cap"][data-hide~="change"]) .row > :global(.lr-end),
+:global([data-hide~="details"]) .row > .main > :global(.k-row-sub),
+[data-density="standard"] :global([data-hide~="links"]) .row .line > :is(:global(.lr2-cp), [data-links]) { display: none; }
+/* Without the graph a narrow row keeps no room for it under the words. */
+:global([data-hide~="graph"]) .row:global(.lr2.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
+/* The ticker alone stands in the middle of its picture. */
+:global([data-hide~="details"]) .row:global(.lr2) > .main:global(.k-row-main) { display: flex; flex-direction: column; justify-content: center; }
+
+/* Focus (Jose, 2026-12-31): roomy rows, big pictures and one quiet line. What else a row shows is the reader's choice. */
+[data-density="focus"] [data-desktop-home] .tile.tile { --picture: 3rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2) > .main:global(.k-row-main) { display: flex; flex-direction: column; justify-content: center; block-size: auto; }
+[data-density="focus"] [data-desktop-home] .row .line > b.ticker:not([data-long]) { font-size: 1.0625rem; line-height: 1.5rem; }
+[data-density="focus"] [data-desktop-home] .row .line { block-size: 1.75rem; }
+[data-density="focus"] [data-desktop-home] .row :global(.k-row-sub) { font-size: .875rem; line-height: 1.25rem; }
+[data-density="focus"] [data-desktop-home] .row :global(.k-row-sub) :is([data-part="volume"], [data-part="sides"], [data-part="liq"]) { display: none; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.lr-mc) { font-size: 1.1875rem; line-height: 1.75rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.k-delta) { font-size: .875rem; line-height: 1.25rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] { position: static; flex: 0 0 3rem; min-inline-size: 0; block-size: 2.75rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] > svg { inline-size: 100%; block-size: 100%; }
+@container (width >= 24.75rem) {
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) { gap: .5rem; }
+  [data-density="focus"] [data-desktop-home] .tile.tile { --picture: 4rem; margin-inline-end: .25rem; }
+  [data-density="focus"] [data-desktop-home] :global([data-hide~="graph"]) .tile.tile { --picture: 3.5rem; }
+  [data-density="focus"] [data-desktop-home] :global([data-hide~="graph"][data-hide~="details"]) .tile.tile { --picture: 3.25rem; }
+  [data-density="focus"] [data-desktop-home] .row .line > b.ticker:not([data-long]) { font-size: 1.1875rem; }
+  [data-density="focus"] [data-desktop-home] .row :global(.k-row-sub) { font-size: .9375rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.lr-mc) { font-size: 1.4375rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.k-delta) { font-size: .9375rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] { flex-basis: 6rem; }
+  /* Beside the links the graph leaves the name its room. */
+  [data-density="focus"] [data-desktop-home] :global(.lane-col:not([data-hide~="links"])) .row:global(.lr2.lr2.lr2) > [data-signals] { flex-basis: 3.5rem; }
+}
+@container (width < 17rem) {
+  [data-density="focus"] [data-desktop-home] .tile.tile { --picture: 2.5rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] { display: none; }
+  [data-density="focus"] [data-desktop-home] .row .line > b.ticker:not([data-long]) { font-size: 1rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.lr-mc) { font-size: 1.0625rem; }
+}
+@container (width < 24.75rem) {
+  /* A narrow column has room for the graph or the links beside a whole name. */
+  @media not (pointer: coarse) {
+    [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
+    [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line > [data-links] { position: absolute; clip-path: inset(50%); flex-grow: 0; inline-size: 1.375rem; }
+  }
+  [data-density="focus"] [data-desktop-home] :global(.lane-col:is([data-hide~="links"], :not([data-hide~="graph"]))) .row .line.line:has(> :global(.lr2-cp:focus-visible), > [data-links] :focus-visible) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    block-size: auto;
+    > .ticker { flex: 1 0 100%; }
+    > :is(:global(.lr2-cp), [data-links]) { position: relative; clip-path: none; }
+    ~ :global(.k-row-sub) { display: none; }
+  }
+  /* Four columns or more leave the graph out here too. */
+  [data-density="focus"] :global([data-layout]) .row:global(.lr2.lr2.lr2) > [data-signals] { display: none; }
+}
+/* Taken out by the reader, whatever the width. */
+[data-density="focus"] [data-desktop-home] :global([data-hide~="graph"]) .row:global(.lr2.lr2.lr2) > [data-signals],
+[data-density="focus"] [data-desktop-home] :global([data-hide~="details"]) .row > .main > :global(.k-row-sub) { display: none; }
+/* In a wide column they wait out of sight too, and come back while a coin is pointed at or has the keyboard, over the graph's place, which that row empties for them. */
+@container (width >= 24.75rem) {
+  @media not (pointer: coarse) {
+    [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:not(:has(:focus-visible))) .row .line > :global(.lr2-cp) { position: absolute; clip-path: inset(50%); }
+    [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:not(:has(:focus-visible))) .row .line > [data-links] { position: absolute; clip-path: inset(50%); }
+  }
+  [data-density="focus"] [data-desktop-home] :global([data-hide~="links"]:not([data-hide~="graph"]) .k-qb:has(:focus-visible)) .row .line { margin-inline-end: -6rem; }
+}
+@media (hover: hover) and (pointer: fine) {
+  @container (width >= 24.75rem) {
+    [data-density="focus"] [data-desktop-home] :global([data-hide~="links"]:not([data-hide~="graph"]) .k-qb:hover) .row .line { margin-inline-end: -6rem; }
+    [data-density="focus"] [data-desktop-home] :global([data-hide~="links"] .k-qb:hover:hover) .row .line > :is(:global(.lr2-cp), [data-links]) { position: relative; clip-path: none; }
+  }
+}

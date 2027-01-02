@@ -1,31 +1,79 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { setPageReader } from "#web/components/social/page-reader.ts";
 import { dropTakenBack, TRADER_PROFILES_QUERY, loadTradeDetails, loadTraderOfTrade, loadTraderProfiles } from "./trader-profiles.ts";
 import { parseTraderProfilesRequest, traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 const trader = { address: `0x${"a".repeat(64)}`, timestampMs: 10 };
 const key = traderProfileKey(trader);
-test("profile reads accept exact keys, omit credentials and never cache", async () => {
+test("profile reads accept exact keys, go with the reader's own session once that is known, and never cache", async (t) => {
+  const client = createTestQueryClient(), sent: (string | null)[] = [];
+  t.after(() => setPageReader(client, null));
   const request: typeof fetch = async (_url, init) => {
-    assert.equal(init?.credentials, "omit"); assert.equal(init?.cache, "no-store");
+    assert.equal(init?.credentials, "same-origin"); assert.equal(init?.cache, "no-store");
+    sent.push(new Headers(init?.headers).get("authorization"));
     return Response.json({ [key]: { callsign: "alice", avatarUrl: null } });
   };
-  assert.deepEqual(await loadTraderProfiles([trader], new AbortController().signal, request), { [key]: { callsign: "alice", avatarUrl: null } });
+  const named = { [key]: { callsign: "alice", avatarUrl: null } }, read = (signal = new AbortController().signal) => loadTraderProfiles([trader], signal, request);
+  assert.deepEqual(await read(), named);
+  // Fails if a name is asked for as a visitor's while who reads the page is not known yet: the answer would leave out their blocks.
+  setPageReader(client, undefined);
+  const early = read();
+  await assert.rejects(read(AbortSignal.timeout(5)), { name: "TimeoutError" });
+  assert.deepEqual(sent, [null]);
+  setPageReader(client, "did:privy:me", async () => "token");
+  assert.deepEqual(await early, named);
+  assert.deepEqual(sent, [null, "Bearer token"]);
+  setPageReader(client, "did:privy:me", async () => { throw new Error("no token"); });
+  await assert.rejects(read(), "a session that cannot be shown is not a visitor's");
+  assert.equal(sent.length, 2);
 });
 test("an answer of nobody takes the wallet's earlier named answers with it, and nobody else's", () => {
   const client = createTestQueryClient();
   const other = `0x${"b".repeat(64)}`, alice = { callsign: "alice", avatarUrl: null };
   const asks = [[trader.address, 5], [trader.address, 10], [trader.address, 20], [other, 5]] as const;
-  for (const [address, timestampMs] of asks) {
-    const at = traderProfileKey({ address, timestampMs });
-    client.setQueryData([TRADER_PROFILES_QUERY, "trade", at], { [at]: alice });
-  }
+  const name = () => {
+    for (const [address, timestampMs] of asks) {
+      const at = traderProfileKey({ address, timestampMs });
+      client.setQueryData([TRADER_PROFILES_QUERY, "trade", at], { [at]: alice });
+    }
+  };
+  name();
   const left = () => client.getQueryCache().findAll({ queryKey: [TRADER_PROFILES_QUERY] }).map(({ queryKey }) => queryKey[2]);
   dropTakenBack(client, { [key]: alice });
   assert.equal(left().length, 4);
-  dropTakenBack(client, { [key]: null });
-  assert.deepEqual(left(), [traderProfileKey({ address: trader.address, timestampMs: 20 }), traderProfileKey({ address: other, timestampMs: 5 })]);
+  const theirs = traderProfileKey({ address: other, timestampMs: 5 });
+  dropTakenBack(client, { [traderProfileKey({ address: trader.address, timestampMs: 12 })]: null });
+  assert.deepEqual(left(), [traderProfileKey({ address: trader.address, timestampMs: 20 }), theirs], "a later trade may still be theirs");
   client.clear();
+  name();
+  dropTakenBack(client, { [traderProfileKey({ address: trader.address, timestampMs: 10 })]: null });
+  assert.deepEqual(left(), [theirs], "a name taken off its own trade was linked anew, nobody knows from when");
+  client.clear();
+});
+// Fails if what one reader was told comes to the next: it was on its way when they changed, or when the server refused them.
+test("an answer that was on its way when the reader changed, or was refused, is nobody's", async t => {
+  const client = createTestQueryClient(), named = { [key]: { callsign: "alice", avatarUrl: null, sharesPortfolio: true } };
+  t.after(() => setPageReader(client, null));
+  const read = (request: typeof fetch) => loadTraderProfiles([trader], new AbortController().signal, request);
+  const late = () => {
+    const { promise, resolve } = Promise.withResolvers<Response>(), sent = Promise.withResolvers<void>();
+    return { sent: sent.promise, land: () => resolve(Response.json(named)), answer: read(async () => { sent.resolve(); return promise; }) };
+  };
+  for (const change of [
+    () => setPageReader(client, "did:privy:other", async () => "other"),
+    () => setPageReader(client, undefined),
+    async () => { await assert.rejects(read(async () => Response.json({ error: { code: "unauthorized", message: "" } }, { status: 401 }))); },
+  ]) {
+    setPageReader(client, "did:privy:one", async () => "one");
+    const asked = late();
+    await asked.sent;
+    await change();
+    asked.land();
+    await assert.rejects(asked.answer, /Another reader/);
+  }
+  setPageReader(client, "did:privy:other", async () => "other");
+  assert.deepEqual(await read(async () => Response.json(named)), named, "the next answer is the new reader's own");
 });
 test("profile errors and invalid or mismatched responses reject for neutral fallback", async () => {
   for (const response of [new Response(null, { status: 503 }), Response.json({}), Response.json({ [key]: { callsign: "!", avatarUrl: null } }), Response.json({ wrong: null })]) {
@@ -103,24 +151,25 @@ test("a pool's swaps that have just become a minute old wait for each other, so 
     reads.push(traders.length);
     return Response.json(Object.fromEntries(traders.map((one) => [traderProfileKey(one), null])));
   });
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); await new Promise(setImmediate); };
   const answers: Promise<unknown>[] = [];
   const ask = (timestampMs: number) => answers.push(loadTraderOfTrade({ actor: trader.address, timestampMs, position: `${timestampMs}:0:0:0`, kind: "venue_buy" }));
   for (let second = 0; second < 8; second++) {
     ask(Date.now() - 60_000);
-    t.mock.timers.tick(1_000);
+    await tick(1_000);
   }
   assert.deepEqual(reads, [4, 4], "a swap a second");
   ask(Date.now() - 60_000);
-  t.mock.timers.tick(5_000);
+  await tick(5_000);
   assert.deepEqual(reads, [4, 4, 1], "the last one does not wait for ever");
   ask(Date.now() - 3_600_000);
-  t.mock.timers.tick(1);
+  await tick(1);
   assert.deepEqual(reads, [4, 4, 1, 1], "an old trade a person scrolls to is asked for at once");
   for (let swap = 0; swap < 3; swap++) {
     ask(Date.now() - 60_000);
-    t.mock.timers.tick(2_500);
+    await tick(2_500);
   }
   assert.deepEqual(reads, [4, 4, 1, 1, 2], "the 4 s count from the first swap that waits: another one does not start them again");
-  t.mock.timers.tick(4_000);
+  await tick(4_000);
   await Promise.all(answers);
 });

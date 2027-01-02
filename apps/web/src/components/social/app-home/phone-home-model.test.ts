@@ -5,11 +5,11 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import { chipSort, filterLabel, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, payAtoms, phoneWallet, positionsWorth, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import { opensMarket, type OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 import { desktopBuyOf } from "./desktop/desktop-home-model.ts";
-import { latestHomeTickerTrade } from "./use-home-board.ts";
+import { latestHomeTickerTrade, type HomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
 const QUICK = { amount: "2", pay: "sui", slippageBps: 100 } as const;
@@ -70,8 +70,8 @@ test("wallet pill: a total of a million or more is written compactly, so the bel
 });
 
 test("ticker: a fill carries its side, wallet, and verified venue", () => {
-  /** Nobody is known here: no fill has been read and the viewer follows no one who has traded. */
-  const nobody = { trades: new Map(), people: new Map(), naming: true };
+  /** Nobody is known here: no fill has been read. */
+  const nobody = { trades: new Map(), naming: true };
   assert.equal(tickerTrade(null, nobody), null);
   const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false };
   const pill = tickerTrade({ ...fill, side: "buy" }, nobody);
@@ -91,7 +91,7 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
 test("ticker: a trade on its pool opens a graduated sale's coin at once", () => {
   const fill = { id: "t1", expiresAt: 8_000, coin: coin({ presale_id: `0x${"3".repeat(64)}` }), atMs: NOW, actor: null, amount: 12, pay: "SUI", big: false, side: "buy" } as const;
   const opens = (venue?: "blast_curve" | "bluefin" | "aftermath") => {
-    const pill = tickerTrade({ ...fill, venue }, { trades: new Map(), people: new Map(), naming: true })!;
+    const pill = tickerTrade({ ...fill, venue }, { trades: new Map(), naming: true })!;
     assert.match(pill.coin.href, /^\/presale\//);
     return opensMarket(pill.coin.href, desktopBuyOf(pill)!.coin as OpeningCoin);
   };
@@ -104,23 +104,17 @@ test("ticker: a buy by a public Blast account carries their callsign and face", 
   const fill = { id: "t1", position: "150:2:3:1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
   const maya = { callsign: "maya", avatar: "https://img/maya.png", tone: "violet" } as const;
   /** What this fill's own read answered: the exact answer, for this trade at this trade's time. */
-  const byTrade = { trades: new Map([[fill.position, maya]] as const), people: new Map(), naming: true };
-  /** And what the viewer's follows say, which names a person on any fill of theirs. */
-  const byFollow = { trades: new Map(), people: new Map([[fill.actor, maya]] as const), naming: true };
-
-  for (const [names, how] of [[byTrade, "read for this fill"], [byFollow, "followed by the viewer"]] as const) {
-    assert.deepEqual(tickerTrade(fill, names)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "violet" }, `the pill draws her face and her callsign (${how})`);
-  }
+  const byTrade = { trades: new Map([[fill.position, maya]] as const), naming: true };
+  assert.deepEqual(tickerTrade(fill, byTrade)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "violet" }, "the pill draws her face and her callsign");
   const stranger = tickerTrade({ ...fill, position: "150:9:9:9", actor: "0xsomebody" }, byTrade)?.who;
   assert.equal(stranger?.name.startsWith("0xso"), true, "a stranger keeps the short address");
   // A ball either way: a name landing while the fill is on screen must not shove the pill wider.
   assert.ok(stranger?.tone, "and still gets a ball, tinted from their wallet");
   assert.equal(stranger?.avatar, null);
-  assert.equal(tickerTrade({ ...fill, side: "sell" }, byFollow)?.who.name, "maya", "a later trade of hers is hers too, by the follow");
-  assert.equal(tickerTrade({ ...fill, position: undefined }, byFollow)?.who.name, "maya", "and a fill with no row of its own still carries the follow's name");
-  assert.ok(tickerTrade({ ...fill, position: undefined }, byTrade)?.who.name.startsWith("0x12"), "but such a fill cannot be read, so a stranger stays an address");
-  assert.equal(tickerTrade({ ...fill, actor: null }, { trades: new Map(), people: new Map(), naming: true })?.who.name, "A trader", "a fill that names no wallet names no one");
-  assert.ok(tickerTrade(fill, { trades: new Map(), people: new Map(), naming: true })?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
+  assert.ok(tickerTrade({ ...fill, position: "150:9:9:9" }, byTrade)?.who.name.startsWith("0x12"), "another trade of her wallet waits for its own answer: she may be private since");
+  assert.ok(tickerTrade({ ...fill, position: undefined }, byTrade)?.who.name.startsWith("0x12"), "and a fill nobody can be asked about stays an address");
+  assert.equal(tickerTrade({ ...fill, actor: null }, { trades: new Map(), naming: true })?.who.name, "A trader", "a fill that names no wallet names no one");
+  assert.ok(tickerTrade(fill, { trades: new Map(), naming: true })?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
 });
 
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {
@@ -138,6 +132,26 @@ test("ticker: an alias keeps its animation and a second physical fill can take i
   assert.equal(enriched?.amount, 10);
   const secondFill = { ...aggregate, id: "43:1:4:0", side: "sell" as const, amount: 2, actor };
   assert.equal(latestHomeTickerTrade(enriched, secondFill), secondFill);
+});
+
+test("ticker: a corrected amount brings its own dollars, or none", () => {
+  const early = { id: "43:1:4294967295:0", expiresAt: 8_000, coin: coin(), side: "buy" as const, atMs: 42, actor: null, amount: 10, pay: "SUI", usd: "32", big: false };
+  const position = "43:1:3:0";
+  const after = (...reports: readonly Partial<HomeTickerTrade>[]) => {
+    const { amount, usd } = reports.reduce<HomeTickerTrade>((now, report) => latestHomeTickerTrade(now, { ...early, usd: undefined, ...report })!, early);
+    return [amount, usd];
+  };
+  const guess = { ...early, early: true as const };
+  assert.deepEqual([latestHomeTickerTrade(guess, { ...early, position, usd: undefined })].map((now) => [now?.amount, now?.usd, now?.early]), [[10, undefined, undefined]], "the committed trade has no dollars, so the estimate's go too");
+  assert.equal(latestHomeTickerTrade(guess, { ...guess, usd: undefined })?.usd, "32", "another early report keeps them");
+  assert.deepEqual(after({ position, amount: 6, usd: "19.2" }), [6, "19.2"]);
+  assert.deepEqual(after({ position, amount: 6 }), [6, undefined], "the old amount's dollars are not its own");
+  assert.deepEqual(after({ position, amount: 6, usd: null }, { position, amount: 6, usd: "19.2" }), [6, "19.2"], "its dollars can come later");
+  assert.deepEqual(after({ position, usd: "31" }), [10, "31"], "only the dollars were corrected");
+  assert.deepEqual(after({ position }), [10, "32"], "the same amount keeps them");
+  const committed = latestHomeTickerTrade(guess, { ...early, position, usd: undefined });
+  assert.equal(latestHomeTickerTrade(committed, guess)?.usd, undefined, "an estimate that comes after says nothing");
+  assert.deepEqual(after({ position, amount: 6, usd: "19.2" }, { amount: 10, usd: "32" }), [6, "19.2"], "a preliminary report never undoes the indexed one");
 });
 
 test("pay atoms: decimals per pay coin; junk is null", () => {
@@ -198,28 +212,21 @@ test("trending: Gainers sorts by the move; other sorts keep the read's order; un
 
 test("trending: a List header's sort ranks Trending's read by its figure, rows with no value last, ties in read order", () => {
   const rows = [{ id: "a", v: 2 }, { id: "b", v: null }, { id: "c", v: 9 }, { id: "d", v: null }, { id: "e", v: 2 }];
-  for (const sort of ["holders", "tx", "net", "top10", "dev"]) {
+  for (const sort of ["tx", "net", "top10", "dev"]) {
     assert.deepEqual(trendingRows(rows, sort, (row, by) => (assert.equal(by, sort), row.v)).map((row) => row.id), ["c", "a", "e", "b", "d"], sort);
   }
   assert.equal(trendingRows(rows, "trending", (row) => row.v), rows, "Trending keeps the read's order");
+  assert.equal(trendingRows(rows, "volume", (row) => row.v), rows, "the read already comes by volume");
 });
 
 test("phone: a List header's sort has no chip, so the phone reads it as Trending", () => {
-  for (const sort of ["holders", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
+  for (const sort of ["volume", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
   assert.equal(chipSort("gainers"), "gainers");
   // Grid has no headers: a List header's sort leaves it in its chip's order; the List keeps it.
   assert.equal(viewSort("grid", "gainers", "net"), "gainers", "Gainers picked in Grid survives a List Net press");
   assert.equal(viewSort("list", "gainers", "net"), "net", "the List ranks by its header");
   assert.equal(viewSort("list", "gainers", null), "gainers", "with no header sort the List shows the chip");
   assert.equal(viewSort("grid", "dev"), "trending", "an old saved header sort in the chip reads as Trending");
-  assert.equal(filterLabel("trending", true, "new", "net"), "Filters: sorted by Trending", "never an empty name");
-});
-
-test("filter button name says what is set", () => {
-  assert.equal(filterLabel("launches", false, "new", "trending"), "New filters");
-  assert.equal(filterLabel("launches", true, "graduated", "trending").endsWith(", set"), true);
-  assert.equal(filterLabel("trending", false, "new", "marketCap"), "Filters");
-  assert.match(filterLabel("trending", true, "new", "marketCap"), /^Filters: sorted by \S/);
 });
 
 test("quick buy sheet: the board's balances, hint, short line and receipt", () => {
@@ -233,6 +240,17 @@ test("quick buy sheet: the board's balances, hint, short line and receipt", () =
   const short = quickBuySheetView("200", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);
   assert.deepEqual([short.low, short.note, short.receipt], [true, { text: "Not enough SUI. Lower the amount or switch coin.", low: true }, null]);
   assert.deepEqual(quickBuySheetView("25", { pay: "usdc", percents: DEFAULT_PERCENTS }, wallet, atoms).receipt, { each: "$25.00", left: "77" });
+  for (const odd of ["1e-3", "-5", "1,2,3", "1 2", "1234567890"]) {
+    const { low, note, receipt } = quickBuySheetView(odd, { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);
+    assert.deepEqual([low, note?.low, receipt], [true, true, null], odd);
+    assert.match(note!.text, /Enter a positive amount/);
+  }
+  // Astra, 2026-12-31: with "2." in the field the receipt said $2.00 while 7 stayed saved.
+  const half = quickBuySheetView("2.", { pay: "usdc", percents: DEFAULT_PERCENTS }, wallet, atoms);
+  assert.deepEqual([half.low, half.note, half.receipt], [false, { text: "Finish the amount, or remove the point.", low: false }, null]);
+  const dime = quickBuySheetView("0.10", { pay: "usdc", percents: DEFAULT_PERCENTS }, { ...wallet, usdc: { units: 0.3, usd: 0.3 } }, { ...atoms, usdc: "300000" });
+  assert.deepEqual(dime.receipt, { each: "$0.10", left: "3" }, "0.3 holds 0.1 three times");
+  assert.deepEqual(quickBuySheetView("0.000001", { pay: "usdc", percents: DEFAULT_PERCENTS }, wallet, atoms).receipt, { each: "< $0.01", left: "1930120000" });
   const unknown = quickBuySheetView("10", { pay: "sui", percents: DEFAULT_PERCENTS }, null, null);
   assert.deepEqual([unknown.low, unknown.receipt, unknown.balances.SUI], [false, null, null], "no wallet read yet: no red line, no receipt");
 });
@@ -265,10 +283,24 @@ test("phone Home offers Sell on a tradable coin, in either view", () => {
 test("the ticker shows a return only for the exact curve sell, never another trade by that wallet", () => {
   const fill = { id: "150:2:3:0", position: "150:2:3:0", expiresAt: 8_000, coin: coin(), atMs: NOW, actor: "0x1234", amount: 12, pay: "SUI", big: false, side: "sell", venue: "blast_curve" } as const;
   const sellReturn = { costAtoms: "4", proceedsAtoms: "12" };
-  const names = { trades: new Map(), people: new Map(), naming: true, returns: new Map([[fill.position, sellReturn]]) };
+  const names = { trades: new Map(), naming: true, returns: new Map([[fill.position, sellReturn]]) };
   assert.deepEqual(tickerTrade(fill, names)?.sellReturn, sellReturn);
   assert.equal(tickerTrade({ ...fill, position: "150:2:4:0" }, names)?.sellReturn, undefined);
   assert.equal(tickerTrade({ ...fill, position: undefined }, names)?.sellReturn, undefined);
   assert.equal(tickerTrade({ ...fill, side: "buy" }, names)?.sellReturn, undefined);
   assert.equal(tickerTrade({ ...fill, venue: "bluefin" }, names)?.sellReturn, undefined);
+});
+
+test("Positions says what every coin in it is worth, holds its room while they load and hides with the balances", () => {
+  type Input = Parameters<typeof positionsWorth>[0];
+  const coins = [{ value_usd: "1200.4" }, { value_usd: "88.6" }, { value_usd: "0.04" }, { value_usd: null }] as unknown as Input["coins"];
+  const wallet = { coins, hidden: false, holdingsCurrent: true, holdingsMessage: undefined, state: { status: "ready", summary: {} } } as unknown as Input;
+  assert.equal(positionsWorth(wallet), "$1.3K*", "one coin has no price");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3) }), "$1.3K");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(2, 3) }), "$0.04", "its row says so too");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(3) }), undefined, "nothing priced is unknown, not $0");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3), hidden: true }), "••••");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3), holdingsCurrent: false }), "$1.3K*", "a balance newer than the coins: they may be sold");
+  assert.equal(positionsWorth({ ...wallet, coins: null }), null);
+  assert.equal(positionsWorth({ ...wallet, coins: null, holdingsMessage: "Holdings unavailable" }), undefined);
 });

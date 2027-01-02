@@ -27,13 +27,14 @@ const server = () => "";
 /**
  * The one way back (Jose, 2026-12-23): the arrow and the page it names, in plain words with no box.
  * `header` puts it after the helmet and a thin line; a phone's header has room for the arrow only.
+ * `arrow` leaves the name to a screen reader, at the start of a row that already names the page it is on.
  */
-export function BackLink({ href, label, onClick, header = false }: Destination & Readonly<{
-  header?: boolean; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+export function BackLink({ href, label, onClick, header = false, arrow = false }: Destination & Readonly<{
+  header?: boolean; arrow?: boolean; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }>) {
-  const link = <RouteLink href={href} className={styles.back} data-page-return={header ? "header" : "parent"}
+  const link = <RouteLink href={href} className={clsx(styles.back, arrow && styles.arrow)} data-page-return={header ? "header" : "parent"}
     aria-label={backTo(label)} onClick={onClick} prefetch={false}>
-    <PreviousIcon strokeWidth="2" /><span>{label}</span>
+    <PreviousIcon strokeWidth="2" />{!arrow && <span>{label}</span>}
   </RouteLink>;
   return header ? <span className={styles.header}>{link}</span> : link;
 }
@@ -56,8 +57,8 @@ export function BackBar({ href, label }: Destination) {
   </div>;
 }
 
-export function PageBack({ parent, header = false, fixedParent = false }: Readonly<{
-  parent?: Destination; header?: boolean; fixedParent?: boolean;
+export function PageBack({ parent, header = false, fixedParent = false, arrow = false }: Readonly<{
+  parent?: Destination; header?: boolean; fixedParent?: boolean; arrow?: boolean;
 }>) {
   const location = useSyncExternalStore(subscribe, current, server);
   const origin = useListOrigin(location.split(/[?#]/)[0] ?? "");
@@ -73,6 +74,6 @@ export function PageBack({ parent, header = false, fixedParent = false }: Readon
     if (live.steps === 1) window.history.back();
     else window.history.go(-live.steps);
   };
-  const link = <BackLink {...target} header={header} onClick={back} />;
+  const link = <BackLink {...target} arrow={arrow} header={header} onClick={back} />;
   return header ? <HeaderLead>{link}</HeaderLead> : link;
 }

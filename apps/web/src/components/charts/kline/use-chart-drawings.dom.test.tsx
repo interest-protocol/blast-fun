@@ -3,8 +3,9 @@ import test, { type TestContext } from "node:test";
 import type { Chart, Overlay } from "klinecharts";
 import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { installNoopCanvas, installTestDom } from "#web/test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 import { DrawnOnChart } from "./chart-coin.ts";
+import { drawingPointer } from "./chart-mouse.ts";
 import { AllTimeHigh, type LifetimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 
 const dom = installTestDom();
@@ -375,4 +376,38 @@ test("a line not placed yet leaves the axis with the pointer, and comes back wit
   assert.equal(state().tool, "line", "the tool stays in hand");
   await pointer("pointerenter");
   assert.equal(drawn()[0]?.visible, true);
+});
+
+// This fails if a second finger, a call or a lift off the plot leaves a drawing where the finger had it, or stuck to it.
+for (const [name, type, touches] of [["a second finger", "touchstart", 2], ["a touch taken away", "touchcancel", 0], ["a finger lifted off the plot", "touchend", 0]] as const) {
+  test(`a drag broken off by ${name} puts the drawing back`, async (t) => {
+    const { chart, drawn, state } = await mount(t, [saved]);
+    const plot = chart().getDom()!;
+    const drawing = drawn()[0]!;
+    await act(async () => {
+      drawing.onPressedMoveStart?.({ overlay: drawing } as never);
+      drawing.onPressedMoving?.({ overlay: drawing } as never);
+      chart().overrideOverlay({ id: drawing.id, points: [{ timestamp: at, value: 1.75 }] });
+    });
+    assert.equal(drawn()[0]?.points[0]?.value, 1.75);
+    const finger = (identifier: number) => ({ identifier, target: plot, clientX: 200 + identifier * 60, clientY: 100, pageX: 200, pageY: 100 });
+    const all = Array.from({ length: touches }, (_, index) => finger(index));
+    await act(async () => {
+      plot.dispatchEvent(Object.assign(new dom.window.Event(type, { bubbles: true, cancelable: true }), { touches: all, targetTouches: all, changedTouches: [finger(0)] }));
+    });
+    await waitFor(() => drawn()[0]?.points[0]?.value === 1.25, "the line to be back where it was");
+    await act(async () => { drawing.onPressedMoveEnd?.({ overlay: drawing } as never); });
+    assert.deepEqual(state().drawings, [saved], "and nothing is saved");
+  });
+}
+
+// This fails if the second click of a double click on a drawing also resets the plot.
+test("a press that hit a drawing keeps the plot's double click until the next press", () => {
+  const pointer = drawingPointer();
+  pointer.press();
+  pointer.hold();
+  pointer.release();
+  assert.deepEqual([pointer.holds(), pointer.busy()], [false, true]);
+  pointer.press();
+  assert.equal(pointer.busy(), false);
 });

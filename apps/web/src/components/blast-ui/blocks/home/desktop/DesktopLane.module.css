@@ -43,6 +43,7 @@
 
 .error { font-size: .8125rem; color: var(--down); }
 
+.header { --stage: var(--ink-2); --stage-9: transparent; }
 .header[data-stage="new"] { --stage: var(--info); --stage-9: var(--info-tint-9); }
 .header[data-stage="graduating"] { --stage: var(--pink-text); --stage-9: var(--pink-text-tint-9); }
 .header[data-stage="graduated"] { --stage: var(--warn); --stage-9: var(--warn-tint-9); }
@@ -54,8 +55,12 @@
     linear-gradient(110deg, var(--stage-9), transparent 80%);
 }
 .header .metrics { color: var(--muted-on-ink-76); }
+/* With no Filters after it, the legend ends where the figures under it do. */
+.header .metrics:last-child { margin-inline-end: .25rem; }
 .header .title { display: flex; align-items: center; gap: .5rem; }
 .title > svg { color: var(--stage); }
+/* Live's sign, in an icon's room: these trades are landing now. */
+.dot { inline-size: .4375rem; block-size: .4375rem; margin-inline: .25rem; border-radius: 50%; background: var(--up); }
 /* The stage icon starts on the line of the pictures, which move in with the rows' 12px (`DesktopCoinRow.module.css`). */
 @container (width >= 24.75rem) {
   .header .title { padding-inline-start: .25rem; }
@@ -74,3 +79,31 @@
 [data-desktop-home] .lane .header[data-stage]::before, [data-desktop-home] .title > svg { display:var(--home-stage-display, none); }
 [data-desktop-home] .header .title { font-size:.9375rem; font-weight:600; letter-spacing:0; }
 [data-desktop-home] .header .metrics { display:inline; }
+
+/* On the line of the pictures. */
+.on { padding: .25rem .5rem .5rem; }
+
+/* Taller than a short window: it scrolls inside itself. */
+[data-blast-ui] .panel.panel {
+  max-block-size: calc(var(--available-height, 100dvh) - var(--anchor-height, 2.5rem) - .5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* What the rows show, a step apart from which rows there are. */
+.show { margin-block-start: .5rem; padding-block-start: .75rem; border-block-start: 1px solid var(--hair-2); }
+
+/* Six columns side by side: the name and its buttons take the head. */
+@container (width < 17rem) {
+  [data-desktop-home] .header .metrics { display: none; }
+}
+.title > :is(svg, .dot) { flex: none; }
+
+/* Focus: a bigger name on the page itself. The figures say what they are. */
+[data-density="focus"] [data-desktop-home] .lane .header[data-stage] { min-block-size: 3.5rem; height: 3.5rem; padding-block-start: 0; background: var(--bg); }
+[data-density="focus"] [data-desktop-home] .lane .header[data-stage]::before { display: none; }
+[data-density="focus"] [data-desktop-home] .header .title { font-size: 1.1875rem; }
+[data-density="focus"] [data-desktop-home] .header .metrics { display: none; }
+/* A coin still loading stands where its row will. */
+[data-density="focus"] [data-desktop-home] .lane :global(.k-sk-visual > .k-row) { min-height: var(--launch-height); }
+[data-density="focus"] [data-desktop-home] .lane :global(.k-sk-tile) { width: 3.5rem; height: 3.5rem; }

@@ -14,6 +14,7 @@ import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { cashTradeCoin, withRecent, type SwapMarket, type SwapOpen } from "./swap-dialog-model.ts";
 import { SwapSession } from "./SwapSession.tsx";
+import { swapToBuy } from "./swap-to-buy.ts";
 import { warmAggregator } from "./swap-aggregator-code.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -53,6 +54,7 @@ export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: bool
 /** Swap for the whole shell: the rail and the phone's tab, a cash row in the portfolio (from that coin), and the Swap key over the open portfolio. */
 export function useSwapActions(open: (what?: SwapOpener) => void) {
   useShellAction("openHomeSwap", (coinType) => open(coinType ? { from: cashTradeCoin(coinType) } : {}));
+  useShellAction("openSwapBuy", (action) => open(swapToBuy(action)));
   useShellAction("openSwapByKey", () => open({ fromShortcut: true }));
 }
 

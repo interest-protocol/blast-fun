@@ -34,6 +34,7 @@ import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
 import { reloadAfterWithdrawal } from "./coins/withdraw-attempt";
 import { useTransactionDelay } from "./use-transaction-delay.tsx";
+import { setPageReader } from "./page-reader.ts";
 import { viewerSession } from "./viewer-session";
 import { clearMemberCookie, setMemberCookie } from "./member-cookie";
 
@@ -232,6 +233,7 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount, se
     return attempt;
   }, [end, keepAccount, privyLogout, account.sessionIdentity, selection]);
   const viewer = socialViewerProps(privy, account, privy.walletActive);
+  usePageReader(account, viewer.getAccessToken);
   const delayDialog = useTransactionDelay({ ...delayAccount(account, signingOut), getAccessToken: viewer.getAccessToken });
   const { linkedSession, linkedSessionPending } = useLinkedSession(account);
   const scopedAccount = useMemo(() => {
@@ -261,6 +263,21 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount, se
       </SocialViewerProvider>
     </SocialAccountContext>
   );
+}
+
+/** Which account reads. Every wallet session has the same identity, so only its account tells one from another. */
+function readerOf({ sessionIdentity, status, account }: ReturnType<typeof useSocialAccountRead>): string | null | undefined {
+  if (status === "signed_out") return null;
+  if (sessionIdentity !== "wallet") return sessionIdentity || undefined;
+  if (status === "loading") return undefined;
+  return account ? `wallet:${account.account_id}` : "wallet";
+}
+
+/** Tells the reads that go by who asks who that is, before any of the page's own begins. */
+function usePageReader(account: ReturnType<typeof useSocialAccountRead>, getAccessToken: () => Promise<string | null>) {
+  const client = useAppQueryClient(), identity = readerOf(account);
+  useLayoutEffect(() => setPageReader(client, identity, getAccessToken), [client, identity, getAccessToken]);
+  useLayoutEffect(() => () => setPageReader(client, null), [client]);
 }
 
 /**

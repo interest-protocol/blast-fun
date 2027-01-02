@@ -25,7 +25,7 @@
     "components/blast-ui/blocks/home/phone/PhoneTabBar.module.css": 1,
     "components/blast-ui/blocks/home/phone/PhoneTicker.module.css": 3,
     "components/blast-ui/blocks/home/posts/PostRepliesRegion.module.css": 2,
-    "components/blast-ui/blocks/home/posts/PostsPanel.module.css": 4,
+    "components/blast-ui/blocks/home/posts/PostsFrame.module.css": 2,
     "components/blast-ui/blocks/home/search/SearchPanel.module.css": 2,
     "components/blast-ui/blocks/home/swap/SwapDialog.module.css": 18,
     "components/blast-ui/kit/CopyControl.module.css": 1,

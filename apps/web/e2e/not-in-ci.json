@@ -32,9 +32,7 @@
     "desktop coin chart and bounded activity retain their positions",
     "desktop hard refresh keeps the plot and both trade targets still through hydration",
     "holders page to the last rank on demand, keep position and copy the full address",
-    "hovering each trader icon explains its direction without toggling the overlay",
     "phone coin chart and bounded activity retain their positions",
-    "phone coin history replaces the ticker and stays above the identity while edited",
     "phone hard refresh keeps the plot and both trade targets still through hydration",
     "pool phone hard refresh keeps the plot and both trade targets still through hydration",
     "tablet hard refresh keeps the plot and both trade targets still through hydration"
@@ -44,13 +42,8 @@
     "desktop: Launches grid pins the lane switch under the toolbar (1054px, light)",
     "desktop: Launches grid pins the lane switch under the toolbar (1440px, dark)",
     "desktop: List and Grid match the Home toolbar control height and corners",
-    "desktop: Posts switches from a list to a multi-column grid",
-    "desktop: Trending displays five-minute DEX volume and discloses partial coverage",
     "desktop: Trending drops a migrated coin's holder count when its snapshot goes, and rebaselines when it returns",
     "desktop: Trending gets new holder counts from a migrated coin's live pool",
-    "desktop: Trending's Following chip asks a signed-out visitor to sign in",
-    "desktop: Trending's Following chip lists the coins the people you follow traded",
-    "desktop: Trending's timeframe changes the read and reaching the list end raises its limit",
     "desktop: a huge ⚡ amount keeps the header in the window at the desktop breakpoint",
     "desktop: a rebound Search shortcut opens the modal and Escape restores the Home shortcuts",
     "desktop: legacy Launches lanes still show a migrated coin's live holders and volume"
@@ -73,7 +66,6 @@
     "phone: tapping the service dot and profile trigger again closes their panels"
   ],
   "e2e/home/phone.spec.ts": [
-    "phone: Back in every sheet the profile menu opens returns to it, and Close leaves it shut",
     "phone: guests can check a price delay in Profile and see it recover in the same sheet",
     "phone: the Top 10 scrolls between the wallet and tabs, then scrolls away",
     "phone: the holder count fits a narrow row and updates without resizing",
@@ -89,9 +81,6 @@
     "desktop: paired trade buttons align and keep their color states in light mode",
     "desktop: the Sui holding uses the shared transparent mark in light mode",
     "phone: a coin's dust and its own artwork fit the wallet at 320px"
-  ],
-  "e2e/home/posts.spec.ts": [
-    "phone: a post's coin ticks with the coin's trades"
   ],
   "e2e/home/ranking-controls.spec.ts": [
     "desktop grid: long symbols stay complete without a lone trailing letter",

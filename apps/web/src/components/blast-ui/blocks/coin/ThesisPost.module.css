@@ -96,6 +96,11 @@
 
 .stamped .tag { height: 1.25rem; }
 
+@container coin-list (min-width: 44rem) {
+  .oneLine .stamped > .who { display: flex; gap: .25rem .5rem; }
+  .oneLine .stamped > .who > .time { font-size: .875rem; }
+}
+
 .marks { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.25rem; }
 
 .tag {
@@ -328,6 +333,10 @@
 }
 
 .footer > * { flex-shrink: 0; }
+/* Beside what the thesis did, the actions stand on the right, their last icon on the edge. */
+.oneLine .tail { flex-wrap: nowrap; justify-content: space-between; }
+.oneLine .footer { flex: none; }
+.oneLine .actions { margin-inline: -.75rem; }
 
 /* They hold the left edge, their first icon on it, so Buy and then Sell arrive on the right without moving them. */
 .actions {
@@ -391,16 +400,14 @@
 
 /*
  * A grid of cards, all of one height: the tallest thing a card says fits it, so no card moves another. The deed keeps
- * one line and the words two (one over a sale's bar); the well and the last line stand at the foot, across the whole
+ * one line and the words two; the well and the last line stand at the foot, across the whole
  * card. Only a thesis opened in place grows, and its row with it.
  */
 [data-blast-ui] .tiles { align-items: stretch; }
 .tiles .main { min-block-size: 13.25rem; }
 .tiles .action { flex-wrap: nowrap; }
-.tiles .deed { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-blast-ui] .tiles .body { line-height: 1.25rem; }
 .tiles .clamp { -webkit-line-clamp: 2; }
-.tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }
 .tiles .wellSlot,
 .tiles .main > .words + .tail { margin-block-start: auto; }
 .tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-2.5rem - 0.75rem); }
@@ -414,11 +421,10 @@
 /* With them there is no room for both trades beside: Sell and the buy go to the next line together. */
 .tiles :global(.hp-x) .footer:has(:global([data-rare])):has(> :nth-child(3)) > .actions { flex-basis: 100%; }
 
-/* Too narrow for a run's two totals on one line: every card is one line taller, and its words may use it. */
+/* A narrow card's words need a third line, so every card is one line taller. */
 @container (max-width: 22.5rem) {
   .tiles .main { min-block-size: 14.75rem; }
   .tiles .clamp { -webkit-line-clamp: 3; }
-  .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 2; }
 }
 
 /* A finger's buttons are 8px taller. */

@@ -68,6 +68,8 @@
   font-size: 0.5625rem;
   font-weight: 700;
 }
+/* The desktop card's body lets the pointer through to its link. */
+.ball[title] { pointer-events: auto; }
 .ball[data-tone="violet"] { background: var(--creator-violet); color: var(--creator-violet-ink); }
 .ball[data-tone="cyan"] { background: var(--creator-cyan); color: var(--creator-cyan-ink); }
 .ball[data-tone="gold"] { background: var(--creator-gold); color: var(--creator-gold-ink); }

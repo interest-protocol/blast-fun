@@ -17,11 +17,11 @@ test("the facts row's Top 10 states the service-wallet rule only when the read s
 });
 
 /** On 2026-12-25 a phone's page came with four figures and got the other two when it woke, and Holders and Buyers changed places. */
-test("the row has every figure from the server's first frame, in one order, and marks the two a desktop header shows", () => {
+test("the row has every figure from the server's first frame, in one order, and marks the three the header shows", () => {
   const marked = (row: Parameters<typeof rowFacts>[0], inHeader: boolean) => rowFacts(row, inHeader).map((fact) => fact.label + (fact.inHeader ? " *" : ""));
   const labels = ["Liquidity", "24h volume", "Holders", "Buyers", "Top 10", "FDV"];
   assert.deepEqual(marked(facts(), false), labels, "a phone's first three are Liquidity, volume and holders");
-  assert.deepEqual(marked(facts(), true), ["Liquidity", "24h volume *", "Holders *", "Buyers", "Top 10", "FDV"]);
+  assert.deepEqual(marked(facts(), true), ["Liquidity *", "24h volume *", "Holders *", "Buyers", "Top 10", "FDV"]);
   // A figure still on its way has its cell; one nobody counts has none, at any width.
   const cell = (label: string, value: string | null | undefined) => ({ label, value });
   for (const inHeader of [true, false]) {

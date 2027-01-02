@@ -8,7 +8,7 @@ import layout from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { DesktopCoin } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinRow, type DesktopLaneKey } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
-import { DesktopLane, type DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import { DesktopLane, LaneFiltersPopover, type DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { GRADUATED_LANE, GRADUATING_LANE, NEW_LANE, QUICK_BUY_2_SUI } from "#web/components/blast-ui/blocks/home/desktop/example-coins.ts";
 import { LaunchesScreenExample } from "#web/components/blast-ui/blocks/home/phone/example-phone-screen.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
@@ -18,22 +18,21 @@ import { checkThesis, postLabel } from "#web/components/social/post/thesis-check
 import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
 import { WhyComposer } from "#web/components/social/post/WhyComposer.tsx";
 import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
-import { MarketOverview } from "#web/components/social/bonding/CoinPageParts.tsx";
-import { CoinCapFigure, CoinPriceFigure, MarketPriceRow } from "#web/components/social/bonding/CoinHeaderParts.tsx";
+import { CoinPriceFigure, MarketPriceRow } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 
 import { capturedLanes } from "./home-snapshot.dev.tsx";
 import styles from "./screens.module.css";
 
-type LaneGroup = readonly [DesktopLaneKey, string, readonly DesktopCoin[]];
+type LaneGroup = readonly [DesktopLaneKey, readonly DesktopCoin[]];
 type LaneOptions = Readonly<{ amount: string; held?: boolean; holders?: number; busy?: boolean }>;
 
 const lanes: readonly LaneGroup[] = [
-  ["new", "New", NEW_LANE],
-  ["graduating", "Bonding", GRADUATING_LANE],
-  ["graduated", "Graduated", GRADUATED_LANE],
+  ["new", NEW_LANE],
+  ["graduating", GRADUATING_LANE],
+  ["graduated", GRADUATED_LANE],
 ];
 
-function Lane({ group: [lane, title, coins], amount, held, holders, busy, onIntent }: LaneOptions & Readonly<{ group: LaneGroup; onIntent: (intent: string) => void }>) {
+function Lane({ group: [lane, coins], amount, held, holders, busy, onIntent }: LaneOptions & Readonly<{ group: LaneGroup; onIntent: (intent: string) => void }>) {
   const [filter, setFilter] = useState<DesktopLaneFilter>({});
   const min = capNumber(filter.mcMin);
   const max = capNumber(filter.mcMax);
@@ -45,8 +44,8 @@ function Lane({ group: [lane, title, coins], amount, held, holders, busy, onInte
       (max == null || (cap != null && cap <= max));
   });
   return (
-    <DesktopLane empty="No matches" filter={filter} hidden={["age", "progress", "devMax", "volume1h", "top10Max", "lastTrade"]}
-      lane={lane} onFilterChange={setFilter} title={title}>
+    <DesktopLane empty="No matches" lane={lane}
+      filters={<LaneFiltersPopover filter={filter} hidden={["age", "progress", "devMax", "volume", "liquidity", "top10Max", "lastTrade"]} lane={lane} onFilterChange={setFilter} place="lane" />}>
       {visible.map((coin) => (
         <DesktopCoinRow busy={busy && coin.key === visible[0]?.key} coin={coin} key={coin.key} lane={lane}
           onQuickBuy={() => onIntent("Buy " + coin.symbol)}
@@ -100,7 +99,7 @@ export function MarketsGraduatedRows() {
   return (
     <div className={styles.graduatedRows}>
       <KitDefs />
-      <Lane amount="2" group={["graduated", "Graduated", linkedRows]} held onIntent={() => {}} />
+      <Lane amount="2" group={["graduated", linkedRows]} held onIntent={() => {}} />
     </div>
   );
 }
@@ -115,35 +114,13 @@ export function MarketsUntradedRow() {
   return (
     <div className={styles.untradedRow}>
       <KitDefs />
-      <Lane amount="2" group={["new", "New", [untraded]]} onIntent={() => {}} />
+      <Lane amount="2" group={["new", [untraded]]} onIntent={() => {}} />
     </div>
   );
 }
 
 export function MarketsHomePhone() {
   return <LaunchesScreenExample />;
-}
-
-export function MarketsCoin() {
-  const cap = "16000";
-  return (
-    <div className={styles.coin}>
-      <div className={layout.terminalHeader}>
-        <div className={layout.headerPrice}>
-          <MarketPriceRow cap={{ figure: <CoinCapFigure cap={cap} tradeId={null} /> }}
-            change={{ direction: "up", value: <>+0.83% <span>24h price</span></> }}
-            coinHeader price={<CoinPriceFigure price="0.0000263" tradeId={null} />} showCurrency={false} />
-        </div>
-        <div className={layout.headerStats}>
-          <MarketOverview facts={[
-            { label: "Liquidity", value: undefined }, { label: "24h volume", value: "$439" },
-            { label: "Buyers", value: 14 }, { label: "Holders", value: 296 },
-            { label: "Top 10", value: "30%" }, { label: "FDV", value: <CoinCapFigure cap={cap} tradeId={null} /> },
-          ]} />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function MarketsCoinPrice({ state }: Readonly<{ state: "refreshing" | "delayed" | "ready" }>) {

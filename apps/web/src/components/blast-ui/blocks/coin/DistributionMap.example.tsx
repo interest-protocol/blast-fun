@@ -1,8 +1,15 @@
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { holder } from "./HoldersTape.example.tsx";
 import { CurrentHolderMap, DistributionMap } from "./DistributionMap.tsx";
 import { LINKED_UNITS } from "./linked-holders.example-data.ts";
+
+
+/** One counted holder, as Blast's own holders read answers it. */
+export const holder = {
+  actor: { type: "address", address: `0x${"a".repeat(64)}`, short: "0xaaaa…aaaa" },
+  balance: "1000", share_bps: 500, value_usd: "1200.00", average_buy_usd: "0.0000482", average_entry_usd: "0.0000482", why: null,
+  basis_usd: "400.00", basis_complete: true, pnl_usd: "800.00", pnl_multiple: "3.0000",
+} as const;
 
 const address = (n: number) => "0x" + n.toString(16).padStart(64, "0");
 const positions = Array.from({ length: 40 }, (_, i) => ({

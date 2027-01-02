@@ -112,13 +112,8 @@ export const QUICK_COMMIT_MAX_IMPACT_BPS = 300;
 export const COMMIT_PRESETS_USDC = [50, 100, 500] as const;
 export const COMMIT_PRESETS_SUI = [10, 25, 100] as const;
 
-/** Digits and one dot, bounded by the payment coin’s decimals. */
-export function sanitizeAmount(raw: string, decimals = 2): string {
-  return raw
-    .replace(/[^0-9.]/g, "")
-    .replace(/(\..*)\./g, "$1")
-    .replace(new RegExp(`^(\\d*\\.\\d{0,${decimals}}).*`), "$1");
-}
+/** The number in the box, or 0 when it holds anything but a plain one: -5 and 1e-3 are never read as another amount. */
+const typedNumber = (typed: string) => (/^\d*\.?\d*$/.test(typed) ? Number(typed) || 0 : 0);
 
 /** The two decimals a coin amount is rounded down to, for a Max that is always payable. */
 const floor2 = (value: number) => Math.floor(value * 100) / 100;
@@ -142,7 +137,7 @@ export type CommitAmounts = Readonly<{
  * nobody can honour.
  */
 export function commitAmounts(input: Pick<CommitInput, "sale" | "viewer" | "payWith" | "typed">): CommitAmounts {
-  const typed = Number(sanitizeAmount(input.typed, input.sale.quoteDecimals ?? 2)) || 0;
+  const typed = typedNumber(input.typed);
   if (input.payWith === input.sale.quoteCoin && input.viewer.quoteCoin === input.payWith) {
     const usd = typed * (input.viewer.quoteUsd ?? 0);
     return { typed, usd: Math.round(usd * 100) / 100, pay: typed, quote: typed };

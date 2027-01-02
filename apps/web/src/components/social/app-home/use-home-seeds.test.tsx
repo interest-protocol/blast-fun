@@ -67,7 +67,7 @@ for (const cached of ["old", "failed"] as const) {
     const query = trendingQuery(prefs.trendingWindow, prefs.sort, SHOW_MORE.trending.first);
     const page = { coins: [], total: 0, pages: 1 } as unknown as HomeCoinsPage;
     const fresh = { ...page, total: 1 };
-    const seeds = homeSeedState({ trending: { query, page: fresh }, posts: null }, renderedAt);
+    const seeds = homeSeedState({ query, page: fresh }, renderedAt);
     const queryKey = trendingReadOptions(query, false).queryKey;
     if (cached === "old") {
       client.setQueryData(queryKey, page, { updatedAt: renderedAt - SEED_REPLAY_MS - 1_000 });

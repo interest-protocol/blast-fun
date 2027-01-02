@@ -44,5 +44,6 @@ export function useFullscreenPanel(selector: string) {
     setExpanded(null);
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   };
-  return { dialog, trigger, expanded, toggle, closed };
+  const show = (open: boolean) => setExpanded(open ? dialog.current : null);
+  return { dialog, trigger, expanded, toggle, show, closed };
 }

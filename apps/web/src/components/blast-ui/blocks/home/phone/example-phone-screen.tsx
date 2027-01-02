@@ -15,6 +15,7 @@ import { LaunchesExample } from "./example-phone-lists.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
 import { ANY, LANE_FILTERS, TRENDING_SORT } from "./home-filters.ts";
 import { LanePill } from "./LanePill.tsx";
+import { NO_PARTS } from "../launch-columns.ts";
 import { PhoneFilterSheet } from "./PhoneFilterSheet.tsx";
 import { PhoneProfileMenu } from "./PhoneProfileMenu.tsx";
 import { PhoneQuickBuySheet } from "./PhoneQuickBuySheet.tsx";
@@ -35,15 +36,10 @@ function useTapOnMount(frame: HTMLElement | null, selector: string, when: boolea
   }, [when, frame, selector]);
 }
 
-/** A sample coin lands on top of New this often while `arrivals` is on. */
-const ARRIVAL_MS = 2400;
-
 export type LaunchesScreenStart = Readonly<{
   lane?: number;
   /** New has unseen coins: its dot shows while another lane is chosen. */
   fresh?: boolean;
-  /** Sample coins keep landing on New, so its label glows on each. */
-  arrivals?: boolean;
   menuOpen?: boolean;
   /** The wallet holds less than the quick-buy amount. */
   low?: boolean;
@@ -60,28 +56,22 @@ export type LaunchesScreenStart = Readonly<{
   profile?: ReactNode;
 }>;
 
-export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy, profile }: LaunchesScreenStart) {
+export function LaunchesScreenExample({ lane = 0, fresh = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy, profile }: LaunchesScreenStart) {
   const [page, setPage] = useState(lane);
   const [position, setPosition] = useState<number | null>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [arrival, setArrival] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [chosen, setChosen] = useState(choices);
   const [qb, setQb] = useState(quickBuy !== undefined);
   useTapOnMount(frame, ".m-pf", menuOpen);
   useTapOnMount(frame, ".hm-flt", filtersOpen);
-  useEffect(() => {
-    if (!arrivals) return;
-    const timer = setInterval(() => setArrival((n) => n + 1), ARRIVAL_MS);
-    return () => clearInterval(timer);
-  }, [arrivals]);
 
   const over = (
     <>
       {bare ? null : (
-        <LanePill arrival={arrival} fresh={fresh} lane={LANES[page]!} onLane={(next) => setPage(LANES.indexOf(next))} position={position} />
+        <LanePill fresh={fresh} lane={LANES[page]!} onLane={(next) => setPage(LANES.indexOf(next))} position={position} />
       )}
       <PhoneTabBar
         current={current}
@@ -103,6 +93,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
   const mine = chosen[laneKey] ?? {};
   const rows = set.groups.map((group) => ({ ...group, value: mine.rows?.[group.key] ?? ANY }));
   const on = rows.some((row) => row.value !== ANY) || mine.known === true;
+  const [hidden, setHidden] = useState(NO_PARTS);
   const choose = (next: Readonly<{ rows?: Readonly<Record<string, string>>; known?: boolean }>) => setChosen((all) => ({ ...all, [laneKey]: next }));
 
   return (
@@ -126,6 +117,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         onRow={(key, value) => choose({ ...mine, rows: { ...mine.rows, [key]: value } })}
         onTabs={() => setSheet(false)}
         open={sheet}
+        parts={{ column: "new", hidden, onHidden: setHidden, onAll: hidden.length ? () => setHidden(NO_PARTS) : undefined }}
         rows={rows}
         tabs={LISTS}
         verified={{ on: mine.known === true, onChange: (known) => choose({ ...mine, known }) }}
@@ -179,7 +171,7 @@ function QuickBuySheetExample({ open, onOpenChange, amount, wallet = WALLET }: R
 export function ListFiltersExample({ sorted = false }: Readonly<{ sorted?: boolean }>) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [sheet, setSheet] = useState(false);
-  const [sort, setSort] = useState(sorted ? "gainers" : "trending");
+  const [sort, setSort] = useState(sorted ? "newest" : "trending");
   useTapOnMount(frame, ".hm-flt", true);
   const on = sort !== "trending";
   const label = on ? `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === sort)?.label ?? ""}` : "Filters";

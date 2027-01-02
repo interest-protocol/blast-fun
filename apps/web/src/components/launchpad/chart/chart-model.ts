@@ -4,11 +4,13 @@
 // here makes a candle, fills a gap or moves the migration: missing intervals
 // stay missing, and the raw OHLC and volume are the engine's.
 
-import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, TRADE_PAGE, sourceCandleInterval, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CHART_PERIODS_BY_RANGE } from "../../blast-ui/blocks/coin/chart-periods.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 /** History-only controls retained for existing callers; streaming controls also expose 1s. */
-export const CHART_INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const satisfies readonly CandleInterval[];
+export const OVERVIEW_INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const satisfies readonly CandleInterval[];
+export const CHART_INTERVALS = ["15s", "30s", "1m", "5m", "15m", "30m", "1h", "4h", "12h", "1d", "1w"] as const satisfies readonly CandleInterval[];
 export const LIVE_CHART_INTERVALS = ["1s", ...CHART_INTERVALS] as const;
 export type ChartInterval = (typeof LIVE_CHART_INTERVALS)[number];
 
@@ -16,20 +18,21 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 export const LIVE_CHART_SPAN_MS = 5 * 60_000;
 /** How far back each range reaches; `all` is the newest page with no lower bound. */
-const RANGE_MS = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: null } as const;
+const RANGE_MS = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY, "365d": 365 * DAY, all: null } as const;
 type HistoryRange = keyof typeof RANGE_MS;
 export type ChartRange = HistoryRange | "live";
 export const CHART_RANGES = Object.keys(RANGE_MS) as HistoryRange[];
 
 export type ChartControls = Readonly<{ interval: ChartInterval; range: ChartRange }>;
 export const DEFAULT_CHART_CONTROLS = { interval: "15m", range: "all" } as const satisfies ChartControls;
-const RANGE_INTERVALS = { "1h": "1m", "6h": "5m", "24h": "15m", "7d": "1h", "30d": "4h", all: "15m", live: "1s" } as const satisfies Record<ChartRange, ChartInterval>;
+const OTHER_INTERVALS = { "1h": "1m", "6h": "5m", all: "15m", live: "1s" } as const;
 
 /** A bounded range shows at least this many buckets. */
 const MIN_RANGE_BUCKETS = 12;
 
 export function rangeInterval(range: ChartRange): ChartInterval {
-  return RANGE_INTERVALS[range];
+  if (range === "live" || range === "all" || range === "1h" || range === "6h") return OTHER_INTERVALS[range];
+  return CHART_PERIODS_BY_RANGE[range].interval;
 }
 
 /**
@@ -54,7 +57,8 @@ export function rangeIntervals(range: ChartRange): readonly ChartInterval[] {
   if (span === null) return CHART_INTERVALS;
   return CHART_INTERVALS.filter((interval) => {
     const buckets = span / candleIntervalMs(interval);
-    return buckets >= MIN_RANGE_BUCKETS && buckets <= CANDLE_PAGE.max;
+    const inputs = Math.ceil(span / candleIntervalMs(sourceCandleInterval(interval))) + 1;
+    return buckets >= MIN_RANGE_BUCKETS && inputs <= CANDLE_PAGE.max;
   });
 }
 
@@ -68,17 +72,31 @@ export function fitControls(controls: ChartControls): ChartControls {
 const OVERVIEW_BUCKETS = Math.min(800, CANDLE_PAGE.max) - 2;
 
 export function allChartInterval(launchAt: number | undefined, now: number, curveTrades?: number): ChartInterval {
-  if (launchAt === undefined) return RANGE_INTERVALS.all;
+  if (launchAt === undefined) return OTHER_INTERVALS.all;
   const age = Math.max(0, now - launchAt);
   // Candles only exist for occupied minutes. Even if every trade falls in its own
   // minute, 60 bars fit a phone. Keep older launches on the wider history check.
   if (curveTrades !== undefined && curveTrades > 0 && curveTrades <= 60 && age <= OVERVIEW_BUCKETS * candleIntervalMs("15m")) return "1m";
-  return CHART_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
+  return OVERVIEW_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
 }
 
 /** What a graduated sale's chart opens on: its whole history, at the candle size its age asks for. */
 export function saleOpeningControls(launchedAt: number, now: number): ChartControls {
   return { range: "all", interval: allChartInterval(launchedAt, now) };
+}
+
+/** A coin with this many trades in a day is busy. One page of its newest trades is enough to tell. */
+const BUSY_DAY_TRADES = TRADE_PAGE.max;
+
+/** What a launch's chart opens on when the viewer has picked nothing: 1 second candles once it is new or busy. */
+export function opensOnSeconds(launchedAt: number | undefined, dayTrades: number, now: number): boolean {
+  return (launchedAt !== undefined && now - launchedAt < DAY) || dayTrades >= BUSY_DAY_TRADES;
+}
+
+/** The same rule for a pool whose day's trades nobody counted: its newest page of trades, oldest first, read at `asOf`. A read that names no time says nothing against it. */
+export function busyTape(trades: readonly Pick<PoolTrade, "timestampMs">[], asOf: number | null): boolean {
+  const first = trades.at(-BUSY_DAY_TRADES);
+  return first !== undefined && (asOf === null || asOf - first.timestampMs < DAY);
 }
 
 /** The bucket starts of candles that traded. */
@@ -138,6 +156,25 @@ export function linkedInterval(search: string): ChartInterval | undefined {
 
 export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const satisfies ChartControls;
 
+/**
+ * All history at the candle size on screen, or the next one up that reaches back to `at` in a page of candles.
+ * Null when that is what is on screen already, so nothing older can be read.
+ */
+export function controlsReaching(at: number, { range, interval }: ChartControls, now: number): ChartControls | null {
+  // Both ends count: the candle that holds the moment and the one still open.
+  const reaches = (size: ChartInterval) => {
+    const step = candleIntervalMs(sourceCandleInterval(size));
+    return Math.floor(now / step) - Math.floor(at / step) + 1 <= CANDLE_PAGE.max;
+  };
+  const next = CHART_INTERVALS.find(size => candleIntervalMs(size) >= candleIntervalMs(interval) && reaches(size)) ?? "1w";
+  return range === "all" && next === interval ? null : { range: "all", interval: next };
+}
+
+/** A picked size opens on its newest candles, as close as every other: it lets go of the period that was on. */
+export function chooseCandle(interval: ChartInterval): ChartControls {
+  return interval === "1s" ? LIVE_CHART_CONTROLS : { interval, range: "all" };
+}
+
 export const CHART_CONTROLS_COOKIE = "blast-chart-controls";
 
 type SearchValue = string | readonly string[] | undefined;
@@ -160,7 +197,7 @@ export function parseLiveChartControls(
   search: Readonly<Record<string, SearchValue>>,
   fallback: ChartControls = DEFAULT_CHART_CONTROLS,
 ): ChartControls {
-  if (search.range === "live" || (search.range === undefined && fallback.range === "live")) return LIVE_CHART_CONTROLS;
+  if (search.range === "live" || (search.range === undefined && (search.interval === "1s" || fallback.range === "live"))) return LIVE_CHART_CONTROLS;
   const controls = parseChartControls(search, fallback);
   const interval = LIVE_CHART_INTERVALS.find(interval => interval === search.interval);
   return fitControls({ ...controls, interval: interval ?? (controls.range === fallback.range ? fallback.interval : rangeInterval(controls.range)) });
@@ -198,22 +235,45 @@ export function coinChoices(fields: URLSearchParams): [key: string, value: strin
   return [...fields].filter(([key, value]) => key.startsWith(COIN_FIELD) && key.length <= COIN_FIELD.length + 10 && parseCoinChoice(value));
 }
 
+/** Seconds are a trading view across tokens. A link always takes precedence. */
+function tradingSeconds(saved: string, search: string) {
+  if (linkedRange(search) || linkedInterval(search)) return;
+  const interval = linkedField(saved, "seconds");
+  if (interval === "1s" || interval === "15s" || interval === "30s") return interval;
+}
+
+/** No link names a range or a candle size, and the viewer picked neither, on this coin or another: a first visit. */
+export function choseNothing(saved: string, search: string, coin: string): boolean {
+  return !linkedInterval(search) && !tradingSeconds(saved, search) && !linkedRange(search) && !linkedRange(saved) && !coinChoice(saved, coin);
+}
+
 /** Whether all history has a candle size the viewer set for this coin, by link or by choice. Otherwise its age sets it. */
 export function choseAllInterval(saved: string, search: string, coin: string): boolean {
   if (linkedInterval(search)) return true;
+  const seconds = tradingSeconds(saved, search);
+  if (seconds === "15s" || seconds === "30s") return true;
   const own = coinChoice(saved, coin);
   return own?.range === "all" && own.interval !== undefined;
 }
 
-/** What a chart opens on: the link, then the viewer's choice on this coin, then their latest choice on any coin, then `initial`. */
+/**
+ * What a chart opens on: the link, then the viewer's choice on this coin, then their latest choice on any coin, then `initial`.
+ * `live`: a launch's own chart. `livePreset`: the chart offers Live, so a link may name it.
+ */
 export function preferredChartControls(saved: string, search: string, initial: ChartControls, coin: string, live = true, livePreset = live): ChartControls {
   const url = (key: string) => linkedField(search, key);
   const stored = (key: string) => linkedField(saved, key);
-  const parse = live ? parseLiveChartControls : parseChartControls;
+  const parse = live || livePreset ? parseLiveChartControls : parseChartControls;
   if (live && !livePreset && url("range") === "live") return initial;
+  if (livePreset && url("interval") === "1s" && !linkedRange(search)) return LIVE_CHART_CONTROLS;
+  const seconds = tradingSeconds(saved, search);
+  if (seconds === "1s" && livePreset) return LIVE_CHART_CONTROLS;
+  if (seconds === "15s" || seconds === "30s") return { range: "all", interval: seconds };
   const own = coinChoice(saved, coin);
   const savedRange = own?.range ?? parse({ range: stored("range") }, initial).range;
   const range = parse({ range: url("range") }, { ...initial, range: savedRange }).range;
+  const direct = linkedInterval(search);
+  if (direct && direct !== "1s" && !linkedRange(search)) return chooseCandle(direct);
   const options = [url("interval"), own?.range === range ? own.interval : undefined];
   // All history's candle size follows each coin's age, so another coin's never carries over.
   if (range !== "all") options.push(stored(`interval.${range}`), range === stored("range") ? stored("interval") : undefined);
@@ -284,10 +344,12 @@ export function candleGaps(page: ChartCandlePage): CandleGap[] {
 
 /**
  * The chart can render venue candles whose read only supplies total trade counts. `lastTrade` is the trade the candle
- * closed at, when it came live.
+ * closed at, when it came live. `unseen`: some of its trades were never here, so only its close is known. `breaks`: a trade
+ * without a known price came after its close, so the next candle does not start from it. `traded`: what its trades reached,
+ * when only the open it took from the candle before is beyond them.
  */
 export type ChartCandle = Pick<Candle, "bucketStart" | "open" | "high" | "low" | "close" | "volumeQuote" | "trades"> &
-  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount"> }>;
+  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount">; unseen?: true; breaks?: true; traded?: Readonly<{ high: string; low: string }> }>;
 export type ChartCandlePage = Omit<PoolCandlePage, "candles" | "venue"> & Readonly<{ venue: string; candles: readonly ChartCandle[]; truncated?: boolean; liveTrades?: readonly PoolTrade[] }>;
 
 /** One source's chart: blast-infra's section, or loading before its first answer. */
@@ -372,3 +434,9 @@ export function afterChartSourceRead(state: ChartState, key: string, name: "curv
   const migration = committed ?? ((next.state === "available" || next.state === "stale") ? next.data.migration : null) ?? state.migration;
   return { ...state, migration, [name]: retainChartHistory(state[name], onRoute(next, migration)) };
 }
+
+type TradedPrices<Price> = Readonly<{ open: Price; high: Price; low: Price; close: Price; traded?: Readonly<{ high: Price; low: Price }> }>;
+
+/** Whether a candle that traded is known to have a trade at `price`, one of its ends. An end at its open can be the last candle's price alone. */
+export const tradedAtPrice = <Price extends string | number>({ traded, open, high, low, close }: TradedPrices<Price>, price: Price): boolean =>
+  traded ? traded.high === price || traded.low === price : close === price || (price !== open && (high === price || low === price));

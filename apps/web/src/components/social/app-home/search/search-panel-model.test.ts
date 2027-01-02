@@ -238,6 +238,8 @@ test("a row's id holds its group, so a late group shifts the index but not the l
   assert.equal(late.indexOf(lit), 3, "the coins arrived above it; the same person stays lit");
   const both = panelRowIds([{ id: "recent", title: "Recent", rows: rows(1, "c") }, { id: "coins", title: "Trending", rows: rows(1, "c") }]);
   assert.equal(new Set(both).size, 2, "a coin under Recent and Trending is two rows");
+  const hot = hotCoinCards([SNOW]);
+  assert.deepEqual(panelRowIds(panelGroups({ raw: "", topic: "all", ...input, recents: rows(1, "r") }), hot).map((key) => key.split("/")[0]), ["recent", "hot", "people", "people", "posts", "posts"], "Recent stands over Hot");
 });
 
 test("In All, people and theses wait for the answer, typed or not; under their own tab they have nothing above them", () => {
@@ -269,6 +271,20 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(rememberPick(storage, [], postRow(thesis("Next leg", "e1", "Kai", "call", "AUG", 0), 0)), [], "posts are not remembered");
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: '[{"key":"c:x","href":"javascript:alert(1)"},5,"x"]' })), []);
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
+});
+
+test("a picked coin keeps its Buy, without its price, and only while it names that coin", () => {
+  const trade = { coin_type: SNOW.address, symbol: "SNOW", name: "Snowball", decimals: 9, icon_url: null, usd_price: "1.5", presale_id: null };
+  const storage = store();
+  rememberPick(storage, [], homeCoinRow({ ...SNOW, trade }));
+  const [kept] = readPicks(storage);
+  assert.deepEqual(kept!.trade, { ...trade, usd_price: null });
+  assert.deepEqual(livePicks([kept!], [], () => undefined)[0]!.trade, kept!.trade);
+  for (const bad of [{ ...trade, coin_type: "0xother::snow::SNOW" }, { ...trade, decimals: "9" }, "snow"]) {
+    const row = readPicks(store({ [PICKS_KEY]: JSON.stringify([{ ...homeCoinRow(SNOW), trade: bad }]) }))[0]!;
+    assert.equal(row.name, SNOW.name);
+    assert.equal(row.trade, undefined);
+  }
 });
 
 test("a person is never kept on the device", () => {

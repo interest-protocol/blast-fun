@@ -14,8 +14,8 @@ export type SortButtonProps = Readonly<{
 }>;
 
 /**
- * The board's table header sort (`.ct-sort`): the column label, and an arrow while it sorts the
- * table (up for lowest first). It sits inside the column header, which carries `aria-sort`.
+ * The board's table header sort (`.ct-sort`): the column label, and an arrow before it while it sorts
+ * the table (up for lowest first), so the label never moves. It sits inside the column header, which carries `aria-sort`.
  */
 export function SortButton({ label, spoken, sort, onSort, className }: SortButtonProps) {
   const way = sort === "asc" ? ", lowest first" : sort === "desc" ? ", highest first" : "";

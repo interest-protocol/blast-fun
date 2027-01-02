@@ -133,10 +133,11 @@ test("a snapshot of another coin, with a broken share, order or count, or anothe
     ["a top 10 short of a small coin's held supply", { ...body, top_10: { ...top1 } }],
     ["more rows than holders", { ...body, holder_count: "1" }],
     ["a next cursor off the last row", { ...body, holders: [rows[0]] }],
-    ["an unknown field", { ...body, live_supply: "1" }],
   ] as const) {
     assert.throws(() => parseHoldersSnapshotPage(LAUNCH_A, COIN_A, broken), ContractViolation, why);
   }
+  const later = { ...body, added_later: "1", top_1: { ...top1, added_later: "1" }, holders: rows.map((row) => ({ ...row, added_later: "1" })) };
+  assert.deepEqual(parseHoldersSnapshotPage(LAUNCH_A, COIN_A, later), parseHoldersSnapshotPage(LAUNCH_A, COIN_A, body), "a field added later is left out");
   // The same page requested through another launch: its next cursor is that launch's list's, not this one's.
   assert.throws(() => parseHoldersSnapshotPage(OTHER, COIN_A, body), ContractViolation);
   const foreign = encodeCursor(holdersCursor(OTHER), [], [pad(rows[1].balance as string), rows[1].address as string]);
@@ -212,6 +213,6 @@ test("no launchpad DTO admits blast-infra's creator, whale or top_trader labels"
   const activity = captured("v1-activity-classified.json");
   admitted(() => parseClassifiedActivityPage(LAUNCH_B, { ...activity, activity: labelled(activity.activity) }), "activity");
   const holders = captured("v1-holders-snapshot.json");
-  assert.throws(() => parseHoldersSnapshotPage(LAUNCH_A, COIN_A, { ...holders, holders: labelled(holders.holders) }), ContractViolation);
-  assert.throws(() => parseHoldersSnapshotPage(LAUNCH_A, COIN_A, { ...holders, labels: LABELS }), ContractViolation);
+  admitted(() => parseHoldersSnapshotPage(LAUNCH_A, COIN_A, { ...holders, holders: labelled(holders.holders) }), "holders");
+  admitted(() => parseHoldersSnapshotPage(LAUNCH_A, COIN_A, { ...holders, labels: LABELS }), "holders page");
 });
