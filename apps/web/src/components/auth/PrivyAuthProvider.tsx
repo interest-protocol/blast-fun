@@ -4,7 +4,7 @@ import { PrivyProvider, type PrivyClientConfig } from "@privy-io/react-auth";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { StyleSheetManager } from "styled-components";
 import { EnableWallets, type WalletMode } from "./privy-wallet-picker";
-import { documentNonce } from "./privy-nonce";
+import { documentNonce } from "#web/components/ui-libraries/document-nonce.ts";
 
 export function PrivyAuthProvider({
   appId,

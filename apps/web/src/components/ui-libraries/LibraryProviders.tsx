@@ -2,8 +2,9 @@
 
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { MotionConfig } from "motion/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { documentNonce } from "./document-nonce.ts";
 import { StyleNonceContext } from "./style-nonce";
 
 /**
@@ -22,10 +23,14 @@ import { StyleNonceContext } from "./style-nonce";
  * - `StyleNonceContext` hands it to the rest (`DragDropProvider` from this
  *   folder).
  *
+ * The nonce stays the document's. A `router.refresh()`, or a navigation that mounts this layout, brings it another request's
+ * nonce, which the document's policy does not list: a `<style>` written with that one is refused, and NumberFlow, whose
+ * digits are each a hidden strip of all ten, showed "$329" as "$012345678901234567890123456789".
+ *
  * It renders no element of its own.
  */
 export function LibraryProviders({ nonce, children }: Readonly<{ nonce: string | null; children: ReactNode }>) {
-  const value = nonce ?? undefined;
+  const [value] = useState(() => documentNonce(nonce) ?? undefined);
   return (
     <StyleNonceContext value={value}>
       <CSPProvider disableStyleElements nonce={value}>
