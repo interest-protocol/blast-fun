@@ -1,9 +1,10 @@
 // Board rows share a few module loaders. Schedule once per loader, even across
 // lanes. Unmounting the last eligible consumer cancels any outstanding work.
-const scheduled = new WeakMap<() => void, { users: number; cancel: () => void }>();
-const warmed = new WeakSet<() => void>();
+const scheduled = new WeakMap<() => unknown, { users: number; cancel: () => void }>();
+const warmed = new WeakSet<() => unknown>();
 
-export function idleCode(load: () => void) {
+/** `load` may resolve to false when its code did not come: the next one to ask for it then tries again. */
+export function idleCode(load: () => unknown) {
   if (warmed.has(load) || typeof window === "undefined") return;
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
@@ -23,7 +24,7 @@ export function idleCode(load: () => void) {
       cancel();
       scheduled.delete(load);
       warmed.add(load);
-      load();
+      void Promise.resolve(load()).then((here) => { if (here === false) warmed.delete(load); });
     };
     // A tab behind another one loads nothing. It starts again when it comes to the front.
     const start = () => {

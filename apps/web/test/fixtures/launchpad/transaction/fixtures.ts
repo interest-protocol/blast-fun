@@ -24,7 +24,8 @@ import {
 } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { DirectWalletState, PrivyState } from "#web/components/launchpad/transaction/bridge-signers.ts";
 import type { LaunchpadActionAdapter } from "#web/components/launchpad/transaction/preflight.ts";
-import { privySigner, walletSigner, type LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
+import { privySigner } from "#web/components/launchpad/transaction/privy-signer.ts";
+import { walletSigner, type LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
 export { FOREIGN_CHAIN_IDENTIFIER, MAINNET_CHAIN_IDENTIFIER, NON_PRODUCTION_MANIFEST } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/manifest-fixtures.ts";

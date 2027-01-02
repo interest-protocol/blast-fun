@@ -19,9 +19,10 @@ import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPr
 import { PublicError } from "#web/lib/errors.ts";
 
 import { purchaseFailure, type PurchaseFailure, type Refusal } from "../purchase-failure.ts";
-import { payServerOrder } from "../server-payment.ts";
+import { loadServerPayment } from "../load-server-payment.ts";
+import { pollSettlement } from "../poll-settlement.ts";
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
-import { pollSettlement, type SponsoredSigner } from "../sponsored-transaction.ts";
+import type { SponsoredSigner } from "../sponsored-transaction.ts";
 
 /** An earlier payment for this coin answers its own order instead of a new charge. */
 const buyResponse = z.union([promotionOrderResponse, promotionRecord]);
@@ -104,6 +105,9 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   /** Runs right before the payment goes out, with its order. */
   onSend: (order: Pick<PromotionRecord, "promotion_id" | "price_mist" | "hours">) => void;
 }>): Promise<PromotionOutcome> {
+  // Before the order: one written for a payment this page cannot make would hold the coin for nothing.
+  const payment = await loadServerPayment().catch(() => null);
+  if (!payment) return purchaseFailure("Couldn’t start the payment.", { code: "promotion_code_unavailable" });
   const order = await callSocialApi(api, PROMOTIONS_PATH, { method: "POST", body: { coin_key: coinKey, ends_at_ms: shownEndMs } }, buyResponse);
   if (order.status !== "ok") return purchaseFailure("Couldn’t start the payment.", order);
   const answer = order.body;
@@ -120,6 +124,6 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   if (answer.price_mist !== offer.price_mist || answer.hours !== offer.hours) {
     return purchaseFailure("The price changed. Check it and press Pay again. Nothing was sent.", { code: "promotion_price_changed" }, "pay");
   }
-  const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep, onSend: () => onSend(answer) });
+  const unpaid = await payment.payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep, onSend: () => onSend(answer) });
   return unpaid === null ? { sent: answer.promotion_id } : { error: unpaid, next: "retry" };
 }

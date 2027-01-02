@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { Activity, useEffect, useState, type ReactNode, type Ref, type RefObject } from "react";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -10,14 +10,13 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonBox, SkeletonLine, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { DistributionMap } from "./DistributionMap.tsx";
 import sourceStyles from "./DistributionMap.module.css";
 import { share } from "./distribution-model.ts";
 import { HoldersTools } from "./holders-tools.ts";
-import { LinkedHolders } from "./LinkedHolders.tsx";
 import { bundleAnswered, bundleShown, lapsed, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import type { MapView } from "./map-view.ts";
-import { MapWell, useMapShape } from "./MapStage.tsx";
+import { linkedMaps, type LinkedMaps } from "./linked-maps-code.ts";
+import { MapWell, useMapShape } from "./MapWell.tsx";
 import { SupplySplit, type SupplyPart } from "./SupplySplit.tsx";
 import styles from "./LinkedHolders.module.css";
 
@@ -39,15 +38,20 @@ type BodyProps = Readonly<{
   onShown?: (view: MapView) => void;
 }>;
 
-function LinksBody({ read, units, initial, onShown }: BodyProps) {
-  const sources = read.distributions;
-  if (!sources) return <Ownership read={read} units={units} initial={initial} onShown={onShown} />;
-  return <MapViews key={sources.coin} sources={sources} read={read} units={units} initial={initial} onShown={onShown} />;
+function LinksBody(props: BodyProps) {
+  const { code: maps, failed } = linkedMaps.useCode();
+  const sources = props.read.distributions;
+  useEffect(() => { void linkedMaps.load(); }, []);
+  if (failed) return <MapFailed retry={() => void linkedMaps.load()} />;
+  if (!maps) return <MapLoading />;
+  if (!sources) return <Ownership {...props} maps={maps} />;
+  return <MapViews key={sources.coin} {...props} maps={maps} sources={sources} />;
 }
 
-type MapProps = BodyProps & Readonly<{ sources: NonNullable<LinksRead["distributions"]> }>;
+type DrawnProps = BodyProps & Readonly<{ maps: LinkedMaps }>;
+type MapProps = DrawnProps & Readonly<{ sources: NonNullable<LinksRead["distributions"]> }>;
 
-function DistributionBody({ read, units, sources }: MapProps) {
+function DistributionBody({ read, units, sources, maps: { DistributionMap } }: MapProps) {
   const { snapshot, pending, failed, retry } = sources;
   if (snapshot) return <>
     {failed && <div role="alert">Refresh failed. Showing the last snapshot. <KitButton onClick={retry}>Retry</KitButton></div>}
@@ -62,7 +66,7 @@ function hasDistributionEvidence({ snapshot, failed }: MapProps["sources"]) {
   return failed || (snapshot && snapshot.coverage.status !== "unavailable" && snapshot.positions.some(wallet => !wallet.service));
 }
 
-function MapViews({ read, units, sources, initial, onShown }: MapProps) {
+function MapViews({ read, units, sources, maps, initial, onShown }: MapProps) {
   const [choice, change] = useState<"links" | "sources" | null>(null);
   const view = choice ?? (read.uncovered ? "sources" : "links");
   const { snapshot, failed } = sources;
@@ -77,21 +81,23 @@ function MapViews({ read, units, sources, initial, onShown }: MapProps) {
         <span className={sourceStyles.summary} data-past={onPastDay(read) || undefined}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
     </div>}
     {/* Out of sight it keeps what is open and stops reading. */}
-    <Activity mode={view === "links" && sources.active !== false ? "visible" : "hidden"}><Ownership read={read} units={units} initial={initial} onShown={onShown} /></Activity>
-    {view === "sources" && <DistributionBody read={read} units={units} sources={sources} />}
+    <Activity mode={view === "links" && sources.active !== false ? "visible" : "hidden"}><Ownership read={read} units={units} maps={maps} initial={initial} onShown={onShown} /></Activity>
+    {view === "sources" && <DistributionBody read={read} units={units} sources={sources} maps={maps} />}
   </div>;
 }
 
 /** Whether the reader has the map on a past day: what is about now steps aside. */
 const onPastDay = ({ days }: LinksRead) => days !== undefined && days.day !== null;
 
-function Ownership({ read, units, initial, onShown }: BodyProps) {
+function MapFailed({ retry }: Readonly<{ retry: () => void }>) {
+  return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={retry}>Retry</KitButton>} />;
+}
+
+function Ownership({ read, units, maps: { LinkedHolders }, initial, onShown }: DrawnProps) {
   const links = read.days?.links ?? read.links;
   if (links) return <LinkedHolders links={links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} initial={initial} onShown={onShown} days={read.days} />;
   if (read.uncovered) return <EmptyState title="Connected wallets aren’t available for this coin yet" />;
-  if (read.failed) {
-    return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
-  }
+  if (read.failed) return <MapFailed retry={read.retry} />;
   return <MapLoading />;
 }
 

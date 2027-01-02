@@ -13,7 +13,7 @@ import type { SocialClaim } from "@blast/core/modules/social/contracts/claims.ts
 import type { PresaleClaimTarget } from "./claims";
 import { claimRefusalCopy, CLAIM_UNREACHABLE } from "./claims";
 import { FAKE_SIGNATURE, FAKE_SPONSOR, sponsoredSigner, transactionBytesFor } from "../../../../test/fixtures/social/claim/claim-doubles.ts";
-import { SETTLE_DELAYS_MS } from "#web/components/social/sponsored-transaction.ts";
+import { SETTLE_DELAYS_MS } from "#web/components/social/poll-settlement.ts";
 import { CLAIM_PENDING, claimFailureCode, runClaim, type ClaimFlowDependencies, type ClaimSigner } from "./claim-flow";
 
 /**

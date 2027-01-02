@@ -59,6 +59,8 @@ const { useActiveWallet } = await import("../../use-active-wallet.ts");
 const { SocialAccountContext } = await import("../../use-social-account.ts");
 const { portfolioQuery, walletIdentityScope } = await import("../../queries.ts");
 const { SwapHost } = await import("./SwapHost.tsx");
+const { swapWindow } = await import("./swap-window.ts");
+await swapWindow.load();
 
 const { keepOpenTrade, leaveOpenTrade } = await import("#web/components/launchpad/trade/open-trade.ts");
 

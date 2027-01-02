@@ -91,7 +91,8 @@ import { sameCoin, SUI_TYPE, type OrderSteps } from "./aftermath-orders.ts";
 import { PaySwapError, PaySwapLessError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
 import { orderFee } from "./order-fee.ts";
 import { checkOrderPrice, type SignedCap } from "./order-price.ts";
-import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
+import { placeOrder } from "./place-order.ts";
+import { OrderSignError, OrderUncertainError, useRefreshOrders } from "./use-orders.ts";
 import styles from "./orders.module.css";
 
 export type OrderMode = "limit" | "dca";

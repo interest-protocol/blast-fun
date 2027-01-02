@@ -1,10 +1,5 @@
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
-import {
-  privySuiSigner,
-  type EmbeddedSuiWallet,
-  type SignRawHash,
-} from "#web/components/mission-control/privy-sui-wallet.ts";
 import type { SignerKind } from "./action-machine.ts";
 
 export type SignedTransaction = Readonly<{ bytes: string; signature: string }>;
@@ -48,34 +43,6 @@ export type LaunchpadSigner = Readonly<{
 /** Whether Blast's gas pays for this signer's transactions: a Privy wallet, or a Blast wallet session's. */
 export function blastPaysGas(signer: Pick<LaunchpadSigner, "kind" | "sponsored">): boolean {
   return signer.kind === "privy" || signer.sponsored === true;
-}
-
-/**
- * A Privy embedded wallet. Its key signs raw digests with no chain of its own,
- * so it signs for the network the app executes on.
- */
-export function privySigner({
-  wallet,
-  signRawHash,
-  network,
-  accessToken,
-}: Readonly<{
-  wallet: EmbeddedSuiWallet;
-  signRawHash: SignRawHash;
-  network: string;
-  accessToken?: () => Promise<string | null>;
-}>): LaunchpadSigner {
-  const signer = privySuiSigner(wallet, signRawHash);
-  return {
-    kind: "privy",
-    label: "Privy wallet",
-    address: signer.toSuiAddress(),
-    chain: `sui:${network}`,
-    signTransaction: (bytes) => signer.signTransaction(bytes),
-    // Order services (Aftermath limit and DCA) take a wallet's signed message as its sign-in.
-    signPersonalMessage: async (message) => (await signer.signPersonalMessage(message)).signature,
-    ...(accessToken ? { accessToken } : {}),
-  };
 }
 
 export type WalletSignTransaction = (input: Readonly<{ transaction: string }>) => Promise<SignedTransaction>;

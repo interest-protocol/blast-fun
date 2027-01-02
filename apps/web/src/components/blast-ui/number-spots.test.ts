@@ -147,7 +147,8 @@ test("NumberFlow has one door, and only the figures a page is about go through i
     .filter((file) => /\.tsx?$/.test(file) && !/\.(test|example|example\.client)\.tsx?$/.test(file) && !/\.gen\.ts$/.test(file))
     .map((file) => `src/${file}`);
   const using = (pattern: RegExp) => files.filter((file) => pattern.test(read(file))).sort();
-  assert.deepEqual(using(/from "@?number-flow/), ["src/components/blast-ui/RollingFigure.tsx"]);
+  assert.deepEqual(using(/from "@?number-flow/), ["src/components/blast-ui/TurningFigure.tsx"]);
+  assert.deepEqual(using(/"[^"]*\/TurningFigure\.tsx"/), ["src/components/blast-ui/RollingFigure.tsx"]);
   assert.deepEqual(using(/import \{[^}]*Rolling(Figure|Total)[^}]*\} from/), [
     "src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx",
     "src/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx",

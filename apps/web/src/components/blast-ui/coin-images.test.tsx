@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { JSDOM } from "jsdom";
+
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
-import { settledImage } from "./coin-images.ts";
+import { COIN_PICTURES_BOOT_SCRIPT, settledImage } from "./coin-images.ts";
 
 test("an artwork download failure cannot change another root's initial hydration markup", async (t) => {
   const { document } = installTestDom();
@@ -64,4 +66,22 @@ test("an image that failed before React arrived is still reported, and one that 
   settledImage(image(false, 0), "/slow.png", (url) => failed.push(url));
   settledImage(null, "/none.png", (url) => failed.push(url));
   assert.deepEqual(failed, ["/gone.png"]);
+});
+
+test("before the page's code runs, a picture shows once it has pixels; a brand tile and a broken one wait", () => {
+  const { window } = new JSDOM("", { runScripts: "outside-only" });
+  const { document } = window;
+  window.eval(COIN_PICTURES_BOOT_SCRIPT);
+  const arrive = (attributes: Record<string, string>, naturalWidth: number) => {
+    const image = document.body.appendChild(document.createElement("img"));
+    for (const [name, value] of Object.entries(attributes)) image.setAttribute(name, value);
+    Object.defineProperty(image, "naturalWidth", { value: naturalWidth });
+    image.dispatchEvent(new window.Event("load"));
+    image.remove();
+    return image.hasAttribute("data-ready");
+  };
+  assert.equal(arrive({ "data-coin-img": "" }, 64), true);
+  assert.equal(arrive({ "data-coin-img": "" }, 0), false);
+  assert.equal(arrive({ "data-coin-img": "", "data-coin-brand": "glyph" }, 64), false);
+  assert.equal(arrive({}, 64), false, "any other picture is left alone");
 });

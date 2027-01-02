@@ -3,7 +3,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
-import { presaleDetailQuery } from "#web/components/social/queries.ts";
+import { presaleDetailQuery } from "#web/components/social/presale-queries.ts";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { SaleView, TeamVestingRow } from "./SaleView";
 import { SaleSkeleton } from "./SaleLoading";

@@ -11,7 +11,6 @@ import { isCreatorActionKind } from "@blast/core/web/contracts/creator-earnings.
 
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import {
-  pollSettlement,
   requestSponsorship,
   signSponsored,
   type ApiRefusal,
@@ -21,6 +20,7 @@ import {
   type SponsoredTransaction,
   type Unsigned,
 } from "#web/components/social/sponsored-transaction.ts";
+import { pollSettlement } from "#web/components/social/poll-settlement.ts";
 import type { ErrorDiagnostic } from "#web/lib/errors.ts";
 
 import { CLAIM_UNREACHABLE, type ClaimOutcome, type PresaleClaimTarget } from "./claims";

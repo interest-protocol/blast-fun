@@ -8,7 +8,7 @@
   overflow: hidden;
 }
 
-/* The shapes of `bubble-layout.ts`. */
+/* The shapes of `map-shape.ts`. */
 .well[data-shape="0.8"] { aspect-ratio: .8; }
 .well[data-shape="1"] { aspect-ratio: 1; }
 .well[data-shape="1.15"] { aspect-ratio: 1.15; }

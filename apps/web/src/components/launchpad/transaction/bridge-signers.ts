@@ -5,8 +5,8 @@
 import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 
 import { hasEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
-import { findEmbeddedSuiWallet, type SignRawHash } from "#web/components/mission-control/privy-sui-wallet.ts";
-import { privySigner, walletSigner, type LaunchpadSigner, type SignedTransaction } from "./signer.ts";
+import { currentPrivySigner, type PrivyKeyState, type PrivyUser } from "./privy-signer.ts";
+import { walletSigner, type LaunchpadSigner, type SignedTransaction } from "./signer.ts";
 
 type WalletAccount = Readonly<{ address: string; chains: readonly string[] }>;
 
@@ -57,35 +57,16 @@ export async function connectDirectWalletSigner<Wallet extends Readonly<{ name: 
   return directSigner(state, account, target.name);
 }
 
-type PrivyUser = Parameters<typeof findEmbeddedSuiWallet>[0];
-
 /** Privy's session and wallet actions as the bridge sees them. */
-export type PrivyState = Readonly<{
-  network: string;
+export type PrivyState = PrivyKeyState & Readonly<{
   /** Resolves once Privy has started. */
   ready(): Promise<Readonly<{ authenticated: boolean; user: PrivyUser }>>;
   /** Opens Privy sign-in and resolves with the signed-in user. */
   login(): Promise<NonNullable<PrivyUser>>;
   createWallet(): Promise<Readonly<{ user: PrivyUser }>>;
-  signRawHash: SignRawHash;
   /** A null address means the authenticated account has no primary yet. Verification failures throw. */
   verifyPrimary(userId: string): Promise<string | null>;
-  /** The session's current access token, for same-origin outcome links (`LaunchpadSigner.accessToken`). */
-  accessToken?: () => Promise<string | null>;
 }>;
-
-/** The signed-in user's embedded Sui wallet as a signer; null when there is none. */
-export function currentPrivySigner(
-  state: Pick<PrivyState, "network" | "signRawHash" | "accessToken">,
-  user: PrivyUser,
-  verifiedAddress: string | null,
-): LaunchpadSigner | null {
-  if (!verifiedAddress) {
-    return null;
-  }
-  const wallet = findEmbeddedSuiWallet(user, verifiedAddress);
-  return wallet && privySigner({ wallet, signRawHash: state.signRawHash, network: state.network, accessToken: state.accessToken });
-}
 
 /** Both wallet inventories must be empty before a first connection can provision a wallet. */
 export async function connectPrivySigner(state: PrivyState): Promise<LaunchpadSigner> {

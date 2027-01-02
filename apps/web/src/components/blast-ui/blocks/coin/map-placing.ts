@@ -1,6 +1,7 @@
 import type { CoinLinks, HolderLink, LinkedHolder } from "@blast/core/modules/launchpad-contract/links.ts";
 import { atomsValue } from "@blast/core/web/format.ts";
-import { frameOf, layoutBubbles, type Bubble, type BubbleLayout, type Shape } from "./bubble-layout.ts";
+import { frameOf, layoutBubbles, type Bubble, type BubbleLayout } from "./bubble-layout.ts";
+import type { Shape } from "./map-shape.ts";
 import { linkKey } from "./map-view.ts";
 
 /** Where the wallets of an answer stand on the map, and which of them are lit. */

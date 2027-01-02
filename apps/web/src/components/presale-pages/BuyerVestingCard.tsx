@@ -8,7 +8,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
 import { unlockRows } from "#web/components/social/commit/presale-rows.tsx";
-import { presaleDetailQuery } from "#web/components/social/queries.ts";
+import { presaleDetailQuery } from "#web/components/social/presale-queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 

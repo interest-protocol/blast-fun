@@ -10,7 +10,7 @@ import { DataList, ListSwitch, MissingRows, NoMatches, RowTime } from "#web/comp
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { feedItems, feedQuery } from "#web/components/social/feed-query.ts";
-import { profileCallsQuery } from "#web/components/social/queries.ts";
+import { profileCallsQuery } from "#web/components/social/profile/profile-queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
 import { readAgain, readsOn } from "#web/components/blast-ui/reads-on.ts";

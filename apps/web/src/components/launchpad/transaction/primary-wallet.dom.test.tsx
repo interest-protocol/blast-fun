@@ -18,6 +18,7 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { WalletSessionProvider } = await import("#web/components/social/WalletSession.tsx");
 const { CoinTradeSignerProvider, useCoinTradeWallet } = await import("../trade/CoinTradeSignerProvider.tsx");
+const { currentPrivySigner } = await import("./privy-signer.ts");
 const { default: LaunchpadWalletBridge } = await import("./LaunchpadWalletBridge.tsx");
 
 function account(value: number) {
@@ -50,7 +51,7 @@ for (const [label, linkedAccounts] of [
     const signRawHash = t.mock.fn();
     const getAccessToken = async () => "fixture-token";
     const runtime = {
-      authenticated: true, user: { id, linkedAccounts }, createWallet, signRawHash, getAccessToken,
+      authenticated: true, user: { id, linkedAccounts }, createWallet, signRawHash, suiSigner: currentPrivySigner, getAccessToken,
     } as unknown as PrivyRuntime;
     const session = privySessionValue(runtime, true, async () => runtime, () => () => {});
     const client = new QueryClient();
@@ -136,7 +137,7 @@ async function firstLogin(t: TestContext, responses: (Response | Promise<Respons
     return { user };
   });
   const signRawHash = t.mock.fn();
-  const runtime = { authenticated: true, user, getAccessToken, createWallet, signRawHash } as unknown as PrivyRuntime;
+  const runtime = { authenticated: true, user, getAccessToken, createWallet, signRawHash, suiSigner: currentPrivySigner } as unknown as PrivyRuntime;
   const client = new QueryClient();
   const root = createRoot(document.createElement("div"));
   t.after(async () => {

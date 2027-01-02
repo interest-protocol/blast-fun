@@ -27,7 +27,7 @@ import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-walle
 import { checkThesis } from "../post/thesis-check.ts";
 import { ThesisCard, ThesisCardTitle, ThesisField } from "../post/ThesisBox.tsx";
 import { WHY_TEXT_MESSAGES } from "../post/why-client";
-import { presaleViewerQuery } from "../queries";
+import { presaleViewerQuery } from "../presale-queries";
 import { useSignInDraft } from "../sign-in-draft";
 import { useSocialViewer } from "../SignInGate";
 import { parseAtoms, plainText, sellPresetAtoms, typedPreset, typedProblem, type TradeBlock } from "../trade/trade-ticket.ts";

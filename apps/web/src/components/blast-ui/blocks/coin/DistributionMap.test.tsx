@@ -7,6 +7,7 @@ import type { CoinDistributions, DistributionTransfer } from "@blast/core/module
 import { CurrentHolderMap, DistributionMap } from "./DistributionMap.tsx";
 import { distributionView, share } from "./distribution-model.ts";
 import { HoldersMapSwitch } from "./LinkedWallets.tsx";
+import { linkedMaps } from "./linked-maps-code.ts";
 
 installTestDom();
 const address = (i: number) => "0x" + i.toString(16).padStart(64, "0");
@@ -66,14 +67,25 @@ test("presales with missing history and bounded samples with no hits are distinc
   assert.match(render({ ...sample, coverage: { ...sample.coverage, status: "partial" } }).body.textContent!, /Partial history/);
 });
 
-test("an uncovered ownership read still offers independent distribution evidence", () => {
+test("an uncovered ownership read still offers independent distribution evidence", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
   const read = { links: null, updatedAt: null, failed: false, pending: false, retry() {}, uncovered: true,
-    distributions: { coin: sample.coin, snapshot: sample, pending: false, failed: false, retry() {} } };
-  const doc = new JSDOM(renderToStaticMarkup(<HoldersMapSwitch view="map" onView={() => {}} units={units} read={read}>
+    distributions: { coin: sample.coin, snapshot: sample, pending: false, failed: false, retry() {}, active: false } };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host), client = createTestQueryClient();
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+  });
+  await linkedMaps.load();
+  await act(async () => root.render(withQueryClient(client, <HoldersMapSwitch view="map" onView={() => {}} units={units} read={read}>
     List
-  </HoldersMapSwitch>)).window.document;
-  assert.match(doc.body.textContent!, /3% held by 6 recipients/);
-  assert.match(doc.body.textContent!, /Distributions/);
+  </HoldersMapSwitch>)));
+  assert.match(host.textContent!, /3% held by 6 recipients/);
+  assert.match(host.textContent!, /Distributions/);
 });
 
 test("service holdings and their receipts are separately inspectable, outside wallet totals", () => {
@@ -185,14 +197,24 @@ test("balance bubbles separate grouped profiles from addresses without invented 
   assert.match(renderToStaticMarkup(<CurrentHolderMap units={units} holders={[]} />), /No current holders/);
 });
 
-test("empty distribution samples do not send a trader away from the links view", () => {
-  const snapshot = { ...sample, sources: [], positions: [] };
-  const read = { links: null, updatedAt: null, failed: false, pending: true, retry() {},
-    distributions: { coin: sample.coin, snapshot, pending: false, failed: false, retry() {} } };
-  const doc = new JSDOM(renderToStaticMarkup(<HoldersMapSwitch view="map" onView={() => {}} units={units}
-    read={read} activity={<button>Since last visit</button>}>List</HoldersMapSwitch>)).window.document;
-  assert.doesNotMatch(doc.body.textContent!, /Distributions/);
-  assert.match(doc.body.textContent!, /Since last visit/);
+test("empty distribution samples do not send a trader away from the links view", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  await linkedMaps.load();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const show = async (snapshot: CoinDistributions) => {
+    const read = { links: null, updatedAt: null, failed: false, pending: true, retry() {},
+      distributions: { coin: sample.coin, snapshot, pending: false, failed: false, retry() {} } };
+    await act(async () => root.render(<HoldersMapSwitch view="map" onView={() => {}} units={units}
+      read={read} activity={<button>Since last visit</button>}>List</HoldersMapSwitch>));
+    assert.match(container.textContent!, /Since last visit/);
+  };
+  await show({ ...sample, sources: [], positions: [] });
+  assert.doesNotMatch(container.textContent!, /Distributions/);
+  await show(sample);
+  assert.match(container.textContent!, /Distributions/);
 });
 
 test("a map's first drawing already has its words", async t => {

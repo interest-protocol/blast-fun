@@ -7,7 +7,7 @@ import type { CoinShareModel } from "./coin-share-card.ts";
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { CoinShare } = await import("./CoinShareCard.tsx");
+const { CoinShare } = await import("./CoinShare.tsx");
 
 const COIN: CoinShareModel = {
   coinType: "0xa1::frog::FROG", iconUrl: null, symbol: "FROG", name: "Frog", quote: null, stage: "bonding", cap: "$11.3K", ownTrade: 1,

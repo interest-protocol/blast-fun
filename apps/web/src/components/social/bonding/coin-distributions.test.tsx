@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { HoldersMapSwitch } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { linkedMaps } from "#web/components/blast-ui/blocks/coin/linked-maps-code.ts";
+
+await linkedMaps.load();
 
 installTestDom();
 const units = { symbol: "FROGGY", decimals: 6 };

@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { SocialRewardsPage } from "@blast/core/web/contracts/rewards.ts";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
-import { rewardsSummaryQuery } from "../queries";
+import { rewardsSummaryQuery } from "./rewards-queries";
 
 const noToken = async () => null;
 

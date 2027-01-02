@@ -1,5 +1,5 @@
 import { fixtureList } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { presaleListQuery } from "#web/components/social/queries.ts";
+import { presaleListQuery } from "#web/components/social/presale-queries.ts";
 import { PRESALE_LIST_SORTS } from "@blast/core/modules/social/contracts/presales.ts";
 import { ENDED_SALES_LIMIT } from "#web/components/social/post/coin-moves.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";

@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { useSaleInterval } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { presaleDetailQuery } from "../queries";
+import { presaleDetailQuery } from "../presale-queries";
 import type { WalletCoinView } from "./coin-model";
 import { presaleCoinView } from "./swap-client";
 

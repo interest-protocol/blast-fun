@@ -6,7 +6,7 @@ import { BubbleMap } from "./BubbleMap.tsx";
 import { placeHolders } from "./map-placing.ts";
 import { evidenceFixture, LINKED_DEV, LINKED_NAMES, LINKED_UNITS } from "./linked-holders.example-data.ts";
 import { SERIES } from "./map-series.ts";
-import { useMapShape } from "./MapStage.tsx";
+import { useMapShape } from "./MapWell.tsx";
 import { NO_FILTER, shownLinks } from "./map-view.ts";
 
 const links = evidenceFixture();

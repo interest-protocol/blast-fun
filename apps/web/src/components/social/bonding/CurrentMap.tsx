@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { CurrentHolderMap } from "#web/components/blast-ui/blocks/coin/DistributionMap.tsx";
 import { COUNTING_HOLDERS } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
+import { linkedMaps } from "#web/components/blast-ui/blocks/coin/linked-maps-code.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -47,10 +48,15 @@ export function useCountingHolders(coinType: string, enabled: boolean): boolean 
 /** Mounted on the visible map while the coin's holders are counted, or after both history reads return not found. */
 export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; units: LinkedUnits }>) {
   const hides = useHidesOwn(), read = useMapHolders(coinType, true), sure = useSure([read.dataUpdatedAt])(read.dataUpdatedAt);
-  if (read.isError) return <EmptyState role="alert" title="Holders couldn’t load"
-    action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
+  const { code: maps, failed } = linkedMaps.useCode();
+  useEffect(() => { void linkedMaps.load(); }, []);
+  if (read.isError || failed) return <EmptyState role="alert" title="Holders couldn’t load"
+    action={<KitButton onClick={() => {
+      if (failed) void linkedMaps.load();
+      if (read.isError) void read.refetch();
+    }}>Retry</KitButton>} />;
   // It names people beside what they hold, so one from before the tab was left or offline is not drawn.
-  if (!read.data || !sure) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
+  if (!read.data || !sure || !maps) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
   if (!read.data.holders.length && countsHolders(coinType)) return <EmptyState title={COUNTING_HOLDERS} />;
-  return <CurrentHolderMap hides={hides} holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;
+  return <maps.CurrentHolderMap hides={hides} holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;
 }

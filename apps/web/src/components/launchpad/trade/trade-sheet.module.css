@@ -58,8 +58,3 @@
 
 /* The chart above the sheet is part of the trade: the page behind keeps its light. */
 :global([data-sheet-scrim]):has(> .overChart) > :global(.k-scrim.k-scrim.k-scrim) { -webkit-backdrop-filter: none; backdrop-filter: none; background: none; }
-
-/* A message over the sheet would cover its keys, so it stands at the top while the sheet is open. */
-@media (max-width: 760px) {
-  :global(body):has(.sheet) { --toast-top: calc(env(safe-area-inset-top, 0px) + .5rem); }
-}

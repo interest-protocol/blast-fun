@@ -39,6 +39,6 @@
 }
 
 /* A coin that left the live list keeps its place and does nothing, and looks it. */
-.dock:not(:empty) ~ * [data-list-row][inert] {
+.dock:not(:empty) ~ div [data-list-row][inert] {
   opacity: 0.45;
 }

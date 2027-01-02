@@ -156,7 +156,8 @@
   min-width: 0;
   overflow: hidden;
 }
-[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) > * {
+/* `.num`, the age, not `*`: a rule that ends in "any child" of a last child restyles the whole page whenever the page's own last child changes. */
+[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) > :global(.num) {
   overflow: hidden;
   text-overflow: ellipsis;
 }

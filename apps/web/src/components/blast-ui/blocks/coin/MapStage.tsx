@@ -4,13 +4,13 @@ import clsx from "clsx";
 import { select } from "d3-selection";
 import "d3-transition";
 import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefCallback, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { MinusIcon, PlusIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
-import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { shapeFor, SHAPES, type Frame, type Shape } from "./bubble-layout.ts";
+import type { Frame } from "./bubble-layout.ts";
+import type { Shape } from "./map-shape.ts";
+import { MapWell } from "./MapWell.tsx";
 import { mapZoom, MAX_ZOOM, MIN_ZOOM, PANS } from "./wallet-map-zoom.ts";
 import styles from "./MapStage.module.css";
 
@@ -31,33 +31,6 @@ const inPixels = ({ x, y, k }: ZoomTransform, pixels: number) => zoomIdentity.tr
 /** The strong ease-out (`--ease-std`) as a function, for the zoom buttons' transition. */
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** The map's shape in the box it is given: the ref goes on the element whose width the map takes. `measured` turns true
- * before the first paint. A map of two hundred bubbles waits for it behind an empty well,
- * or they would all be drawn twice. The server cannot measure, so it draws the guess. */
-export function useMapShape(): Readonly<{ box: RefCallback<HTMLElement>; shape: Shape; measured: boolean; wide: RefObject<number> }> {
-  const phone = usePhoneLayout();
-  const hydrated = useHydrated();
-  const guess: Shape = phone ? SHAPES[0] : 1.3;
-  const [measured, setMeasured] = useState<Shape | null>(null);
-  const wide = useRef(0);
-  const box = useCallback((element: HTMLElement | null) => {
-    if (!element) return;
-    wide.current = element.clientWidth;
-    const read = () => setMeasured(before => element.clientWidth ? shapeFor(element.clientWidth, window.innerHeight) : before ?? guess);
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(read);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [guess]);
-  return { box, shape: measured ?? guess, measured: measured !== null || !hydrated, wide };
-}
-
-/** The well a map is drawn into, in its shape. Also what waits for the map, at the same size. */
-export function MapWell({ shape, children, ...props }: Readonly<{ shape: Shape }> & ComponentProps<"div">) {
-  return <div {...props} className={styles.well} data-shape={shape}>{children}</div>;
-}
 
 /** Words smaller than this are not read, so they are not drawn. */
 const READABLE = 12;

@@ -2,8 +2,9 @@ import type { CoinNameRecord, CoinNameSale, CoinNameSettleResponse } from "@blas
 
 import { purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
 import type { SocialApiOptions } from "../social-api.ts";
-import { payServerOrder } from "../server-payment.ts";
-import { pollSettlement, type SponsoredSigner } from "../sponsored-transaction.ts";
+import { loadServerPayment } from "../load-server-payment.ts";
+import { pollSettlement } from "../poll-settlement.ts";
+import type { SponsoredSigner } from "../sponsored-transaction.ts";
 import { coinNameRefusal, orderCoinName, settleCoinName } from "./coin-names-client.ts";
 
 /**
@@ -53,6 +54,9 @@ export async function buyCoinName(request: Readonly<{
   onStep: (step: string) => void;
 }>): Promise<CoinNameOutcome> {
   const { api, address, signer, coinKey, name, symbol, offer, onStep } = request;
+  // Before the order: one written for a payment this page cannot make would hold the coin for nothing.
+  const payment = await loadServerPayment().catch(() => null);
+  if (!payment) return purchaseFailure("Couldn’t start the payment.", { code: "coin_name_code_unavailable" });
   const order = await orderCoinName(api, coinKey, name);
   if (order.status !== "ok") return purchaseFailure("Couldn’t start the payment.", order);
   const answer = order.body;
@@ -62,6 +66,6 @@ export async function buyCoinName(request: Readonly<{
   }
   if (!("status" in answer) || answer.status === "refused") return coinNameOutcome(answer, name, symbol);
   if (answer.price_mist !== offer.price_mist || answer.days !== offer.days) return purchaseFailure("The price changed. Check it and press Pay again. Nothing was sent.", { code: "coin_name_price_changed" }, "pay");
-  const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep });
+  const unpaid = await payment.payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep });
   return unpaid === null ? checkCoinName(api, answer.order_id, name, symbol) : { error: unpaid, next: "retry" };
 }

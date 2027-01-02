@@ -160,11 +160,25 @@ const CLEARED = [["--over-button", "#coin-trade [data-trade]"], ["--over-foot", 
 /** The boxes whose size says that one of those moved. */
 const CLEARED_BOXES = "#coin-trade, [data-toast-clear]";
 
+/** What can stand where the messages do, by the name `Toasts.module.css` reads. */
+const AT_FOOT = [
+  ["dock", "[data-shell-dock]"], ["trade", "[data-coin-trade-dock]"], ["launch", "[data-launch-page]"], ["bar", "[data-second-bar]"],
+  ["tabs", "[data-coin-table-tabs]"], ["table", "[data-coin-table][data-up]"], ["news", "[data-held-news]"],
+  ["dialog", '.k-dialog[role="dialog"]:not([aria-hidden="true"])'], ["sheet", "[data-trade-sheet]"],
+] as const;
+
+/** Says on the messages' list what the page has at its foot, for the room they leave. */
+function markFoot(list: HTMLElement): void {
+  const over = AT_FOOT.filter(([, what]) => document.querySelector(what)).map(([name]) => name).join(" ");
+  if (list.dataset.over !== over) list.dataset.over = over;
+}
+
 /**
  * The messages keep their corner on a coin page, where Buy or Sell can stand in it: while they would cover that
  * button they stand right over it. Measured, since the card's height and the window's decide where the button is.
  */
 function clearTradeButton(list: HTMLElement): void {
+  markFoot(list);
   for (const [over] of CLEARED) list.style.removeProperty(over);
   const toasts = [...list.querySelectorAll<HTMLElement>('[data-sonner-toast]:not([data-removed="true"], [data-visible="false"])')];
   const stack = list.getBoundingClientRect();
@@ -183,10 +197,11 @@ function clearTradeButton(list: HTMLElement): void {
 
 /**
  * While a message shows, the button can come under it: the page scrolls, the window or the card changes size, a form
- * slides in, or the trader opens another page. Looked at once a frame. Returns how to stop.
+ * slides in, or the trader opens another page. A bar or a dialog can come and go too. Looked at once a frame. Returns how to stop.
  */
 function keepClear(list: HTMLElement): () => void {
   let frame = 0;
+  let marking = 0;
   let boxes: ReadonlySet<Element> = new Set();
   const look = () => {
     clearTradeButton(list);
@@ -199,6 +214,11 @@ function keepClear(list: HTMLElement): () => void {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(look);
   };
+  const bars = new MutationObserver(() => {
+    cancelAnimationFrame(marking);
+    marking = requestAnimationFrame(() => markFoot(list));
+  });
+  bars.observe(document.body, { subtree: true, childList: true, attributeFilter: ["data-up", "aria-hidden"] });
   // A card that leaves with its page is a new size too, and the page says when the next one has its own.
   const sizes = new ResizeObserver(moved);
   sizes.observe(document.body);
@@ -207,6 +227,8 @@ function keepClear(list: HTMLElement): () => void {
   window.addEventListener("transitionend", moved);
   return () => {
     cancelAnimationFrame(frame);
+    cancelAnimationFrame(marking);
+    bars.disconnect();
     sizes.disconnect();
     window.removeEventListener("scroll", moved, { capture: true });
     window.removeEventListener("resize", moved);

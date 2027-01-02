@@ -47,7 +47,9 @@ export function minutes(n: number): string {
 const seconds = (n: number) => (n >= 60 && n % 60 === 0 ? minutes(n / 60) : `${n}s`);
 
 function group(key: string, label: string, values: readonly number[], format: (n: number, exact?: boolean) => string): LaneFilterGroup {
-  return { key, label, format, options: [{ value: ANY, label: "Any" }, ...values.map((n) => ({ value: String(n), label: format(n) }))] };
+  let options: readonly LaneFilterOption[] | undefined;
+  // Written when the filters open: fifty figures would hold up every page that only reads a choice.
+  return { key, label, format, get options() { return options ??= [{ value: ANY, label: "Any" }, ...values.map((n) => ({ value: String(n), label: format(n) }))]; } };
 }
 
 /**

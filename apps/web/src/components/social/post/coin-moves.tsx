@@ -10,7 +10,7 @@ import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { salesPricesQuery, usePrice } from "../prices/price-client";
-import { presaleListQuery } from "../queries";
+import { presaleListQuery } from "../presale-queries";
 import { coinMovesOf, type CoinMoves } from "./coin-moves-model";
 
 /** How many ended sales the moves read. The list route's own ceiling is 50. */

@@ -137,9 +137,9 @@
 .plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
 /* The list asked for one candle: a press on the plot picks it, also under a mark. */
 .plot[data-asked], .plot[data-asked] * { cursor: pointer !important; }
-.plot[data-asked] ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
+.plot[data-asked] ~ div :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 /* With a tool in hand a click on a mark places the point under it, and opens no card. */
-.plot:has([data-drawing]) ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
+.plot:has([data-drawing]) ~ div :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 
 
 /* The upper edge stays clear of the graduation label and the price axis. */

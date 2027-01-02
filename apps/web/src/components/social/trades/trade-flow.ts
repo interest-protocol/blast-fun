@@ -11,13 +11,13 @@ import type { SocialTrade, TradeFeeRequired } from "@blast/core/web/contracts/tr
 
 import {
   executeOnFullnode,
-  pollSettlement,
   sendSponsored,
   signExactly,
   type Sent,
   type TransactionSigner,
   type Unsigned,
 } from "#web/components/social/sponsored-transaction.ts";
+import { pollSettlement } from "#web/components/social/poll-settlement.ts";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { tradeBalanceMessage } from "../trade/trade-balance";
 import { ANSWER_MS } from "../trade/trade-settlement.ts";

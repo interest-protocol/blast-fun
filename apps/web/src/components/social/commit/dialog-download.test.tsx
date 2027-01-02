@@ -15,6 +15,8 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { useCommitHost } = await import("./CommitHost");
 const { SwapHost } = await import("../app-home/swap/SwapHost");
+const { swapWindow } = await import("../app-home/swap/swap-window");
+await swapWindow.load();
 
 const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
 

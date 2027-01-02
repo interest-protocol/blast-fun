@@ -599,26 +599,9 @@ body[data-sheet-open] { overflow: hidden; }
   html[data-blast-input="pointer"] [data-blast-ui] :is(.k-sheet, .k-dialog) :focus-visible:not(input, textarea) { outline: none; }
 }
 
-/* ---------- the bars at the page's foot, and the toasts above them (Toasts.module.css) ---------- */
-/* On html itself: `html:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it. */
-@media (min-width: 761px) {
-  html:has([data-shell-dock]) { --dock-clear: 4rem; }
-  /* A narrow coin page keeps its Buy and Sell in a bar in that corner: right above it. */
-  html:has([data-coin-trade-dock]) { --dock-clear: 7.75rem; }
-  html:has([data-launch-page]) { --toast-beside: 45rem; }
-}
+/* ---------- the bars at the page's foot ---------- */
 @media (max-width: 760px) {
-  /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
-  html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 8rem; }
-  /* A coin's row of tabs stands over that, and over an open table the way back to the chart. */
-  html:has([data-coin-table-tabs]) { --toast-foot: 11rem; }
-  html:has([data-coin-table][data-up]) { --toast-foot: 14.5rem; }
-  /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
-  html:has([data-held-news]) { --toast-foot: 7rem; }
-  html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 10.25rem; }
-  /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
-  html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
-  /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */
+  /* A coin opening over the page (CoinOpening.tsx): Home's lanes float above every page layer, and the coin has Buy and Sell in their place. */
   #main[data-covered] [data-second-bar] { visibility: hidden; }
 }
 
