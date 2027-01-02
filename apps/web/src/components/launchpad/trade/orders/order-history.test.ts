@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
-import { Transaction } from "@mysten/sui/transactions";
-import { matchesDcaRecipient, ORDER_CALLS } from "./aftermath-orders.ts";
 import { chartSpan, limitDistance, describeOrder, marketPoints, orderList, orderPrices, pointsAround, capScale, pricesAsCaps, quoteRates, tradeMarks, type Point } from "./order-history.ts";
 import type { DcaOrder, LimitOrder } from "./aftermath-orders.ts";
 
@@ -69,18 +67,6 @@ test("a sale for USDC never turns into a buy from the USDC shortcut", () => {
   assert.equal(limitDistance(true, .6, .75), "20.0% drop needed");
   assert.equal(limitDistance(true, .6, .59), "At limit or better");
   assert.equal(limitDistance(false, .6, .61), "At limit or better");
-});
-
-test("DCA verifies the exact recipient argument, including unexpected duplicate order calls", () => {
-  const tx = new Transaction();
-  const address = "0x" + "ab".repeat(32);
-  const call = () => tx.moveCall({ ...ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => tx.pure.u64(1)), tx.pure.address(address)] });
-  assert.equal(matchesDcaRecipient(tx, address), false);
-  call();
-  assert.equal(matchesDcaRecipient(tx, address), true);
-  assert.equal(matchesDcaRecipient(tx, "0x" + "ff".repeat(32)), false);
-  call();
-  assert.equal(matchesDcaRecipient(tx, address), false);
 });
 
 test("an order's chart shows the market around it, never past now", () => {

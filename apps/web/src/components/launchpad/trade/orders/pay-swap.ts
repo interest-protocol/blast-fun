@@ -20,7 +20,7 @@ import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee, ty
 /** The least room a swap needs to go through while the price moves by itself (0.25%, ours). With less, the trader is asked again. */
 const LEAST_ROOM_BPS = 25;
 /** The most SUI the swap may take beyond what it spends, for the network fee. */
-const GAS_ALLOWANCE = 100_000_000n;
+export const GAS_ALLOWANCE = 100_000_000n;
 
 export class PaySwapError extends Error {}
 

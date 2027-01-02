@@ -370,9 +370,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const held = swapped !== null && !unsure ? `${balanceFigure(swapped, market.quoteDecimals)}\u00a0${market.quoteSymbol}` : null;
     show(() => setPhase({ kind: "failed", message, ...why }), () => {
       if (held) {
-        const kept = { sub: `You now have ${held} in your wallet.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" } } as const;
-        if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
-        else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
+        toast("Order not placed", { sub: `The swap brought ${held}.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" }, ...(declined ? { tone: "neutral", life: Infinity } : { tone: "error" }) });
       } else if (placing.visit().aborted) toast(message, { tone: declined ? "neutral" : "error" });
     });
     if (swapped === null && !unsure) return;
@@ -439,7 +437,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const placed = await placeOrder(signer, order, steps);
     return placed.ok
       ? () => succeed(placed.digest, order.request.allocateCoinAmount)
-      : () => fail("The order transaction failed on chain. Only the network fee was spent.");
+      : () => fail("The order transaction failed on chain. Only its network fee was spent.");
   };
   const stopped = (error: unknown) => {
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
@@ -803,7 +801,7 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 function orderFailure(error: unknown, swapped: boolean, market: OrderMarket): string {
   if (error instanceof PaySwapLessError) return `The swap now brings about ${balanceFigure(error.brings, market.quoteDecimals)}\u00a0${market.quoteSymbol}. Nothing was sent. Press again to go on.`;
   if (error instanceof OrderUncertainError || error instanceof OrderSignError || error instanceof PaySwapError) return error.message;
-  if (error instanceof NotSent) return swapped ? `The swap went through, but the order was not placed. ${error.message}` : error.message;
+  if (error instanceof NotSent) return swapped ? `The swap went through. ${error.message.replace("Nothing was sent", "The order was not sent")}` : error.message;
   if (error instanceof OrderLeftError) return swapped ? "The swap went through. The order was closed before it was placed." : error.message;
   const declined = error instanceof WalletDeclinedError;
   if (swapped) return declined ? "The swap went through. You declined the order." : "The swap went through, but the order was not placed.";
