@@ -5,7 +5,7 @@ import test from "node:test";
 import { BLAST_DEPLOYMENTS } from "@interest-protocol/blast-sdk/deployments";
 import { decodeLaunchObject } from "@interest-protocol/blast-sdk/launchpad";
 import { bluefinPoolTierBcs, venueWitnessType } from "@interest-protocol/blast-sdk/migrators";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { RpcError, SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
@@ -113,6 +113,130 @@ function dependencies(
 test("an unknown launch is not found when blast-infra and the node both deny it", async () => {
   const read = await readCoinPage(COIN_FIXTURE.unknownLaunchId, dependencies({}));
   assert.deepEqual(read, { kind: "not-found" });
+});
+
+/** `market`, whose answer for `path` waits for `open()`. `asked` resolves once the read has started. */
+function heldAt(market: MarketDataDependencies, path: string) {
+  const asked = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const fetcher = (async (input: URL | string, init?: RequestInit) => {
+    if (new URL(String(input)).pathname === path) {
+      asked.resolve();
+      await gate.promise;
+    }
+    return market.fetch(input, init);
+  }) as typeof fetch;
+  return { market: { ...market, fetch: fetcher }, asked: asked.promise, open: () => gate.resolve() };
+}
+
+test("a coin known in advance is read beside the curve, once, and its creator is announced", async () => {
+  const seen: string[] = [];
+  const curve = heldAt(infra(indexed("live"), seen), CURVE_PATH);
+  const summary = heldAt(curve.market, COIN_PATH);
+  const announced: string[] = [];
+  const reading = readCoinPage(COIN_FIXTURE.launchId, {
+    ...dependencies({}), market: summary.market, expectCreator: async (address) => announced.push(address),
+  }, COIN_FIXTURE.coinType);
+  // Neither has answered yet: in a row, in either order, one of them would never be asked for.
+  await Promise.all([curve.asked, summary.asked]);
+  summary.open();
+  curve.open();
+  const read = await reading;
+  assert.equal(read.kind, "coin");
+  if (read.kind !== "coin") return;
+  assert.deepEqual(announced, [read.page.coin.state === "available" && read.page.coin.data.creator]);
+  assert.equal(seen.filter((path) => path === COIN_PATH).length, 1, "the summary is read once");
+});
+
+test("a migrated launch's venue is read beside the node", async () => {
+  const nodeAsked = Promise.withResolvers<void>();
+  const node = Promise.withResolvers<FreshLaunch>();
+  const venue = heldAt(infra(indexed("migrated")), VENUE_PATH);
+  const reading = readCoinPage(COIN_FIXTURE.launchId, {
+    ...dependencies({}), market: venue.market,
+    readFresh: () => { nodeAsked.resolve(); return node.promise; },
+  });
+  await Promise.all([venue.asked, nodeAsked.promise]);
+  venue.open();
+  node.resolve(ABSENT);
+  const read = await reading;
+  assert.equal(read.kind === "coin" && read.page.venue?.state, "available");
+});
+
+test("a migration the node confirms after the summary was read still finds its pool", async () => {
+  const routes = indexed("migration_ready");
+  const read = await readCoinPage(COIN_FIXTURE.launchId, {
+    ...dependencies(routes),
+    readFresh: async () => {
+      // Both indexed answers are from before the migration. The index catches up, then the node answers.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      Object.assign(routes, indexed("migrated"));
+      return freshAt("migrated");
+    },
+  }, COIN_FIXTURE.coinType);
+  assert.equal(read.kind, "coin");
+  if (read.kind !== "coin") return;
+  assert.equal(read.page.source.poolKey, VENUE_POOL_KEY);
+  assert.equal(read.page.tradable, true);
+});
+
+test("a hidden test market's venue is never asked for", async () => {
+  const seen: string[] = [];
+  const testQuote = TEST_SUI_COIN_TYPES[0]!;
+  const curve = JSON.parse(JSON.stringify(curvePoolBody("migrated", NOW)).replaceAll(COIN_FIXTURE.quoteType, testQuote));
+  const market = infra({ ...indexed("migrated"), [CURVE_PATH]: { status: 200, body: curve } }, seen);
+  assert.deepEqual(await readCoinPage(COIN_FIXTURE.launchId, { ...dependencies({}), market }), { kind: "not-found" });
+  assert.equal(seen.includes(VENUE_PATH), false);
+});
+
+test("a creator's name that cannot be looked up ahead of time ends there", async () => {
+  // Left unhandled, the rejection fails this test.
+  const read = await readCoinPage(COIN_FIXTURE.launchId, dependencies(indexed("live"), ABSENT, {
+    expectCreator: () => Promise.reject(new Error("evicted")),
+  }), COIN_FIXTURE.coinType);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(read.kind, "coin");
+});
+
+test("a summary of another coin than the curve's never reaches the page", async () => {
+  const other = `0x${"9".repeat(64)}::other::OTHER`;
+  const wrong = JSON.parse(JSON.stringify(coinBody("live", NOW)).replaceAll(COIN_FIXTURE.coinType, other));
+  const routes = { ...indexed("live"), [`/v1/coins/${other}`]: { status: 200, body: wrong } };
+  const announced: string[] = [];
+  const read = await readCoinPage(COIN_FIXTURE.launchId, dependencies(routes, ABSENT, { expectCreator: async (address) => announced.push(address) }), other);
+  assert.equal(announced.length, 1, "the other coin's summary was a good answer");
+  assert.equal(read.kind, "coin");
+  if (read.kind !== "coin") return;
+  assert.equal(read.page.coin.state === "available" && read.page.coin.data.coinType, COIN_FIXTURE.coinType);
+});
+
+test("reads the page no longer waits for stay owned by its request", async () => {
+  const held = heldAt(infra({ [COIN_PATH]: { status: 200, body: coinBody("live", NOW) } }), COIN_PATH);
+  const owned: Promise<unknown>[] = [];
+  const read = await readCoinPage(COIN_FIXTURE.launchId, {
+    ...dependencies({}), market: held.market,
+    trackWork: (promise) => { owned.push(promise); return promise; },
+  }, COIN_FIXTURE.coinType);
+  assert.deepEqual(read, { kind: "not-found" });
+  let ended = false;
+  const all = Promise.allSettled(owned).then(() => { ended = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ended, false, "the summary is still being read");
+  held.open();
+  await all;
+});
+
+test("an answer from an earlier checkpoint never replaces a later remembered one", () => {
+  const lastGood = createLastGood();
+  const at = (checkpoint: number, value: string) => ({
+    state: "available" as const, data: value,
+    provenance: { source: "blast-infra" as const, network: null, deployment: null, checkpoint, timestampMs: NOW, observedAt: NOW, lagMs: 0 },
+  });
+  lastGood.settle("coin", at(20, "bluefin"));
+  const late = lastGood.settle("coin", at(19, "curve"));
+  assert.equal(late.state === "available" && late.data, "curve", "the request still shows what it read");
+  const outage = lastGood.settle<string>("coin", { state: "unavailable", reason: "down" });
+  assert.equal(outage.state === "stale" && outage.data, "bluefin");
 });
 
 test("a known launch reads its curve with blast-infra's provenance", async () => {
@@ -366,6 +490,34 @@ test("the fresh reader decodes this deployment's launch and its recorded route t
     status: "unavailable",
     reason: "This app is not connected to a released Blast deployment, so launch objects cannot be read.",
   });
+});
+
+test("a coin's recorded tier is read from the node once, and a tier not recorded yet is read again", async () => {
+  const launches = fixtureCoreClient((id) => (id === COIN_FIXTURE.launchId ? launchObjectFixture("live") : null));
+  const tierType = `${NON_PRODUCTION_MANIFEST.packages.migrators.originalPackageId}::bluefin::PoolTier`;
+  const bytes = bluefinPoolTierBcs.serialize({ tick_spacing: 60, fee_rate: 3000n }).toBytes();
+  let recorded = false;
+  let tierReads = 0;
+  const client = {
+    core: {
+      ...launches.core,
+      async getDynamicField() {
+        tierReads += 1;
+        if (!recorded) throw new ObjectError("notFound", "the tier field does not exist");
+        return { dynamicField: { value: { type: tierType, bcs: bytes } } };
+      },
+    },
+  } as unknown as ClientWithCoreApi;
+  const read = createFreshLaunchReader({ client, manifest: NON_PRODUCTION_MANIFEST }, () => NOW);
+  const supported = async () => {
+    const fresh = await read(COIN_FIXTURE.launchId);
+    return fresh.status === "read" && fresh.route.supported;
+  };
+  assert.equal(await supported(), false);
+  recorded = true;
+  assert.equal(await supported(), true);
+  assert.equal(await supported(), true);
+  assert.equal(tierReads, 2, "the missing tier and the recorded one");
 });
 
 test("configured chains ignore fixture origins: the server reads the released manifest through its own node", async () => {

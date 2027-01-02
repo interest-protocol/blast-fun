@@ -54,6 +54,9 @@ export function coinPageDependencies(): Promise<CoinPageDependencies> {
     market: configuredMarket(),
     readFresh: createFreshLaunchReader(await launchReadChain(), Date.now, { trackWork: trackRequestWork }),
     lastGood: createLastGood(),
+    // The page's own lookup joins this one.
+    expectCreator: coinCreatorName,
+    trackWork: trackRequestWork,
   }));
 }
 
