@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { tabActivityHints } from "#web/components/social/home/activity-hints.ts";
-import { presaleDetailQuery, presaleViewerQuery } from "#web/components/social/queries.ts";
+import { presaleDetailQuery, presaleViewerQuery } from "#web/components/social/presale-queries.ts";
 import { callSocialApi, isRecord, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useSeededQuery } from "#web/lib/query/seed.ts";

@@ -41,7 +41,7 @@ import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import clsx from "clsx";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { presaleDetailQuery } from "#web/components/social/queries.ts";
+import { presaleDetailQuery } from "#web/components/social/presale-queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicOpeningRow, SaleAccessCard } from "./SaleAccess";

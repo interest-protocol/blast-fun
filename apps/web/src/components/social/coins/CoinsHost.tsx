@@ -23,7 +23,8 @@ import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 
 import { useTradeKit } from "../feed-ui/shell-bridge";
-import { presaleDetailQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
+import { presaleDetailQuery } from "../presale-queries";
+import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { signInHref } from "../sign-in-gate.ts";
 import { requestTradeQuote } from "../trades/trades-client";

@@ -1,5 +1,7 @@
 import { packEnclose, packSiblings } from "d3-hierarchy";
 
+import type { Shape } from "./map-shape.ts";
+
 /**
  * Where every bubble on a wallet map sits. A bubble's area is its balance. The bubbles together cover a
  * fixed part of the frame, so a coin with few holders and one with two hundred both fill it. The wallets of
@@ -8,10 +10,6 @@ import { packEnclose, packSiblings } from "d3-hierarchy";
  * It runs once per answer, in a few milliseconds and with no running simulation. The same answer always gives
  * the same map, and a later one starts from where each wallet already was.
  */
-
-/** The frame shapes a map can take, as width over height. A few fixed ones, so a small resize moves nothing. */
-export const SHAPES = [.8, 1, 1.15, 1.3, 1.5, 1.75] as const;
-export type Shape = (typeof SHAPES)[number];
 
 /** The frame's units. The height is always `HEIGHT`, so a radius means the same on every screen. */
 export const HEIGHT = 100;
@@ -69,20 +67,6 @@ const narrow = (frame: Frame) => frame.width < frame.height;
 type Body = { x: number; y: number; r: number; members: { id: string; r: number; dx: number; dy: number }[] };
 
 export const frameOf = (shape: Shape): Frame => ({ width: HEIGHT * shape, height: HEIGHT });
-
-/** What the page keeps above and below a map that is read in one look, and the least and most a map is tall. */
-const AROUND = 250;
-const SHORTEST = 340;
-const TALLEST = 640;
-/** Narrower than this the map is a phone's: taller than wide, so the bubbles get the room. */
-const NARROW = 480;
-
-/** The shape that shows the whole map at once in this width and window. */
-export function shapeFor(width: number, viewport: number): Shape {
-  if (width < NARROW) return SHAPES[0];
-  const height = clamp(viewport - AROUND, SHORTEST, TALLEST);
-  return SHAPES.reduce((best, shape) => Math.abs(width / shape - height) < Math.abs(width / best - height) ? shape : best);
-}
 
 const clamp = (value: number, low: number, high: number) => low > high ? (low + high) / 2 : Math.max(low, Math.min(high, value));
 

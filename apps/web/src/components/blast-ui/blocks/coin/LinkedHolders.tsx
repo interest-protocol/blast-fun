@@ -8,8 +8,8 @@ import { dayLabel, dayNumber, utcDay, utcMinute, type MapDays } from "./map-days
 import { MapDay } from "./MapDay.tsx";
 import { BubbleMap, type LinkedSelection } from "./BubbleMap.tsx";
 import { light, placeHolders, type Lit, type Placed } from "./map-placing.ts";
-import type { Shape } from "./bubble-layout.ts";
-import { MapWell, useMapShape } from "./MapStage.tsx";
+import type { Shape } from "./map-shape.ts";
+import { MapWell, useMapShape } from "./MapWell.tsx";
 import { useDayPick, type DayPick } from "./use-day-pick.ts";
 import { FilterNote, MapTools } from "./MapTools.tsx";
 import {

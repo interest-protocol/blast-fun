@@ -6,7 +6,7 @@ import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts"
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { presaleDetailQuery } from "../queries";
+import { presaleDetailQuery } from "../presale-queries";
 
 /** Why the last buy did not go in; `cancelled` when the trader said no in the wallet (a calm status, not an alert). */
 type Refusal = Readonly<{ message: string; cancelled: boolean }>;

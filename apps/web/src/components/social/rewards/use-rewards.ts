@@ -12,7 +12,7 @@ import { useEffect, useMemo } from "react";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useHydrated } from "../profile/use-profile-data";
-import { rewardsCoinQuery, rewardsSummaryQuery } from "../queries";
+import { rewardsCoinQuery, rewardsSummaryQuery } from "./rewards-queries";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { payoutToast, rewardCoinMeta, rewardCoins, rewardPayouts, type RewardCoinMeta, type RewardPayoutView, type RewardsView } from "./rewards-model";

@@ -8,7 +8,7 @@ import type { SocialPresaleViewerResponse } from "@blast/core/web/contracts/pres
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
 import { queryKeys as keys } from "#web/lib/query/keys.ts";
-import { mePresalesQuery } from "../queries";
+import { mePresalesQuery } from "../profile/profile-queries";
 import type { AccessTokenSource } from "../social-fetch";
 import { claimedAfter, collectionReceiptAdvanced, type ClaimRunner } from "./claim-runner";
 import { isCreatorCapsClaimTarget, isLaunchClaimTarget, type ClaimTarget } from "./claims";

@@ -30,7 +30,7 @@ import { ClaimButton, usePresaleClaims } from "#web/components/social/claim/Clai
 import { CspStyles } from "./csp-style";
 import { cx } from "./cx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { presaleDetailQuery } from "#web/components/social/queries.ts";
+import { presaleDetailQuery } from "#web/components/social/presale-queries.ts";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasOverflowClaim, overflowRefund, owedToAnotherWallet } from "./sale-claim-eligibility.ts";

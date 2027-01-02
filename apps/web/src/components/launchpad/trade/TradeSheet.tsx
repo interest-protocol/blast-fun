@@ -28,7 +28,7 @@ export function TradeSheet({ open, title, onClose, onClosed, children }: Readonl
   const overChart = useChartAbove(sheet, open && phone);
   return (
     <Sheet open={open} onRequestClose={onClose} onClosed={onClosed} labelledBy={titleId} className={clsx(styles.sheet, overChart && styles.overChart)} hasDock>
-      <div className={styles.head} ref={findSheet}>
+      <div className={styles.head} data-trade-sheet="" ref={findSheet}>
         <SheetHeading id={titleId} title={title} />
         <SheetClose onClick={onClose} />
       </div>

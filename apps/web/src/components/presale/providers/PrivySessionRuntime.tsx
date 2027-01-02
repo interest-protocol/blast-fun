@@ -11,6 +11,7 @@ import type { PrivyLoginListener, PrivyRuntime, PrivySourceWallets as SourceWall
 import { consumeWalletClick } from "#web/components/auth/wallet-click.ts";
 import { EnableWallets } from "#web/components/auth/privy-wallet-picker.ts";
 import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { currentPrivySigner } from "#web/components/launchpad/transaction/privy-signer.ts";
 import { mayanRpc } from "#web/components/social/bridge/bridge-config.ts";
 import { loadPrivyKey } from "#web/components/social/coins/load-privy-key.ts";
 import type { PrivySourceWalletsStore, PrivyStart } from "./privy-start.ts";
@@ -148,6 +149,7 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
       });
     },
     signRawHash: (...args: Parameters<PrivyRuntime["signRawHash"]>) => latest.current.signRawHash(...args),
+    suiSigner: currentPrivySigner,
     enableWallets: (...args: Parameters<PrivyRuntime["enableWallets"]>) => latest.current.enableWallets?.(...args),
   }));
   const { ready, authenticated, user, error } = privy;

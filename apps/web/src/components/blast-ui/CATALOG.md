@@ -88,7 +88,7 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 
 [CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`
 
-Every coin picture on the site.
+Every coin picture on the site, perhaps shown before React got to it (`COIN_PICTURES_BOOT_SCRIPT`).
 
 | Example | Title | Frame |
 | --- | --- | --- |

@@ -15,6 +15,9 @@ function read(fallback: Mode = "Full"): Mode {
   return "Full";
 }
 
+/** The page's styles read the mode on `html`. Written there by the inline script, before the first paint: later, it would restyle the whole page. */
+export const MOTION_MODE_BOOT_SCRIPT = `try{var m=JSON.parse(localStorage.getItem(${JSON.stringify(KEY)})||"null")}catch(e){}document.documentElement.dataset.blastMotion=m==="Off"||m==="Subtle"?m:"Full";`;
+
 const mode = deviceStore<Mode>(read);
 export const motionMode = () => typeof window === "undefined" ? "Full" : mode.get();
 export const useMotionMode = () => useSyncExternalStore(mode.subscribe, motionMode, () => "Full" as const);
@@ -24,7 +27,8 @@ export function setMotionMode(value: Mode) {
 }
 
 export function installMotionMode() {
-  const sync = () => { document.documentElement.dataset.blastMotion = motionMode(); };
+  const { dataset } = document.documentElement;
+  const sync = () => { if (dataset.blastMotion !== motionMode()) dataset.blastMotion = motionMode(); };
   const changed = (event: StorageEvent) => {
     if (!event.key || event.key === KEY) mode.set(read());
   };
@@ -36,6 +40,6 @@ export function installMotionMode() {
   return () => {
     off();
     window.removeEventListener("storage", changed);
-    delete document.documentElement.dataset.blastMotion;
+    delete dataset.blastMotion;
   };
 }

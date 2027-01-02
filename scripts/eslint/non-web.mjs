@@ -90,7 +90,7 @@ const webSourcePatterns = [
 const activeWalletPatterns = [
   ...webSourcePatterns,
   {
-    regex: "(^|/)(privy-embedded-wallet|privy-sui-wallet|bridge-signers)([.]tsx?)?$",
+    regex: "(^|/)(privy-embedded-wallet|privy-sui-wallet|privy-signer|bridge-signers)([.]tsx?)?$",
     message: "Use useActiveWallet for the wallet selected in the account menu. Embedded signing belongs in the wallet adapters.",
   },
 ];
@@ -99,7 +99,9 @@ const walletAdapterFiles = [
   "apps/web/src/components/social/AccountSwitchItems.tsx",
   "apps/web/src/components/social/coins/signers.tsx",
   "apps/web/src/components/mission-control/privy-sui-wallet.ts",
-  "apps/web/src/components/launchpad/transaction/{LaunchpadWalletBridge.tsx,bridge-signers.ts,signer.ts}",
+  "apps/web/src/components/launchpad/transaction/{LaunchpadWalletBridge.tsx,bridge-signers.ts,privy-signer.ts}",
+  // The Privy session loads the signing code and hands it to the adapters above.
+  "apps/web/src/components/{auth/privy-session.ts,presale/providers/PrivySessionRuntime.tsx}",
   "apps/web/src/components/launchpad/transaction/ActiveSessionSignerProvider.tsx",
   "apps/web/src/components/launchpad/trade/CoinTradeSignerProvider.tsx",
   "apps/web/src/components/social/coins/load-privy-key.ts",

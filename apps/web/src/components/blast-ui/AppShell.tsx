@@ -35,6 +35,7 @@ import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
+import { homeHeaderFocus } from "./home-header-focus.ts";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { keyShortcuts, tipWithKey } from "./blocks/home/desktop/hotkeys.ts";
 
@@ -113,17 +114,6 @@ function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode
   return pathname !== "/invites" && !pathname.startsWith("/presale/");
 }
 
-/** The fallback phone header hands a focused control to the board's matching one. */
-function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
-  const focused = document.activeElement;
-  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return null;
-  const name = focused.getAttribute("aria-label");
-  const selector = focused.hasAttribute("data-header-launch")
-    ? "[data-header-launch]"
-    : name ? '[aria-label="' + CSS.escape(name) + '"]' : null;
-  return selector ? board.querySelector<HTMLElement>(selector) : null;
-}
-
 /** Same first paint while a page hydrates or Home streams its board. */
 export function PendingPhoneFrame({ current, strip = true, onSearch, onSwap }: Readonly<{
   current: "home" | "launch" | null;
@@ -153,16 +143,18 @@ function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
     if (!header || !shell) return;
 
     const needsHomeMarker = !CSS.supports("selector(:has(*))");
+    const boards = () => [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")];
+    const keepFocus = homeHeaderFocus(header, boards);
     const sync = () => {
-      const shown = [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")]
+      const shown = boards()
         .find((board) => (board.hasAttribute("data-desktop-home") ? board : board.querySelector("[data-header-launch]"))?.getClientRects().length);
       if (!shown) {
         delete shell.dataset.homeBoard;
+        keepFocus();
         return;
       }
-      const focus = shell.dataset.homeBoard ? null : homeHeaderFocusTarget(header, shown);
       shell.dataset.homeBoard = "ready";
-      focus?.focus({ preventScroll: true });
+      keepFocus();
       if (!needsHomeMarker) handoff.disconnect();
     };
     const handoff = new MutationObserver(sync);

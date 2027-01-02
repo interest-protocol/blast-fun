@@ -3,12 +3,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
 import { CardCoin, useCardLogo, type CardLogo } from "../../card-coin.tsx";
 import { QrCode } from "../../QrCode.tsx";
-import { IconButton } from "../../kit/IconButton.tsx";
 import { TextArea } from "../../kit/FormFields.tsx";
-import { ShareIcon } from "../../Icons.tsx";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
-import { HoverTip } from "../../kit/HoverTip.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { BAR, CARD_NOTE_LIMIT, CHIP, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
 import { riskFileName, type CoinRiskModel } from "./coin-risk-card.ts";
@@ -126,7 +123,7 @@ function retakenCards(shown: Shown, page: Shown, kind: CardKind, waitedOut: bool
  * cards wait with it: they take the page's figures once more when it lands, and the PNG is drawn then. A trade
  * of the viewer's that settles under an open card starts that wait too.
  */
-function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
+function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null, presses: number) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [opened, setOpened] = useState(0);
   const [kind, setKind] = useState<CardKind>("coin");
@@ -152,41 +149,27 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
   const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
   const key = shown && !waiting && !logo.pending ? JSON.stringify([opened, card.ownTrade, kind, riskCard ? null : note, logo.png ? 1 : 0, card.cap, card.price]) : null;
   const made = useCardFile(ref, key, name);
-  function open() {
-    setOpened(opened + 1);
+  if (presses !== opened) {
+    setOpened(presses);
     setWaitedOut(false);
     setShown({ coin: model, risk });
     setKind("coin");
     setNote(model.note);
   }
-  return { shown, close: () => setShown(null), open, kind, setKind, note, setNote, card, riskCard, logo, ref, name, key, made };
+  return { shown, close: () => setShown(null), kind, setKind, note, setNote, card, riskCard, logo, ref, name, key, made };
 }
 
-/**
- * The coin page's share button and its cards, as they stood when it opened: the coin's market cap,
- * bonding and burn, with a line the sharer may rewrite for this image only; and, where the page has
- * its checks, the risk check: the verdict, the ten largest wallets' share, the other checks, holders,
- * market cap, liquidity and burn. Share sends the PNG to the system share sheet where the browser
- * offers one, else copies the coin link; Download saves the PNG. The PNG is drawn ahead so Share runs
- * inside the press, as Safari requires.
- */
-export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ model: CoinShareModel; risk?: CoinRiskModel | null; triggerClassName?: string }>) {
+/** What the share button opens: the coin's market cap, bonding and burn, and the risk check. `presses` counts the button's. */
+export function CoinShareSheet({ model, risk, presses }: Readonly<{ model: CoinShareModel; risk: CoinRiskModel | null; presses: number }>) {
   const phone = usePhoneLayout();
-  const sheet = useShareSheet(model, risk);
+  const sheet = useShareSheet(model, risk, presses);
   const { shown, card, riskCard, logo, ref } = sheet;
-  return <>
-    <HoverTip say={`Share card: $${model.symbol}`}>
-      <IconButton className={triggerClassName} size="xs" aria-label={`Share card: $${model.symbol}`} aria-haspopup="dialog" onClick={sheet.open}>
-        <ShareIcon />
-      </IconButton>
-    </HoverTip>
-    <KitWindow open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
-      <KitWindowPopup title={`Share $${card.symbol}`}>
-        {shown?.risk && <Seg aria-label="Card" className={styles.kind} size={phone ? "lg" : "sm"} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
-        {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={sheet.note} logo={logo} art={ref} />}
-        {!riskCard && <CardNote note={sheet.note} setNote={sheet.setNote} />}
-        <CardActions key={sheet.key ?? "closed"} made={sheet.made} target={shown ? card : null} name={sheet.name} />
-      </KitWindowPopup>
-    </KitWindow>
-  </>;
+  return <KitWindow open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
+    <KitWindowPopup title={`Share $${card.symbol}`}>
+      {shown?.risk && <Seg aria-label="Card" className={styles.kind} size={phone ? "lg" : "sm"} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
+      {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={sheet.note} logo={logo} art={ref} />}
+      {!riskCard && <CardNote note={sheet.note} setNote={sheet.setNote} />}
+      <CardActions key={sheet.key ?? "closed"} made={sheet.made} target={shown ? card : null} name={sheet.name} />
+    </KitWindowPopup>
+  </KitWindow>;
 }

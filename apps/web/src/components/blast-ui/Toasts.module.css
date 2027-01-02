@@ -226,8 +226,12 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 .close:active { transform: scale(.97); transition-duration: 0s; }
 
 /* Always the same corner, right above the dock or Blast mode's bar in its place (3.25rem tall, .75rem up), whatever is open (Jose, 2026-12-24).
-   `blast-ui.css` sets `--dock-clear` and `--toast-foot` for what the page has down there. */
+   `data-over` names what the page has down there (`markFoot`). It is on this list and not on `html`, where a length that changes restyles the whole page. */
 @media (min-width: 761px) {
+  ol.toasts[data-over~="dock"] { --dock-clear: 4rem; }
+  /* A narrow coin page keeps its Buy and Sell in a bar in that corner: right above it. */
+  ol.toasts[data-over~="trade"] { --dock-clear: 7.75rem; }
+  ol.toasts[data-over~="launch"] { --toast-beside: 45rem; }
   /* `--over-button`: over the coin page's Buy or Sell while that stands in this corner (`clearTradeButton`), `--over-foot`: over an open form's foot. */
   ol.toasts[data-sonner-toaster] {
     /* Beside a centred form (`--toast-beside`, its width) where the window has the room; `--over-foot` lifts it over the form's button where not. */
@@ -236,13 +240,23 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
     /* On the page's right edge, where the header, the panels and the dock end (HomeDock.module.css). */
     right: calc(var(--shell-gutter) + max(0px, (100% - var(--rail) - .75rem - var(--shell-measure)) / 2));
   }
-  /* Firefox 111 to 120 has no `:has()`: there the dock's room is always kept. */
-  @supports not selector(:has(a)) { ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
 }
 
 @media (max-width: 760px) {
+  /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
+  ol.toasts:is([data-over~="bar"], [data-over~="trade"]) { --toast-foot: 8rem; }
+  /* A coin's row of tabs stands over that, and over an open table the way back to the chart. */
+  ol.toasts[data-over~="tabs"] { --toast-foot: 11rem; }
+  ol.toasts[data-over~="table"] { --toast-foot: 14.5rem; }
+  /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
+  ol.toasts[data-over~="news"] { --toast-foot: 7rem; }
+  ol.toasts[data-over~="bar"][data-over~="news"] { --toast-foot: 10.25rem; }
+  /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
+  ol.toasts[data-over][data-over~="dialog"] { --toast-foot: 1rem; }
+  /* A message over the trade sheet would cover its keys, so it stands at the top while that is open. */
+  ol.toasts[data-over~="sheet"] { --toast-top: calc(env(safe-area-inset-top, 0px) + .5rem); }
   ol.toasts[data-sonner-toaster] {
-    /* A sheet with keys at its foot sets `--toast-top`; with a top and a height, the bottom gives way. */
+    /* With a top (`--toast-top`) and a height, the bottom gives way. */
     top: var(--toast-top, auto);
     right: auto;
     width: min(calc(100vw - 1.5rem), 27rem);

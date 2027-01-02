@@ -8,7 +8,6 @@ import type { SocialTransfer } from "@blast/core/web/contracts/coins.ts";
 
 import {
   executeOnFullnode,
-  pollSettlement,
   requestSponsorship,
   reservationEndedUnused,
   signExactly,
@@ -17,6 +16,7 @@ import {
   type SponsoredSigner,
   type Unsigned,
 } from "#web/components/social/sponsored-transaction.ts";
+import { pollSettlement } from "#web/components/social/poll-settlement.ts";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { putTransfer } from "./coins-client";
 import { duringWithdrawalBroadcast, type SendReservation } from "./withdraw-attempt";

@@ -48,6 +48,13 @@ export function settledImage(image: HTMLImageElement | null, url: string, fail: 
   else fail(url);
 }
 
+/**
+ * Shows the server's pictures as they arrive, before any of the page's code has run: a phone takes seconds to start
+ * it, and the pictures were there all along. The components take over once they start, and still report the failures.
+ * A brand tile waits for them: its frame changes with its picture (`Tile`).
+ */
+export const COIN_PICTURES_BOOT_SCRIPT = `document.addEventListener("load",function(e){var i=e.target;if(i.tagName==="IMG"&&"coinImg"in i.dataset&&!("coinBrand"in i.dataset)&&i.naturalWidth)i.dataset.ready=""},true);`;
+
 export function useCoinImages() {
   const failed = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   useEffect(() => {

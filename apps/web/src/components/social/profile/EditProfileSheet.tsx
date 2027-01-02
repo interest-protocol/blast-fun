@@ -18,7 +18,7 @@ import { PROFILE_PICTURE_MAX_BYTES, type SocialProfileEdit, type SocialProfileEd
 import { PROFILE_LINK_KINDS, PROFILE_LINKS, type ProfileLinkKind } from "@blast/core/web/contracts/profile-links.ts";
 import { normalizeProfileBio, PROFILE_BIO_MAX } from "@blast/core/web/contracts/profiles.ts";
 
-import { profileEditQuery } from "../queries";
+import { profileEditQuery } from "./profile-queries";
 import { CallsignField } from "../onboarding/CallsignField";
 import { useCallsignInput } from "../onboarding/use-callsign-input";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";

@@ -1,5 +1,6 @@
 import { sampleCoin } from "../../example-coins.ts";
-import { CoinShare, CoinShareCard } from "./CoinShareCard.tsx";
+import { CoinShare } from "./CoinShare.tsx";
+import { CoinShareCard } from "./CoinShareCard.tsx";
 import type { CoinShareModel } from "./coin-share-card.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
 

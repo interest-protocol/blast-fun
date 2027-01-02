@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { frameOf, layoutBubbles, SHAPES, shapeFor, type BubbleInput, type BubbleLayout } from "./bubble-layout.ts";
+import { frameOf, layoutBubbles, type BubbleInput, type BubbleLayout } from "./bubble-layout.ts";
+import { SHAPES, shapeFor } from "./map-shape.ts";
 
 /** Two hundred holders whose balances fall off as a real coin's do, with a few groups among them. */
 const crowd = (count = 200): BubbleInput[] => Array.from({ length: count }, (_, i) => ({

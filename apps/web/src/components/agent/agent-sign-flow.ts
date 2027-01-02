@@ -4,7 +4,8 @@ import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { AGENT_SIGN_REASONS as R } from "#web/components/blast-ui/blocks/agent/agent-sign-copy.ts";
-import { executeOnFullnode, SETTLE_DELAYS_MS, signExactly, type TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
+import { SETTLE_DELAYS_MS } from "#web/components/social/poll-settlement.ts";
+import { executeOnFullnode, signExactly, type TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
 
 import { readiness, type ChainView, type CheckedAction, type Readiness } from "./owner-action.ts";
 

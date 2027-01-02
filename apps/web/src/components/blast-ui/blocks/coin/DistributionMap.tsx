@@ -20,7 +20,8 @@ import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts"
 import { Back, Bodies } from "./MapRing.tsx";
 import { frameOf, layoutBubbles } from "./bubble-layout.ts";
 import { seriesTone } from "./map-series.ts";
-import { BubbleLabel, MapStage, useMapShape } from "./MapStage.tsx";
+import { BubbleLabel, MapStage } from "./MapStage.tsx";
+import { useMapShape } from "./MapWell.tsx";
 import { WalletName } from "./LinkedHolders.tsx";
 import type { LinkedUnits } from "./linked-holders.ts";
 import { distributionView, share, type Receipt, type Recipient } from "./distribution-model.ts";

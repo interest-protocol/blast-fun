@@ -1,5 +1,5 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { MapWell } from "./MapStage.tsx";
+import { MapWell } from "./MapWell.tsx";
 import { MapStageExample } from "./MapStage.example.client.tsx";
 
 const examples: KitExample[] = [

@@ -3,7 +3,8 @@
 import { skipToken, useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
-import { allowlistLeafQuery, walletQuery } from "#web/components/social/queries.ts";
+import { allowlistLeafQuery } from "#web/components/social/presale-queries.ts";
+import { walletQuery } from "#web/components/social/queries.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { PublicError } from "#web/lib/errors.ts";

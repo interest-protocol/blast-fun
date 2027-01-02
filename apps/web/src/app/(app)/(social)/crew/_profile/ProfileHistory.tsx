@@ -19,7 +19,7 @@ import { downloadBlob } from "#web/lib/download-blob.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SignInLink, useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { linkedWalletScope } from "#web/components/social/queries.ts";
+import { linkedWalletScope } from "#web/components/social/profile/profile-queries.ts";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { historyCsv, historyPage } from "#web/components/social/profile/history.ts";
 import { useAmountsHidden, useWalletPnl } from "#web/components/social/profile/use-profile-data.ts";

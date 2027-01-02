@@ -34,7 +34,8 @@ const { WalletSessionProvider } = await import("./WalletSession");
 const { SOCIAL_WALLET_HINT_COOKIE } = await import("@blast/core/modules/social/contracts/wallet-sign-in.ts");
 const { useBalances } = await import("./coins/balances");
 const { useProfileCalls } = await import("./profile/use-profile-data");
-const { presaleDetailQuery, presaleListQuery, walletQuery, portfolioQuery } = await import("./queries");
+const { walletQuery, portfolioQuery } = await import("./queries");
+const { presaleDetailQuery, presaleListQuery } = await import("./presale-queries");
 const { hintInvalidation: invalidateWithJitter } = await import("./live-queries");
 const hintInvalidation = (...args: Parameters<typeof invalidateWithJitter>) => invalidateWithJitter(args[0], args[1], args[2], () => 0);
 const { ViewerStateStore } = await import("./viewer-state-store");
@@ -731,7 +732,7 @@ test("a migration hint refreshes the allocation, wallet and vesting reads withou
 });
 
 test("vesting reads refresh at the cliff and stop polling after the schedule is claimed", async t => {
-  const { mePresalesQuery } = await import("./queries");
+  const { mePresalesQuery } = await import("./profile/profile-queries");
   const { fixtureDetail } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
   const now = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["Date"], now });

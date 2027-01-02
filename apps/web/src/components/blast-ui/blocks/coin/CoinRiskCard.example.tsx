@@ -1,5 +1,5 @@
 import { CoinRiskCard } from "./CoinRiskCard.tsx";
-import { CoinShare } from "./CoinShareCard.tsx";
+import { CoinShare } from "./CoinShare.tsx";
 import { sampleCoin } from "../../example-coins.ts";
 import type { CoinRiskModel } from "./coin-risk-card.ts";
 import type { CoinShareModel } from "./coin-share-card.ts";

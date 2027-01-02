@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { idleCode } from "./idle-code.ts";
 
-test("one module for many eligible rows, cancelled when the last one leaves, waits for the tab to be in front", (t) => {
+test("one module for many eligible rows, cancelled when the last one leaves, waits for the tab to be in front", async (t) => {
   const timers = new Map<number, () => void>();
   const connection = { saveData: false, effectiveType: "4g" };
   const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
@@ -55,4 +55,19 @@ test("one module for many eligible rows, cancelled when the last one leaves, wai
   turn("visible");
   assert.equal(timers.size, 0, "a loaded module is never asked for again");
   assert.equal(idleCode(load), undefined);
+
+  // Code that did not come is asked for again by whoever wants it next, and once it has come, no more.
+  const answers = [false, true];
+  let asks = 0;
+  const shaky = () => Promise.resolve(answers[asks++]);
+  const last = () => [...timers.values()].at(-1)!();
+  idleCode(shaky);
+  last();
+  assert.equal(idleCode(shaky), undefined, "its answer is on its way");
+  await Promise.resolve();
+  assert.ok(idleCode(shaky));
+  last();
+  await Promise.resolve();
+  assert.equal(idleCode(shaky), undefined);
+  assert.equal(asks, 2);
 });

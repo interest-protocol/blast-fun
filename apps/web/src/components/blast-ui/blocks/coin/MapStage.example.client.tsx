@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { frameOf, layoutBubbles } from "./bubble-layout.ts";
 import { Back, Bodies } from "./MapRing.tsx";
-import { BubbleLabel, MapStage, useMapShape } from "./MapStage.tsx";
+import { BubbleLabel, MapStage } from "./MapStage.tsx";
+import { useMapShape } from "./MapWell.tsx";
 
 const SHARES = [12, 7, 4, 2.5, 1.2, .6];
 

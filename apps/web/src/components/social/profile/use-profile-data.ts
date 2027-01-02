@@ -16,7 +16,7 @@ import type { SocialMePresales, SocialProfileCalls, SocialProfileMutuals } from 
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import { linkedWalletScope, mePresalesQuery, mutualsQuery, profileCallsQuery, portfolioPnlQuery, profilePnlQuery, publicPortfolioQuery, walletPnlQuery } from "../queries";
+import { linkedWalletScope, mePresalesQuery, mutualsQuery, profileCallsQuery, portfolioPnlQuery, profilePnlQuery, publicPortfolioQuery, walletPnlQuery } from "./profile-queries";
 import { useSocialAccount } from "../use-social-account";
 import { useSocialViewer } from "../SignInGate";
 

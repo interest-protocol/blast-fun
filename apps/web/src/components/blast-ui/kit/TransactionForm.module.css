@@ -28,7 +28,7 @@
 .setting:has(> :last-child > :nth-child(2)) { gap: var(--blast-space-2); }
 .setting > :first-child:has(+ :last-child > :nth-child(2)) { flex: 1 0 auto; min-inline-size: 0; }
 .setting > :last-child:has(> :nth-child(2)) { display: contents; }
-.setting > :last-child > :nth-child(2):last-child { min-inline-size: 11.75rem; justify-content: space-between; }
+.setting > .value > :nth-child(2):last-child { min-inline-size: 11.75rem; justify-content: space-between; }
 
 .more { padding-block-start: var(--blast-space-2); }
 

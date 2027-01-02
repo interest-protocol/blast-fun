@@ -6,7 +6,7 @@ import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, FloatingWindowIcon, G
 import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { CoinShare } from "./CoinShareCard.tsx";
+import { CoinShare } from "./CoinShare.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { useExplorerUrl } from "../../use-wallet-explorer.ts";
 import { CoinLink } from "./coin-link-context.ts";

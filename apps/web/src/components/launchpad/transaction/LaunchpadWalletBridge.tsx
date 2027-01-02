@@ -26,10 +26,10 @@ import {
   connectDirectWalletSigner,
   connectPrivySigner,
   currentDirectWalletSigner,
-  currentPrivySigner,
   type DirectWalletState,
 } from "./bridge-signers";
 import { launchpadDAppKit, type LaunchpadDAppKit } from "./launchpad-dapp-kit";
+import { currentPrivySigner } from "./privy-signer";
 
 import type { RegisterSignerBridge, SignerBridge } from "./launchpad-signer-provider-model";
 import type { LaunchpadSigner } from "./signer";

@@ -11,13 +11,13 @@ const playingDetails = new Set<HTMLImageElement>();
 
 type Props = ComponentPropsWithRef<"img"> & { src: string; detail?: boolean };
 
-/** Every coin picture on the site. A covered one (`covered-pictures.ts`) stays blurred until someone asks. */
+/** Every coin picture on the site, perhaps shown before React got to it (`COIN_PICTURES_BOOT_SCRIPT`). A covered one (`covered-pictures.ts`) stays blurred until someone asks. */
 export function CoinMedia({ src, detail, alt = "", ...props }: Props) {
   const covered = usePictureCovered(src);
   const loop = covered ? null : loopUrl(src);
   // Most images have no animation. Keep their existing load, fallback and decode paths.
   // eslint-disable-next-line @next/next/no-img-element
-  return loop ? <Playable key={src} {...props} alt={alt} src={src} loop={loop} detail={detail} /> : <img {...props} data-covered={covered || undefined} src={src} alt={alt} />;
+  return loop ? <Playable key={src} {...props} alt={alt} src={src} loop={loop} detail={detail} /> : <img {...props} suppressHydrationWarning data-covered={covered || undefined} src={src} alt={alt} />;
 }
 
 function Playable({ src, loop, detail, alt, ref, ...props }: Props & { loop: string }) {
@@ -59,7 +59,7 @@ function Playable({ src, loop, detail, alt, ref, ...props }: Props & { loop: str
   }, [detail, allowed, src]);
   const play = active && allowed;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img {...props} alt={alt} ref={node => {
+  return <img {...props} suppressHydrationWarning alt={alt} ref={node => {
     image.current = node;
     if (node?.complete && node.naturalWidth) node.dataset.ready = "";
   }} src={play ? loop : src} onError={play ? () => setBroken(true) : props.onError} />;

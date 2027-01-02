@@ -2,6 +2,10 @@
   "name": "@blast/core",
   "version": "0.1.0",
   "private": true,
+  "sideEffects": [
+    "./src/modules/defillama/runtime.ts",
+    "./src/modules/read-routing/blast-infra.ts"
+  ],
   "exports": {
     "./web/contracts/validate.ts": null,
     "./web/contracts/*.test.ts": null,

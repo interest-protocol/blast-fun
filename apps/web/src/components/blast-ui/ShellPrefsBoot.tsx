@@ -11,8 +11,9 @@ import {
   syncThemeColor,
 } from "./prefs";
 import { cancelCoinMotion } from "./coin-motion.ts";
+import { COIN_PICTURES_BOOT_SCRIPT } from "./coin-images.ts";
 import { CURSOR_TINT_SCRIPT } from "./cursor-tint.ts";
-import { installMotionMode, useMotionMode } from "../ui-libraries/motion-mode";
+import { installMotionMode, MOTION_MODE_BOOT_SCRIPT, useMotionMode } from "../ui-libraries/motion-mode";
 import { notifyShellPrefs } from "./use-shell-prefs";
 
 const noSubscription = () => () => undefined;
@@ -92,5 +93,5 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     };
   }, []);
   if (!fromServer) return null;
-  return <script dangerouslySetInnerHTML={{ __html: SHELL_PREFS_BOOT_SCRIPT + CURSOR_TINT_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
+  return <script dangerouslySetInnerHTML={{ __html: COIN_PICTURES_BOOT_SCRIPT + SHELL_PREFS_BOOT_SCRIPT + MOTION_MODE_BOOT_SCRIPT + CURSOR_TINT_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
 }

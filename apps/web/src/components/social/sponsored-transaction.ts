@@ -32,7 +32,7 @@ import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
  * Two flows run those steps themselves: a trade, whose bytes come whole from
  * the server, and a commit, which registers its intent before it signs. Both
  * use `signExactly`, then `sendSponsored` (a trade past the cap uses
- * `executeOnFullnode`); a trade then waits with `pollSettlement`. A sponsored launchpad action signs with
+ * `executeOnFullnode`); a trade then waits with `pollSettlement` (`poll-settlement.ts`). A sponsored launchpad action signs with
  * its own signer, then sends with `sendSponsored`; an unsponsored one executes
  * on the fullnode itself. Publishing a coin keeps its own steps in
  * `publish-transaction.ts`, and vesting keeps its own refusal rules.
@@ -65,9 +65,6 @@ export type TransactionSigner =
 
 /** The signer every sponsored flow takes: it answers only the signature over the exact bytes. */
 export type SponsoredSigner = Extract<TransactionSigner, { fee: "sponsored" }>;
-
-/** Waits between settlement reads while the fullnode does not show a sent transaction yet. */
-export const SETTLE_DELAYS_MS = [800, 1_500, 2_500, 4_000] as const;
 
 function sleepFor(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -246,28 +243,6 @@ export async function executeOnFullnode(client: ClientWithCoreApi, bytes: Uint8A
     return { status: "executed", executed: answer.$kind === "Transaction" ? "success" : "failure" };
   } catch {
     return { status: "executed", executed: "unknown" };
-  }
-}
-
-/**
- * Reads a sent transaction's record until it is no longer pending or the
- * waits run out; null when the record cannot be read.
- */
-export async function pollSettlement<Settled>(
-  read: () => Promise<ApiResult<Settled>>,
-  isPending: (settled: Settled) => boolean,
-): Promise<Settled | null> {
-  for (let attempt = 0; ; attempt += 1) {
-    const result = await read();
-    if (result.status !== "ok") {
-      return null;
-    }
-
-    if (!isPending(result.body) || attempt >= SETTLE_DELAYS_MS.length) {
-      return result.body;
-    }
-
-    await sleepFor(SETTLE_DELAYS_MS[attempt]!);
   }
 }
 

@@ -6,7 +6,7 @@ import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts"
 import { isSaleDetail, useSaleInterval } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { presaleDetailQuery } from "../queries";
+import { presaleDetailQuery } from "../presale-queries";
 import { isOlderRead } from "./commit-view";
 
 /**

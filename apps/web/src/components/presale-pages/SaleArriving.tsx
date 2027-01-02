@@ -6,7 +6,7 @@ import { useEffect } from "react";
 
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { useOpenedCoin } from "#web/components/blast-ui/RouteFeedback.tsx";
-import { presaleDetailQuery } from "#web/components/social/queries.ts";
+import { presaleDetailQuery } from "#web/components/social/presale-queries.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { isSaleDetail } from "./presales-client";
 import { SaleSkeleton } from "./SaleLoading";

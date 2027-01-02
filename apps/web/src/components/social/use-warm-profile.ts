@@ -5,7 +5,7 @@ import { profileCallsignOf } from "#web/components/blast-ui/nav.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSocialViewer } from "./SignInGate";
 import { accountSwitchPending } from "./account-selection";
-import { linkedWalletScope, mePresalesQuery, portfolioPnlQuery, walletPnlQuery } from "./queries";
+import { linkedWalletScope, mePresalesQuery, portfolioPnlQuery, walletPnlQuery } from "./profile/profile-queries";
 import { SocialAccountContext } from "./use-social-account";
 
 const noToken = async () => null;

@@ -4,7 +4,7 @@ import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.
 import { QueryClient } from "@tanstack/react-query";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
-import { presaleViewerQuery } from "#web/components/social/queries.ts";
+import { presaleViewerQuery } from "#web/components/social/presale-queries.ts";
 import { useViewerPresalesRead } from "./presales-client";
 import { ViewerPositionFeedback } from "./ViewerPositionFeedback";
 installTestDom();

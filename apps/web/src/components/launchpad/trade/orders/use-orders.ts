@@ -2,11 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
-import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
-import { inStep } from "#web/components/social/trade/trade-turns.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -15,24 +12,17 @@ import {
   activeDcaOrders,
   activeLimitOrders,
   cancelOrder,
-  dcaOrderKind,
   forgetCredential,
   isRegistered,
-  matchesDcaRecipient,
-  limitOrderKind,
   OrderServiceError,
   register,
   sameCoin,
   saveCredential,
   savedCredential,
   TERMS_MESSAGE,
-  unexpectedCommand,
   type Credential,
   type DcaOrder,
-  type DcaOrderRequest,
   type LimitOrder,
-  type LimitOrderRequest,
-  type OrderSteps,
 } from "./aftermath-orders.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
@@ -106,37 +96,6 @@ export async function ensureCredential(signer: LaunchpadSigner): Promise<Credent
   if (!(await isRegistered(signer.address))) await register(signer.address, credential);
   saveCredential(signer.address, credential);
   return credential;
-}
-
-export type Placed = Readonly<{ digest: string; ok: boolean }>;
-
-/**
- * Builds the order's transaction, has the wallet sign exactly it, and sends it. The wallet pays gas.
- * `checkPrice` throws when the order's price is no longer the coin's. It is the last thing before the wallet is asked,
- * as the market moves while Aftermath builds the order.
- */
-export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>, { checkPrice, beforeSend, sent }: OrderSteps): Promise<Placed> {
-  await ensureCredential(signer);
-  const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
-  const client = createMainnetClient();
-  const transaction = Transaction.fromKind(txKind);
-  const unexpected = unexpectedCommand(order.kind, transaction.getData().commands);
-  if (unexpected) throw new OrderSignError(`Aftermath sent an order transaction Blast does not recognise (${unexpected}). Nothing was signed.`);
-  if (order.kind === "dca" && !matchesDcaRecipient(transaction, order.request.customRecipient ?? signer.address)) {
-    throw new OrderSignError("The DCA recipient could not be verified. No order was signed.");
-  }
-  transaction.setSender(signer.address);
-  const bytes = await inStep(() => transaction.build({ client }));
-  await checkPrice();
-  const signed = await signer.signTransaction(bytes);
-  if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
-  await beforeSend();
-  const answer = await sent(bytes, () => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] })).catch(() => {
-    throw new OrderUncertainError("The order may have been placed. Check the You tab before trying again.");
-  });
-  return answer.$kind === "Transaction"
-    ? { digest: answer.Transaction.digest, ok: true }
-    : { digest: answer.FailedTransaction.digest, ok: false };
 }
 
 export async function cancelOpenOrder(signer: LaunchpadSigner, kind: "limit" | "dca", objectId: string): Promise<void> {

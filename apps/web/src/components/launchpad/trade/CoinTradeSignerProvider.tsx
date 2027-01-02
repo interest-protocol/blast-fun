@@ -16,7 +16,6 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
 import { walletCommitSigner, walletSignPersonalMessage } from "#web/components/social/commit/commit-signers.ts";
 
-import { currentPrivySigner } from "../transaction/bridge-signers";
 import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
 import { LaunchpadWalletSignerProvider } from "../transaction/LaunchpadWalletSignerProvider";
 import type { LaunchpadSigner } from "../transaction/signer";
@@ -112,7 +111,7 @@ function embeddedTradeSigner(
     return null;
   }
   try {
-    return currentPrivySigner(
+    return runtime.suiSigner(
       { network, signRawHash: runtime.signRawHash, accessToken: runtime.getAccessToken },
       runtime.user,
       wallet.address,

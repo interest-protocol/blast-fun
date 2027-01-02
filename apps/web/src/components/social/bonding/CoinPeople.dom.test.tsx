@@ -13,6 +13,8 @@ const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("#web/components/launchpad/activity/TradeInspection.tsx");
 const { CoinHolders, CoinTraders, RecentTraders } = await import("./CoinPeople.tsx");
 const { CurrentMap } = await import("./CurrentMap.tsx");
+const { linkedMaps } = await import("#web/components/blast-ui/blocks/coin/linked-maps-code.ts");
+await linkedMaps.load();
 const { askAgain } = await import("./coin-people.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 

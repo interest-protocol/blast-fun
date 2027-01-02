@@ -8,10 +8,13 @@ import { useCoinLinks } from "./coin-linked-holders.ts";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { LinkedHolders } from "#web/components/blast-ui/blocks/coin/LinkedHolders.tsx";
 import { HoldersMapSwitch } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
+import { linkedMaps } from "#web/components/blast-ui/blocks/coin/linked-maps-code.ts";
 import { linksFixture } from "#web/components/blast-ui/blocks/coin/linked-holders.example-data.ts";
 import { holderAddress } from "#web/components/blast-ui/blocks/coin/holder-address.ts";
 import { isDayMap, keptDays, pastDays, type MapDays } from "#web/components/blast-ui/blocks/coin/map-days.ts";
 import { NO_FILTER } from "#web/components/blast-ui/blocks/coin/map-view.ts";
+
+await linkedMaps.load();
 
 installTestDom();
 const units = { symbol: "FROGGY", decimals: 6 };

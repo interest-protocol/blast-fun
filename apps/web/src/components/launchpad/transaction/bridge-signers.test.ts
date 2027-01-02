@@ -7,12 +7,12 @@ import { fromBase64, fromHex, toHex } from "@mysten/sui/utils";
 import {
   connectDirectWalletSigner,
   connectPrivySigner,
-  currentPrivySigner,
   currentDirectWalletSigner,
   type DirectWalletState,
   type PrivyState,
 } from "./bridge-signers.ts";
 import { createLaunchpadDAppKit, LAUNCHPAD_WALLET_STORAGE_KEY } from "./launchpad-dapp-kit.ts";
+import { currentPrivySigner } from "./privy-signer.ts";
 
 const walletKey = Ed25519Keypair.fromSecretKey(Uint8Array.from({ length: 32 }, (_, index) => index + 11));
 const privyKey = Ed25519Keypair.fromSecretKey(Uint8Array.from({ length: 32 }, (_, index) => index + 41));

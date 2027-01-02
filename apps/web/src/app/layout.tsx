@@ -58,7 +58,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   await connection();
   const [{ social }] = await Promise.all([requestLaunchFlags(), keepListedCoins()]);
   return (
-    <html className={geist.variable} lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
+    // The inline script of a Blast UI page adds the reader's motion mode (`ShellPrefsBoot`).
+    <html className={geist.variable} lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined} suppressHydrationWarning>
       <body>
         <PageCoins>
           <GateAwareFetch />

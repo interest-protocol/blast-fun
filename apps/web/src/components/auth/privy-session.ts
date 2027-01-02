@@ -5,6 +5,7 @@ import type { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/exten
 import type { useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 
+import type { currentPrivySigner } from "#web/components/launchpad/transaction/privy-signer.ts";
 import type { LinkStatus } from "#web/components/telegram/client.ts";
 import { answerInTime } from "#web/lib/answer-in-time.ts";
 import type { WalletMode } from "./privy-wallet-picker.ts";
@@ -34,6 +35,8 @@ export type PrivyRuntime = Readonly<{
   setTelegramSigner?: (click: MouseEvent, displayed: LinkStatus, signal: AbortSignal) => Promise<LinkStatus>;
   openSuiRecovery: (target: SuiRecoveryTarget, signal: AbortSignal) => Promise<void>;
   signRawHash: ReturnType<typeof useSignRawHash>["signRawHash"];
+  /** A launchpad signer for the embedded wallet. Its key code comes with the SDK, never with a page. */
+  suiSigner: typeof currentPrivySigner;
   enableWallets: (mode: WalletMode | null) => void;
 }>;
 

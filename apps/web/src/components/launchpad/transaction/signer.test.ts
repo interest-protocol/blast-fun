@@ -7,7 +7,8 @@ import { verifyTransactionSignature } from "@mysten/sui/verify";
 
 import type { SignRawHash } from "#web/components/mission-control/privy-sui-wallet.ts";
 
-import { privySigner, walletSigner, type LaunchpadSigner } from "./signer.ts";
+import { privySigner } from "./privy-signer.ts";
+import { walletSigner, type LaunchpadSigner } from "./signer.ts";
 
 const keypair = Ed25519Keypair.fromSecretKey(Uint8Array.from({ length: 32 }, (_, index) => index + 7));
 const BYTES = Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
