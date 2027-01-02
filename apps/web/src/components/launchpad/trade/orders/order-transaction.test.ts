@@ -103,6 +103,7 @@ for (const [what, withdrawn, payment] of [
   const otherCoin = await built([other]);
   assert.deepEqual([passes(bytes), passes(dearer), passes(otherCoin)], [true, false, false]);
   assert.equal(passes(bytes, dearer), false, "the digest is another transaction's");
+  assert.equal(passes(otherCoin, bytes), false, "it names a coin of its own beside our digest");
   assert.equal(passes(undefined), false, "a trial that doesn't say what it ran");
   assert.equal(passes(bytes, bytes, true), false, "someone else's coin paid");
 });

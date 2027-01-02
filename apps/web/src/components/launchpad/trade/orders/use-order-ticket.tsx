@@ -370,9 +370,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const held = swapped !== null && !unsure ? `${balanceFigure(swapped, market.quoteDecimals)}\u00a0${market.quoteSymbol}` : null;
     show(() => setPhase({ kind: "failed", message, ...why }), () => {
       if (held) {
-        const kept = { sub: `You now have ${held} in your wallet.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" } } as const;
-        if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
-        else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
+        toast("Order not placed", { sub: `The swap brought ${held}.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" }, ...(declined ? { tone: "neutral", life: Infinity } : { tone: "error" }) });
       } else if (placing.visit().aborted) toast(message, { tone: declined ? "neutral" : "error" });
     });
     if (swapped === null && !unsure) return;
@@ -439,7 +437,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const placed = await placeOrder(signer, order, steps);
     return placed.ok
       ? () => succeed(placed.digest, order.request.allocateCoinAmount)
-      : () => fail("The order transaction failed on chain. Only the network fee was spent.");
+      : () => fail("The order transaction failed on chain. Only its network fee was spent.");
   };
   const stopped = (error: unknown) => {
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;

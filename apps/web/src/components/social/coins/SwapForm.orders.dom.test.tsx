@@ -78,7 +78,7 @@ function accountWallet(t: test.TestContext, read: () => string | null) {
   });
 }
 
-type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; tones?: (string | undefined)[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean;
+type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; tones?: (string | undefined)[]; subs?: (string | undefined)[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean;
   /** What the page's coin list says the wallet holds of the traded coin. */
   listed?: bigint;
   /** A coin from outside Blast: no sale behind it. */
@@ -127,7 +127,7 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME, market }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], subs = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME, market }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
   marketAt(1_600_000, suiPool ? sui : usd);
@@ -151,7 +151,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
   // What one test sent is not the next one's last trade.
   t.after(() => { for (const { digest } of leftOpen(PLACE)) dropOpenTrade(PLACE, digest); });
   const form = host === "rail" ? <Rail first={side} quote={quote} market={market} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} market={market} />;
-  await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
+  await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); subs.push(options?.sub); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
   const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
   const choose = (name: string) => act(async () => tabOf(name).click());
   await choose(tab);
@@ -868,6 +868,7 @@ type OnSwapped = (connect: Connect, decline: () => void) => void;
 async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: OnSwapped, orderSent: (order: Uint8Array) => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]"), whileOpen?: (signature: number, connect: Connect, bytes: Uint8Array) => unknown) {
   const toasts: string[] = [];
   const tones: (string | undefined)[] = [];
+  const subs: (string | undefined)[] = [];
   const quoted: [atoms: string, coinType: string][] = [];
   const { asked, signed, address, connect, decline, choose, signers, during, tryOrder } = orderDesk(t, aftermathAnswer);
   if (whileOpen) during((signature, bytes) => whileOpen(signature, connect, bytes));
@@ -900,7 +901,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
     onSwapped(connect, decline);
     return { $kind: "Transaction", Transaction: { digest: digestOf(transaction), balanceChanges } };
   });
-  const view = await openTicket(t, { tab, side: "buy", signers, toasts, tones, host: "rail", quote: 0n });
+  const view = await openTicket(t, { tab, side: "buy", signers, toasts, tones, subs, host: "rail", quote: 0n });
   await view.settle();
   await view.type("amount", "10");
   assert.match(view.ticket.textContent!, new RegExp(`Swap first.*SUI.*${usd.symbol}`), "the swap is named before the press");
@@ -912,7 +913,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
     connect(next.address);
     await view.rereadAccount();
   };
-  return { asked, signed, quoted, toasts, tones, switchTo, view, notice: view.text('div > [role="status"]') ?? "", alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
+  return { asked, signed, quoted, toasts, tones, subs, switchTo, view, notice: view.text('div > [role="status"]') ?? "", alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
 }
 
 /** The swap lands: what is left of the ticket whatever came of the DCA after it. */
@@ -1010,7 +1011,7 @@ for (const [what, now, says] of [["switched", OTHER, /Your wallet changed/], ["g
   const { asked, signed, toasts, alert } = await routedDca(t, (connect) => connect(now), () => assert.fail("no order"));
   assert.deepEqual([asked.length, signed.length], [0, 1]);
   assert.match(alert, says);
-  assert.deepEqual(toasts, ["Second transaction failed: order not placed"]);
+  assert.deepEqual(toasts, ["Order not placed"]);
 });
 
 test("a no to the order after its swap landed is a cancel, and says what the swap left in the wallet", async (t) => {
@@ -1225,7 +1226,7 @@ test("a swap is not sent for an order whose price is old", async (t) => {
 
 for (const [what, cap, words] of [["moves", 1_280_000, /^Market cap is now/], ["cannot be read", null, /^Couldn’t check the price/]] as const) test(`a price that ${what} once the swap has landed stops the order, and says what the swap left in the wallet`, async (t) => {
   const { signed, toasts, alert } = await routed(t, "Limit", "39000000n", () => { onChain = cap; }, () => assert.fail("no order"));
-  assert.deepEqual([signed.length, toasts], [1, ["Second transaction failed: order not placed"]]);
+  assert.deepEqual([signed.length, toasts], [1, ["Order not placed"]]);
   assert.match(alert, words);
 });
 
@@ -1396,7 +1397,7 @@ const TWO_STEPS: readonly (readonly [what: string, sent: number, records: number
   ["the wallet changes once the order is signed", 1, 0, /^Your wallet changed/, { whileOpen: (signature, { connect }) => signature === 2 && connect(OTHER) }],
   ["another tab buys the coin once the order is signed", 1, 1, /^The swap went through. The order was not sent. Your last buy may still go through/, { whileOpen: (signature) => signature === 2 && lostTrade("buy", 40_000) }],
   ["the order's answer is lost", 2, 1, /^The order may have been placed/, { order: "lost" }],
-  ["the order fails on Sui", 2, 0, /^The order transaction failed on chain/, { order: "failed" }],
+  ["the order fails on Sui", 2, 0, /^The order transaction failed on chain. Only its network fee was spent.$/, { order: "failed" }],
   ["both land", 2, 0, /^Limit buy placed$/, {}],
 ];
 
@@ -1423,14 +1424,14 @@ for (const [what, sent, records, says, { whileOpen, swap, order }] of TWO_STEPS)
 
 test("an order Sui never tries after its swap landed is the one thing that was not sent", async (t) => {
   const wait = globalThis.setTimeout;
-  const { signed, alert, toasts } = await routed(t, "Limit", "39000000n", () => {
+  const { signed, alert, toasts, tones, subs } = await routed(t, "Limit", "39000000n", () => {
     t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", () => new Promise(() => {}));
     t.mock.method(globalThis, "setTimeout", (run: () => void, after?: number) => wait(run, after === 30_000 ? 50 : after));
   }, () => assert.fail("no order"), async (ticket) => {
     await ticket.press("[data-trade]");
     await waitFor(() => ticket.text('[role="alert"]') !== null, "the ticket says so");
   });
-  assert.deepEqual([signed.length, toasts], [1, ["Second transaction failed: order not placed"]]);
+  assert.deepEqual([signed.length, toasts, tones, subs], [1, ["Order not placed"], ["error"], [`The swap brought 39\u00a0${usd.symbol}.`]]);
   assert.equal(alert, "The swap went through. It took too long. The order was not sent. Try again.");
 });
 
