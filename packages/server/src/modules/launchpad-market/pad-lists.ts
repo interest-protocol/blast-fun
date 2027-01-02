@@ -130,7 +130,6 @@ function figures(coin: Coin) {
   };
 }
 
-
 /** What a coin has of its target in parts of 10^18, rounded down. */
 function partRaised({ card: { graduated_ms: graduatedMs, raised, target } }: Placed): bigint | null {
   if (graduatedMs !== null || target === null || target === "0") return null;
@@ -183,11 +182,13 @@ function rankable(coin: Coin): Rankable & Readonly<{ coin: Coin }> {
   const { card, nowMs } = coin;
   const { buys, sells, traders } = card.windows["24h"];
   const shown = figures(coin);
+  // A trade from before the day doesn't count, not even between equals.
+  const latestMs = buys + sells === 0 ? null : card.last_trade_ms;
   const fdv = card.decimals === null ? null : fdvOf(shown.price_usd, card.supply, Number(card.decimals));
   return {
-    coin, coinType: card.coin_type, score: 0, latestMs: card.last_trade_ms, launchedMs: card.launched_ms, holders: card.holders,
+    coin, coinType: card.coin_type, score: 0, latestMs, launchedMs: card.launched_ms, holders: card.holders,
     fdvUsd: fdv === null ? null : Number(fdv),
-    inputs: rankInputs({ window: "24h", participants: traders, events: buys + sells, latest_ms: card.last_trade_ms, to_ms: nowMs, volume_usd: shown.windows["24h"].volume_usd }),
+    inputs: rankInputs({ window: "24h", participants: traders, events: buys + sells, latest_ms: latestMs, to_ms: nowMs, volume_usd: shown.windows["24h"].volume_usd }),
   };
 }
 function ranked(coins: readonly Coin[], order: Order): readonly Ranked[] {

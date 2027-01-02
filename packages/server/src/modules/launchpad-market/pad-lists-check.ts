@@ -128,43 +128,50 @@ type Look = Readonly<{
   /** The whole list in order, by launch. */
   list: ReadonlyMap<string, Listed>;
   /** What the list could have if nothing but a coin's trades and its graduation were different. */
-  eligible: ReadonlySet<string>;
+  eligible: ReadonlyMap<string, Listed>;
 }>;
 function lookAt(saved: SavedPads, query: PadListQuery): Look {
   const lists = createPadLists(saved);
   return {
     cards: new Map([...saved.pads.cards, ...saved.blast.cards].map((card) => [card.launch_id, card])),
     list: new Map(lists.whole(query).map((coin) => [coin.launch_id, coin])),
-    eligible: new Set(lists.whole({ ...query, sort: "new", status: null, ungraduated: null, after: null }).map((coin) => coin.launch_id)),
+    eligible: new Map(lists.whole({ ...query, sort: "new", status: null, ungraduated: null, after: null }).map((coin) => [coin.launch_id, coin])),
   };
 }
 type Looks = Readonly<{ before: Look; after: Look; /** When the first look was. */ beforeMs: Readonly<{ pads: number; blast: number }> }>;
 const tradedIn = ({ before, after }: Looks, id: string) => before.cards.get(id)?.last_trade_ms !== after.cards.get(id)?.last_trade_ms;
 const changedIn = ({ before, after }: Looks, id: string) => !isDeepStrictEqual(before.cards.get(id), after.cards.get(id));
 
+const { price: decimal, windows, liquidity, ...card } = padCardSchema.shape;
+const windowOf = z.strictObject({ ...windows.shape["24h"].shape, volume_usd: decimal });
 /** What a trade can change and a later one change back. */
-const TRADED: ReadonlySet<string> = new Set(["raised", "progress_bps", "supply", "price", "price_usd", "market_cap_usd", "windows", "liquidity", "holders", "top10_bps", "dev"]);
-/** Whether a trade after the first look explains a figure. It never explains one that is missing or of another kind, or a price of the day from before. */
-function explained({ at, today, saved }: Omit<PadListDifference, "launch_id">, answerMs: number, beforeMs: number): boolean {
+const traded = {
+  raised: card.raised, supply: card.supply, holders: card.holders, top10_bps: card.top10_bps, dev: card.dev,
+  price: decimal, price_usd: decimal, market_cap_usd: decimal, progress_bps: z.number().int().nullable(),
+  windows: z.strictObject({ "5m": windowOf, "1h": windowOf, "24h": windowOf }),
+  liquidity: z.strictObject({ ...liquidity.shape, usd: decimal }),
+};
+const isTraded = (name: string): name is keyof typeof traded => Object.hasOwn(traded, name);
+/** Whether a trade after the first look explains a figure. It never explains one that no coin can have, or a price of the day from before. */
+function explained({ at, today, saved }: Omit<PadListDifference, "launch_id">, row: Readonly<Record<string, unknown>>, answerMs: number, beforeMs: number): boolean {
   const [name, place] = at.split(".") as [string, string?];
-  if (name === "past_line") return today !== undefined;
-  const sameKind = typeof today === typeof saved || (today === null && saved !== undefined) || (saved === null && today !== undefined);
-  if (name === "price_usd_line") return sameKind && Math.floor(answerMs / LINE_SLOT_MS) - LINE_SLOTS + 1 + Number(place) >= Math.floor(beforeMs / LINE_SLOT_MS);
-  return TRADED.has(name) && sameKind;
+  if (today === undefined || saved === undefined) return false;
+  if (name === "past_line") return true;
+  if (name === "price_usd_line") return decimal.safeParse(today).success && Math.floor(answerMs / LINE_SLOT_MS) - LINE_SLOTS + 1 + Number(place) >= Math.floor(beforeMs / LINE_SLOT_MS);
+  return isTraded(name) && traded[name].safeParse(row[name]).success && (today === null || saved === null || typeof today === typeof saved);
 }
 
 /** What is wrong with a coin by itself. */
 function wrongCoin(today: Answer["coins"][number], looks: Looks, answer: Answer): PadListDifference[] {
   const { launch_id: id, pad } = today;
-  const [was, is] = [looks.before.list.get(id), looks.after.list.get(id)];
-  if (was && is) {
-    const [answerMs, beforeMs] = pad === "blast" ? [answer.provenance.timestamp_ms ?? 0, looks.beforeMs.blast] : [answer.pads_timestamp_ms ?? 0, looks.beforeMs.pads];
-    const traded = tradedIn(looks, id);
-    return [...unlike(today, was.row(), is.row())].filter((unequal) => !traded || !explained(unequal, answerMs, beforeMs)).map((unequal) => ({ launch_id: id, ...unequal }));
-  }
-  // It came or went in between, unless nothing happened to it or it can't be in this list.
-  const moved = was || is || (changedIn(looks, id) && (looks.before.eligible.has(id) || looks.after.eligible.has(id)));
-  return moved ? [] : [{ launch_id: id, at: "unknown", today: pad, saved: null }];
+  const { before, after, beforeMs } = looks;
+  const [was, is] = [before.eligible.get(id), after.eligible.get(id)];
+  const [answerMs, firstMs] = pad === "blast" ? [answer.provenance.timestamp_ms ?? 0, beforeMs.blast] : [answer.pads_timestamp_ms ?? 0, beforeMs.pads];
+  // Its figures count even when it came or went in between, as when it graduated.
+  const wrong = was && is ? [...unlike(today, was.row(), is.row())].filter((unequal) => !tradedIn(looks, id) || !explained(unequal, today, answerMs, firstMs)) : [];
+  // A coin in neither list came and went, unless nothing happened to it or it can't be in this list.
+  const listed = before.list.has(id) || after.list.has(id) || (changedIn(looks, id) && Boolean(was ?? is));
+  return [...(listed ? [] : [{ at: "unknown", today: pad, saved: null }]), ...wrong].map((unequal) => ({ launch_id: id, ...unequal }));
 }
 
 /** How many coins the list had at least and at most when the answer was read. */
@@ -172,7 +179,7 @@ function sizeOf(query: PadListQuery, looks: Looks): Pick<Page, "least" | "most">
   const { before, after } = looks;
   // A coin that trades can cross a cursor and come back.
   const always = [...before.list.keys()].filter((id) => after.list.has(id) && (!query.after || !tradedIn(looks, id)));
-  const ever = [...new Set([...before.eligible, ...after.eligible])].filter((id) => before.list.has(id) || after.list.has(id) || changedIn(looks, id));
+  const ever = [...new Set([...before.eligible.keys(), ...after.eligible.keys()])].filter((id) => before.list.has(id) || after.list.has(id) || changedIn(looks, id));
   return { least: always.length, most: query.pad === null || query.pad === "blast" ? Infinity : ever.length };
 }
 

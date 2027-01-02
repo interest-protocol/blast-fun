@@ -127,6 +127,10 @@ test("what came and went between the two looks is no difference", async () => {
   // It launched after the first look and graduated before the second.
   const launched = { before: pair(1, (card, place) => (place === 1 ? null : card)), truth: pair(2), after: pair(3, (card, place) => (place === 1 ? { ...card, status: "graduated", graduated_ms: 5 } : card)) };
   assert.deepEqual((await check({ status: "bonding", pad: "popular" }, launched)).check.differences, []);
+  // What the coin is called doesn't depend on that.
+  const graduated = { before: pair(1), truth: pair(2), after: launched.after };
+  assert.deepEqual((await check({ status: "bonding", pad: "popular" }, graduated)).check.differences, []);
+  await found("name", { status: "bonding", pad: "popular" }, { ...graduated, edit: ({ coins }) => { coins.find((coin) => coin["launch_id"] === PAIR[1]!.launch_id)!["name"] = "Other"; } });
   // Somebody bought and sold again.
   const bought = { before: pair(1, (card) => ({ ...card, holders: 10, last_trade_ms: 1 })), truth: pair(2, (card) => ({ ...card, holders: 11, last_trade_ms: 2 })), after: pair(3, (card) => ({ ...card, holders: 10, last_trade_ms: 3 })) };
   assert.deepEqual((await check({ pad: "popular" }, bought)).check.differences, []);
@@ -157,6 +161,9 @@ test("a trade excuses only what a trade can change", async () => {
   const pad = { pad: "popular" };
   assert.deepEqual((await check(pad, { ...traded, edit: ({ coins }) => { coins[0]!["holders"] = 99; (coins[0]!["price_usd_line"] as unknown[])[32] = "7"; } })).check.differences, []);
   await found("windows.24h", pad, { ...traded, edit: ({ coins }) => { coins[0]!["windows"] = {}; } });
+  await found("windows", pad, { ...traded, edit: ({ coins }) => { coins[0]!["windows"] = null; } });
+  await found("windows.24h.buys", pad, { ...traded, edit: ({ coins }) => { (coins[0]!["windows"] as Record<string, Record<string, unknown>>)["24h"]!["buys"] = null; } });
+  await found("liquidity", pad, { ...traded, edit: ({ coins }) => { coins[0]!["liquidity"] = []; } });
   await found("price_usd_line.4", pad, { ...traded, edit: ({ coins }) => { (coins[0]!["price_usd_line"] as unknown[])[4] = "7.5"; } });
   await found("place", pad, { ...traded, edit: ({ coins }) => { coins[1] = coins[0]!; } });
   // Another launchpad's coin can't be here, whatever it did.
