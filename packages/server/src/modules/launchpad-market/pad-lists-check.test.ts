@@ -190,9 +190,12 @@ test("a curve without a price says nothing about the quote of other coins", asyn
 
 test("a presale's coin has no place by volume while the two times differ", async () => {
   const later: SavedPads = { ...START, provenance: { ...START.provenance, timestamp_ms: START.pads_timestamp_ms! + 60_000 } };
-  const { check: { outcome, moving } } = await check(volume, { before: later, truth: later, after: later });
-  assert.equal(outcome, "same");
-  assert.ok(moving > 0);
+  const { check: { outcome, compared, moving, presales } } = await check(volume, { before: later, truth: later, after: later });
+  assert.deepEqual([outcome, moving, compared + presales], ["same", 0, 40]);
+  assert.ok(presales > 0);
+  // With one time, or in another order, they all have a place.
+  assert.equal((await check(volume)).check.presales, 0);
+  assert.equal((await check({ ...volume, sort: "active" }, { before: later, truth: later, after: later })).check.presales, 0);
 });
 
 test("saved coins that are behind or ahead of the answer say nothing", async () => {

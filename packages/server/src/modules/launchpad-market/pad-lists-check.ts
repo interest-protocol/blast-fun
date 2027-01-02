@@ -38,6 +38,8 @@ export type PadListCheck = Readonly<{
   outcome: "same" | "different" | "missed";
   /** The coins whose place was compared, the ones that moved meanwhile, and Blast's curves, which aren't saved yet. */
   compared: number; moving: number; curves: number;
+  /** The presales' coins whose place by volume wasn't compared, because the answer's two times differ. */
+  presales: number;
   differences: readonly PadListDifference[];
 }>;
 
@@ -179,7 +181,7 @@ export function comparePadList(query: PadListQuery, answer: Answer, savedBefore:
   const curves = answer.coins.length - coins.length;
   if (!within(savedBefore.pads_checkpoint, answer.pads_checkpoint, savedAfter.pads_checkpoint)
     || !within(savedBefore.provenance.checkpoint, answer.provenance.checkpoint, savedAfter.provenance.checkpoint)) {
-    return { outcome: "missed", compared: 0, moving: coins.length, curves, differences: [] };
+    return { outcome: "missed", compared: 0, moving: coins.length, curves, presales: 0, differences: [] };
   }
   const [savedThen, savedNow] = asOf([savedBefore, savedAfter], answer, coins);
   const looks: Looks = {
@@ -201,7 +203,11 @@ export function comparePadList(query: PadListQuery, answer: Answer, savedBefore:
     ...coins.flatMap((coin) => wrongCoin(coin, looks, answer)),
   ].filter((difference) => difference !== null);
   const missed = coins.length > 0 && rows.length === 0;
-  return { outcome: differences.length > 0 ? "different" : missed ? "missed" : "same", compared: rows.length, moving: coins.length - rows.length, curves, differences };
+  const presales = ids.filter((id) => sales.has(id)).length;
+  return {
+    outcome: differences.length > 0 ? "different" : missed ? "missed" : "same",
+    compared: rows.length, moving: coins.length - rows.length - presales, curves, presales, differences,
+  };
 }
 
 export type PadListsCheckSources = Readonly<{ saved: SavedPadsReader; /** The text of blast-infra's answer, as `createPadHome` reads it. */ today: (path: string) => Promise<string> }>;
