@@ -3,6 +3,7 @@ import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { PadCard, PadQuoteRate, SavedPadCoins, SavedPads } from "@blast/core/modules/launchpad-contract/pad-cards.ts";
 import { padCoinsPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
+import { fdvOf } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { homeOrder, rankInputs, type Rankable } from "../social/home/rank.ts";
 import { trendingRows } from "../social/home/trending-pages.ts";
@@ -135,7 +136,7 @@ function partRaised({ card: { graduated_ms: graduatedMs, raised, target } }: Coi
   return part < WHOLE ? part : WHOLE;
 }
 
-/** What a coin's 24 hours were worth, uncut, in parts of 10^60. Blast-infra's figures have fewer places. */
+/** What a coin's 24 hours were worth, uncut, in parts of 10^60. That is enough: a quote has 18 decimals at most, and blast-infra keeps fewer than 40 places of its dollars. */
 function dayDollars({ card, rate }: Coin): bigint | null {
   const { volume, buys, sells } = card.windows["24h"];
   const value = buys + sells === 0 ? null : times(exactAtoms(volume, 0), perAtom(rate?.usd, card.quote.decimals));
@@ -179,9 +180,10 @@ function rankable(coin: Coin): Rankable & Readonly<{ coin: Coin }> {
   const { card, nowMs } = coin;
   const { buys, sells, traders } = card.windows["24h"];
   const shown = figures(coin);
+  const fdv = card.decimals === null ? null : fdvOf(shown.price_usd, card.supply, Number(card.decimals));
   return {
     coin, coinType: card.coin_type, score: 0, latestMs: card.last_trade_ms, launchedMs: card.launched_ms, holders: card.holders,
-    fdvUsd: shown.market_cap_usd === null ? null : Number(shown.market_cap_usd),
+    fdvUsd: fdv === null ? null : Number(fdv),
     inputs: rankInputs({ window: "24h", participants: traders, events: buys + sells, latest_ms: card.last_trade_ms, to_ms: nowMs, volume_usd: shown.windows["24h"].volume_usd }),
   };
 }

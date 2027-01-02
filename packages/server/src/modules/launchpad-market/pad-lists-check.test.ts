@@ -67,7 +67,7 @@ test("a coin that trades meanwhile and a price that moves are no difference", as
 });
 
 test("Blast's curves are counted and not compared", async () => {
-  const curve = { launch_id: launchId(9_999), pad: "blast", special: {}, quote: { coin_type: "quote::sui", usd_price: START.pads.rates.get("quote::sui")!.usd } };
+  const curve = { launch_id: launchId(9_999), launched_ms: 7, pad: "blast", special: {}, quote: { coin_type: "quote::sui", usd_price: START.pads.rates.get("quote::sui")!.usd } };
   const { check: found } = await check(volume, { edit: ({ coins }) => { coins.splice(3, 0, curve); coins.pop(); } });
   assert.deepEqual([found.outcome, found.curves, found.compared], ["same", 1, 39]);
 });
@@ -117,6 +117,40 @@ test("one figure that moved hides no other", async () => {
   await found("place", volume, { truth, after, edit: ({ coins }) => { coins.reverse(); } });
 });
 
+/** What blast-infra's list of two coins says, where `between` is how the saved coins were when it was read. */
+const PAIR = START.pads.cards.filter((card) => card.pad === "popular" && card.graduated_ms === null).slice(0, 2);
+const pair = (checkpoint: number, edit: (card: PadCard, place: number) => PadCard | null = (card) => card): SavedPads =>
+  at({ ...START, pads: { ...START.pads, cards: PAIR.flatMap((card, place) => edit(card, place) ?? []) }, blast: { ...START.blast, cards: [] } }, checkpoint);
+
+test("what came and went between the two looks is no difference", async () => {
+  // It launched after the first look and graduated before the second.
+  const launched = { before: pair(1, (card, place) => (place === 1 ? null : card)), truth: pair(2), after: pair(3, (card, place) => (place === 1 ? { ...card, status: "graduated", graduated_ms: 5 } : card)) };
+  assert.deepEqual((await check({ status: "bonding", pad: "popular" }, launched)).check.differences, []);
+  // Somebody bought and sold again.
+  const bought = { before: pair(1, (card) => ({ ...card, holders: 10, last_trade_ms: 1 })), truth: pair(2, (card) => ({ ...card, holders: 11, last_trade_ms: 2 })), after: pair(3, (card) => ({ ...card, holders: 10, last_trade_ms: 3 })) };
+  assert.deepEqual((await check({ pad: "popular" }, bought)).check.differences, []);
+  await found("name", { pad: "popular" }, { ...bought, edit: ({ coins }) => { coins[0]!["name"] = "Other"; } });
+});
+
+test("a coin that moved has to be somewhere all the same", async () => {
+  const traded = { before: pair(1), truth: pair(2), after: pair(3, (card, place) => (place === 0 ? { ...card, last_trade_ms: card.last_trade_ms! + 1 } : card)) };
+  const active = { pad: "popular", sort: "active", limit: "2" };
+  assert.equal((await check(active, traded)).check.differences.length, 0);
+  await found("next", active, { ...traded, edit: (answer) => { answer.coins = answer.coins.filter((coin) => coin["launch_id"] !== PAIR[0]!.launch_id); } });
+  await found("next", active, { ...traded, edit: (answer) => { answer.next_offset = 2; } });
+});
+
+test("a cursor names the last coin even when that one moved", async () => {
+  const graduation = { pad: "popular", sort: "graduation", limit: "1" };
+  const raised = { before: pair(1), truth: pair(2), after: pair(3, (card) => ({ ...card, raised: "1", last_trade_ms: card.last_trade_ms! + 1 })) };
+  assert.equal((await check(graduation, raised)).check.differences.length, 0);
+  await found("next", graduation, { ...raised, edit: (answer) => { answer.next_cursor = `0--7-${launchId(5)}`; } });
+});
+
+test("an empty list isn't an empty object", async () => {
+  await found("pools", volume, { edit: ({ coins }) => { coins[0]!["pools"] = {}; } });
+});
+
 test("an answer whose coins all moved says nothing", async () => {
   const after = at(change(START, (card) => ({ ...card, windows: { ...card.windows, "24h": { volume: "123456789", buys: 50, sells: 50, traders: 9 } } })), 101);
   const { check: { outcome, compared } } = await check({ ...volume, pad: "popular" }, { truth: after, after });
@@ -124,7 +158,7 @@ test("an answer whose coins all moved says nothing", async () => {
 });
 
 test("a curve without a price says nothing about the quote of other coins", async () => {
-  const curve = { launch_id: launchId(9_999), pad: "blast", special: {}, quote: { coin_type: "quote::sui", usd_price: null } };
+  const curve = { launch_id: launchId(9_999), launched_ms: 7, pad: "blast", special: {}, quote: { coin_type: "quote::sui", usd_price: null } };
   const { check: { differences } } = await check(volume, { truth: repriced(START, "2"), after: repriced(START, "2"), edit: ({ coins }) => { coins.pop(); coins.push(curve); } });
   assert.deepEqual(differences, []);
 });
@@ -155,6 +189,8 @@ test("a list that fails doesn't stop the next one", async () => {
   };
   assert.equal((await bad({ next_offset: 0 })).length, 2);
   assert.equal((await bad({ next_cursor: "x" })).length, 2);
+  // The same page whatever is asked: its cursor is right, and was followed already.
+  assert.deepEqual((await bad({})).map((path) => path.includes("cursor=")), [false, true, false]);
   const stopped = new AbortController();
   stopped.abort();
   await checkPadLists({ saved: async () => START, today: async () => { asked += 1; return ""; } }, stopped.signal);
