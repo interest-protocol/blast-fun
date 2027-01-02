@@ -23,14 +23,14 @@ const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(va
 
 // Only compute a change for qualifying rows when starting a traversal. A missing
 // comparison goes into the volume tail, behind even a measured loss.
-function orderedIds<T extends Rankable>(rows: readonly T[], change?: (row: T) => number | null) {
+export function trendingRows<T extends Rankable>(rows: readonly T[], change?: (row: T) => number | null): T[] {
   const volume = homeOrder("trending");
-  if (!change) return [...rows].sort(volume).map(row => row.coinType);
+  if (!change) return [...rows].sort(volume);
   return rows.map(row => {
     const gain = row.inputs.volume > 1_000 ? change(row) : null;
     return { row, gain: gain !== null && Number.isFinite(gain) ? gain : -Infinity };
   }).sort((a, b) => a.gain === b.gain ? volume(a.row, b.row) : b.gain - a.gain)
-    .map(({ row }) => row.coinType);
+    .map(({ row }) => row);
 }
 
 export function createTrendingPages(shared?: SharedPublicRead, now = Date.now) {
@@ -61,7 +61,7 @@ export function createTrendingPages(shared?: SharedPublicRead, now = Date.now) {
       snapshot = await read(id);
       if (start >= snapshot.ids.length) throw invalidCursor();
     } else {
-      const ids = promotedOrder(orderedIds(candidates, query.dailyGainers ? change24hBps : undefined), paid, id => id);
+      const ids = promotedOrder(trendingRows(candidates, query.dailyGainers ? change24hBps : undefined).map(row => row.coinType), paid, id => id);
       const ranked = candidates.filter(row => hasSortData("trending", row)).length;
       const created = now();
       // A fresh time bucket prevents handing out an almost-expired snapshot on a quiet market.

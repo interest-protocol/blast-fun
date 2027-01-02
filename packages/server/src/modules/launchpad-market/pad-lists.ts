@@ -4,6 +4,9 @@ import type { PadCard, PadQuoteRate, SavedPadCoins, SavedPads } from "@blast/cor
 import { padCoinsPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 
+import { homeOrder, rankInputs, type Rankable } from "../social/home/rank.ts";
+import { trendingRows } from "../social/home/trending-pages.ts";
+
 /**
  * Every list of every launchpad's coins, worked out from saved coins: what blast-infra's `/v1/pads/coins` answers, with
  * its filters, orders, pages and figures, and two orders of the website that it doesn't have. Nothing here reads a
@@ -30,11 +33,10 @@ const DAY_MS = 86_400_000;
 const LINE_SLOT_MS = 45 * 60_000;
 const LINE_SLOTS = DAY_MS / LINE_SLOT_MS + 1;
 const WHOLE = 10n ** 18n;
-/** What a day's dollars have to be above before its change counts, as on the website (`trending-pages.ts`). */
-const MOVER_USD = 1_000n;
 
+type Key = bigint | number | null;
 /** Where a coin stands in a list. The best `fit` is 0. */
-type Place = Readonly<{ fit: number; key: bigint | null; launchedMs: number; launchId: string }>;
+type Place = Readonly<{ fit: number; key: Key; launchedMs: number; launchId: string }>;
 const placeText = ({ fit, key, launchedMs, launchId }: Place) => `${fit}-${key ?? ""}-${launchedMs}-${launchId}`;
 function readPlace(text: string): Place {
   const [fit, key, launchedMs, launchId] = text.split("-") as [string, string, string, string];
@@ -74,7 +76,6 @@ const SENT = [
   "supply", "price", "last_trade_ms", "holders", "top10_bps", "dev", "pools", "special", "price_usd_start",
 ] as const satisfies readonly (keyof PadCard)[];
 
-type Figures = Readonly<Record<string, unknown>>;
 type Coin = Readonly<{ card: PadCard; nowMs: number; rate: PadQuoteRate | undefined }>;
 
 const times = (...values: readonly (Exact | null)[]): Exact | null => values.reduce((product, value) => product && value && multiplyExact(product, value));
@@ -105,7 +106,7 @@ function dayLine({ card, nowMs }: Coin): (string | null)[] {
 }
 
 /** A coin as `/v1/pads/coins` sends it. Rounding is half away from zero, and a price is cut off after 36 places. */
-function figures(coin: Coin): Figures {
+function figures(coin: Coin) {
   const { card, rate } = coin;
   const [price, usd] = [exactDecimal(card.price), perAtom(rate?.usd, card.quote.decimals)];
   const windowOf = (span: PadCard["windows"]["24h"]) => ({ ...span, volume_usd: cents(times(exactAtoms(span.volume, 0), usd)) });
@@ -113,7 +114,7 @@ function figures(coin: Coin): Figures {
   // A curve's own coins are still to be sold.
   const coins = card.status === "bonding" ? null : times(exactAtoms(card.liquidity.coin, 0), price);
   return {
-    ...Object.fromEntries(SENT.map((name) => [name, card[name]])),
+    ...Object.fromEntries(SENT.map((name) => [name, card[name]])) as Pick<PadCard, (typeof SENT)[number]>,
     quote: { ...card.quote, usd_price: rate?.usd ?? null },
     price_usd: priceUsd(coin),
     price_usd_day_ago: priceUsdDayAgo(coin),
@@ -125,8 +126,6 @@ function figures(coin: Coin): Figures {
   };
 }
 
-type Key = bigint | number | null;
-const numberKey = (read: (card: PadCard) => number | null) => (coin: Coin): Key => read(coin.card);
 
 /** What a coin has of its target in parts of 10^18, rounded down. */
 function partRaised({ card: { graduated_ms: graduatedMs, raised, target } }: Coin): bigint | null {
@@ -136,22 +135,18 @@ function partRaised({ card: { graduated_ms: graduatedMs, raised, target } }: Coi
   return part < WHOLE ? part : WHOLE;
 }
 
-/** The dollars that each coin traded in 24 hours, uncut, in parts of one size. */
-function dayDollars(coins: readonly Coin[]): Readonly<{ of: (coin: Coin) => bigint | null; one: bigint }> {
-  const values = new Map(coins.map((coin) => {
-    const { volume, buys, sells } = coin.card.windows["24h"];
-    return [coin, buys + sells === 0 ? null : times(exactAtoms(volume, 0), perAtom(coin.rate?.usd, coin.card.quote.decimals))];
-  }));
-  const scale = Math.max(0, ...[...values.values()].map((value) => value?.scale ?? 0));
-  const keys = new Map([...values].map(([coin, value]) => [coin, value && unitsAt(value, scale, "floor")]));
-  return { of: (coin) => keys.get(coin) ?? null, one: 10n ** BigInt(scale) };
+/** What a coin's 24 hours were worth, uncut, in parts of 10^60. Blast-infra's figures have fewer places. */
+function dayDollars({ card, rate }: Coin): bigint | null {
+  const { volume, buys, sells } = card.windows["24h"];
+  const value = buys + sells === 0 ? null : times(exactAtoms(volume, 0), perAtom(rate?.usd, card.quote.decimals));
+  return value && unitsAt(value, 60, "floor");
 }
 
 /** The larger first, and a coin without one last. */
 const mostFirst = (a: Key, b: Key) => a === b ? 0 : a === null ? 1 : b === null || a > b ? -1 : 1;
 const text = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
-const placeOf = ({ coin: { card }, key }: Ranked, fit: number): Place => ({ fit, key: key as bigint | null, launchedMs: card.launched_ms, launchId: card.launch_id });
+const placeOf = ({ coin: { card }, key }: Ranked, fit: number): Place => ({ fit, key, launchedMs: card.launched_ms, launchId: card.launch_id });
 const isAfter = (place: Place, before: Place) => (place.fit - before.fit || mostFirst(place.key, before.key) || before.launchedMs - place.launchedMs || text(place.launchId, before.launchId)) > 0;
 
 /** Whether a list's filters let a coin in. Its search is apart, because it also orders. */
@@ -170,28 +165,34 @@ export type PadListPage = Readonly<{
 }> & Pick<SavedPads, "pads_checkpoint" | "pads_timestamp_ms" | "provenance">;
 export type PadLists = ReturnType<typeof createPadLists>;
 
-/** What an order goes by, the first thing first. The newest launch comes first among equals. */
-type Keys = readonly [(coin: Coin) => Key, ((coin: Coin) => Key)?];
-function keysOf(coins: readonly Coin[]): Readonly<Record<Order, Keys>> {
-  let day: ReturnType<typeof dayDollars> | undefined;
-  const dollars = () => day ??= dayDollars(coins);
-  const volume = (coin: Coin) => dollars().of(coin);
-  const change = (coin: Coin) => (volume(coin) ?? 0n) > MOVER_USD * dollars().one ? changeBps(priceUsd(coin), priceUsdDayAgo(coin)) : null;
+/** blast-infra's orders. The newest launch comes first among equals. */
+const KEYS: Readonly<Record<Exclude<Order, "movers" | "holders">, (coin: Coin) => Key>> = {
+  new: ({ card }) => card.launched_ms,
+  graduated: ({ card }) => card.graduated_ms,
+  // A presale's coin goes by the day that its figures show. blast-infra ranks it by the day up to the other launchpads' time.
+  volume: dayDollars,
+  active: ({ card }) => card.last_trade_ms,
+  graduation: partRaised,
+};
+/** What the website orders a coin by. */
+function rankable(coin: Coin): Rankable & Readonly<{ coin: Coin }> {
+  const { card, nowMs } = coin;
+  const { buys, sells, traders } = card.windows["24h"];
+  const shown = figures(coin);
   return {
-    new: [numberKey((card) => card.launched_ms)],
-    graduated: [numberKey((card) => card.graduated_ms)],
-    volume: [volume],
-    active: [numberKey((card) => card.last_trade_ms)],
-    graduation: [partRaised],
-    // The website counts a coin that nobody traded as nothing.
-    movers: [change, (coin) => volume(coin) ?? 0n],
-    holders: [numberKey((card) => card.holders), (coin) => volume(coin) ?? 0n],
+    coin, coinType: card.coin_type, score: 0, latestMs: card.last_trade_ms, launchedMs: card.launched_ms, holders: card.holders,
+    fdvUsd: shown.market_cap_usd === null ? null : Number(shown.market_cap_usd),
+    inputs: rankInputs({ window: "24h", participants: traders, events: buys + sells, latest_ms: card.last_trade_ms, to_ms: nowMs, volume_usd: shown.windows["24h"].volume_usd }),
   };
 }
-const ranked = (coins: readonly Coin[], [first, second = () => null]: Keys): readonly Ranked[] => coins
-  .map((coin) => ({ coin, key: first(coin), next: second(coin) }))
-  .sort((a, b) => mostFirst(a.key, b.key) || mostFirst(a.next, b.next)
-    || b.coin.card.launched_ms - a.coin.card.launched_ms || text(a.coin.card.launch_id, b.coin.card.launch_id));
+function ranked(coins: readonly Coin[], order: Order): readonly Ranked[] {
+  if (order === "movers") return trendingRows(coins.map(rankable), ({ coin }) => changeBps(priceUsd(coin), priceUsdDayAgo(coin))).map(({ coin }) => ({ coin, key: null }));
+  if (order === "holders") return coins.map(rankable).sort(homeOrder("held")).map(({ coin }) => ({ coin, key: null }));
+  return coins.map((coin) => ({ coin, key: KEYS[order](coin) }))
+    .sort((a, b) => mostFirst(a.key, b.key) || b.coin.card.launched_ms - a.coin.card.launched_ms || text(a.coin.card.launch_id, b.coin.card.launch_id));
+}
+
+type Figures = Readonly<ReturnType<typeof figures> & { price_usd_line?: readonly (string | null)[]; past_line?: unknown }>;
 
 /** Makes the value of each name when it is first asked for. */
 const once = <Name, Value>(make: (name: Name) => Value) => {
@@ -233,19 +234,17 @@ function found(order: readonly Ranked[], query: PadListQuery, fitOf: (coin: Coin
 export function createPadLists({ pads, blast, ...progress }: SavedPads) {
   const coinsOf = ({ cards, rates }: SavedPadCoins, nowMs: number | null) => cards.map((card): Coin => ({ card, nowMs: nowMs ?? 0, rate: rates.get(card.quote.coin_type) }));
   const coins = [...coinsOf(pads, progress.pads_timestamp_ms), ...coinsOf(blast, progress.provenance.timestamp_ms)];
-  const keys = keysOf(coins);
-  const ordered = once((order: Order) => ranked(coins, keys[order]));
+  const ordered = once((order: Order) => ranked(coins, order));
 
   const names = once(namesOf);
   const listed = (query: PadListQuery, most = Infinity) =>
     found(ordered(query.sort === "new" && query.status === "graduated" ? "graduated" : query.sort), query, query.search === null ? () => 0 : searcher(query.search, names), most);
   const figuresOf = once(figures);
   const row = (coin: Coin, line: boolean): Figures => line ? { ...figuresOf(coin), price_usd_line: dayLine(coin), past_line: coin.card.past_line } : figuresOf(coin);
-  const cursorOf = (query: PadListQuery, place: Place) => query.sort === "graduation" ? placeText(place) : null;
 
   return {
-    /** The whole list, whatever its `limit` and `offset`: each coin's row, and the cursor of what comes after it. */
-    whole: (query: PadListQuery) => listed(query).map(({ coin, place }) => ({ launch_id: place.launchId, cursor: cursorOf(query, place), row: () => row(coin, query.line) })),
+    /** The whole list, whatever its `limit` and `offset`. A coin's `place` says what the list ranks it by, and is the cursor of what comes after it. */
+    whole: (query: PadListQuery) => listed(query).map(({ coin, place }) => ({ launch_id: place.launchId, place: placeText(place), row: () => row(coin, query.line) })),
     page(query: PadListQuery): PadListPage {
       const { limit, offset, line } = query;
       const places = listed(query, offset + limit + 1);
@@ -254,7 +253,7 @@ export function createPadLists({ pads, blast, ...progress }: SavedPads) {
       return {
         coins: shown.map(({ coin }) => row(coin, line)),
         next_offset: more && !query.after ? offset + limit : null,
-        next_cursor: more ? cursorOf(query, shown.at(-1)!.place) : null,
+        next_cursor: more && query.sort === "graduation" ? placeText(shown.at(-1)!.place) : null,
         ...progress,
       };
     },

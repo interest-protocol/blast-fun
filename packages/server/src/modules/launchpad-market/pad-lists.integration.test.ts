@@ -98,10 +98,10 @@ test("every list, filter, order, page and figure is what blast-infra's SQL says"
     compared += read.length;
     if (sort !== "graduation") return;
     // The same list again, each page from the last one's cursor.
-    const followed: unknown[] = [];
+    const followed: string[] = [];
     for (let cursor: string | null | undefined; cursor !== null;) {
       const page = lists.page(padListQuery(new Map([...values, ["limit", "7"], ...(cursor ? [["cursor", cursor] as const] : [])])));
-      followed.push(...page.coins.map((coin) => coin["launch_id"]));
+      followed.push(...page.coins.map((coin) => coin.launch_id));
       if (cursor) assert.equal(page.next_offset, null, label);
       cursor = page.next_cursor;
     }
@@ -116,12 +116,11 @@ test("a letter is small where PostgreSQL says so", { skip }, async (t) => {
   const { rows } = await pool.query<{ letter: string; small: string }>(
     `SELECT l AS letter, lower(normalize(l, NFKC)) AS small FROM (SELECT chr(n) AS l FROM generate_series(33, 131071) n WHERE n NOT BETWEEN 55296 AND 57343) x
      WHERE lower(normalize(l, NFKC)) <> l`);
-  const base = savedPads(1, 2);
-  const card = base.pads.cards[0]!;
-  const wrong = rows.filter(({ letter, small }) => {
-    const lists = createPadLists({ ...base, pads: { ...base.pads, cards: [{ ...card, name: null, symbol: letter }] } });
-    return lists.page({ ...padListQuery(new Map()), search: small }).coins.length === 0;
-  });
+  const { pads, ...base } = savedPads(1, 2);
+  // Only the symbol itself has the best fit, so it is the same as PostgreSQL's small letter, no more and no less.
+  const fitOf = (symbol: string, search: string) => createPadLists({ ...base, blast: { ...pads, cards: [] }, pads: { ...pads, cards: [{ ...pads.cards[0]!, name: null, symbol }] } })
+    .whole({ ...padListQuery(new Map()), search })[0]?.place.slice(0, 1);
+  const wrong = rows.filter(({ letter, small }) => fitOf(letter, small) !== "0" || fitOf(`${letter}x`, small) !== "1" || fitOf("x0", small) === "0");
   assert.ok(rows.length > 1_000, String(rows.length));
   assert.deepEqual(wrong.map(({ letter, small }) => `${letter.codePointAt(0)!.toString(16)}>${small}`), []);
 });

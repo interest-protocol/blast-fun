@@ -72,23 +72,68 @@ test("Blast's curves are counted and not compared", async () => {
   assert.deepEqual([found.outcome, found.curves, found.compared], ["same", 1, 39]);
 });
 
+const repriced = (saved: SavedPads, usd: string | null): SavedPads => {
+  const rates = new Map([...saved.pads.rates].map(([type, rate]) => [type, { ...rate, usd }]));
+  return { ...saved, pads: { ...saved.pads, rates }, blast: { ...saved.blast, rates } };
+};
+const found = async (at: string, ...asked: Parameters<typeof check>) => {
+  const { check: { outcome, differences } } = await check(...asked);
+  assert.equal(outcome, "different", at);
+  assert.ok(differences.some((difference) => difference.at === at), `${at}: ${JSON.stringify(differences[0])}`);
+};
+
 test("every kind of mistake is found", async () => {
-  const mistakes: Readonly<Record<string, readonly [Parameters<typeof check>[0], Parameters<typeof check>[1]]>> = {
-    place: [volume, { edit: ({ coins }) => coins.splice(4, 2, coins[5]!, coins[4]!) }],
-    "windows.1h.volume_usd": [volume, { edit: ({ coins }) => { (coins[7]!["windows"] as Record<string, Record<string, unknown>>)["1h"]!["volume_usd"] = "0.01"; } }],
-    price_usd_line: [volume, { edit: ({ coins }) => { (coins[7]!["price_usd_line"] as unknown[])[3] = "1.25"; } }],
-    unknown: [{ ...volume, sort: "new" }, { truth: change(START, (card) => card), before: change(START, () => null), after: change(START, () => null) }],
-    next: [{ sort: "graduation", limit: "40" }, { edit: (answer) => { answer.next_cursor = `0--7-${launchId(1)}`; } }],
-  };
-  for (const [at, [values, parts]] of Object.entries(mistakes)) {
-    const { check: found } = await check(values, parts);
-    assert.equal(found.outcome, "different", at);
-    assert.ok(found.differences.some((difference) => difference.at === at), `${at}: ${JSON.stringify(found.differences[0])}`);
-  }
-  // A coin that is saved and that today's list leaves out, in the middle and at the end.
-  for (const edit of [({ coins }: Answer) => coins.splice(5, 1), (answer: Answer) => { answer.next_offset = null; }]) {
-    assert.ok((await check(volume, { edit })).check.differences.some((difference) => difference.at === "place"));
-  }
+  await found("place", volume, { edit: ({ coins }) => coins.splice(4, 2, coins[5]!, coins[4]!) });
+  // A coin that is saved and that today's list leaves out.
+  await found("place", volume, { edit: ({ coins }) => coins.splice(5, 1) });
+  await found("place", volume, { edit: (answer) => { answer.next_offset = null; } });
+  await found("windows.1h.volume_usd", volume, { edit: ({ coins }) => { (coins[7]!["windows"] as Record<string, Record<string, unknown>>)["1h"]!["volume_usd"] = "0.01"; } });
+  await found("price_usd_line.3", volume, { edit: ({ coins }) => { (coins[7]!["price_usd_line"] as unknown[])[3] = "1.25"; } });
+  await found("unknown", { ...volume, sort: "new" }, { before: change(START, () => null), after: change(START, () => null) });
+  // The saved dollars are wrong both times.
+  await found("quote.usd_price", volume, { truth: repriced(START, "2"), before: repriced(START, "1"), after: repriced(START, "1") });
+});
+
+test("a page that isn't the one that was asked for is found", async () => {
+  const pad = { pad: "popular", limit: "20" };
+  const first = JSON.parse(JSON.stringify(createPadLists(START).page(padListQuery(new Map(Object.entries({ ...pad, line: "1" })))))) as Answer;
+  await found("place", { ...pad, offset: "20" }, { edit: (answer) => { answer.coins = first.coins; } });
+  await found("next", pad, { edit: ({ coins }) => coins.pop() });
+  await found("next", pad, { edit: (answer) => { answer.next_offset = 0; } });
+  await found("next", { ...pad, sort: "graduation" }, { edit: (answer) => { answer.next_cursor = null; } });
+  await found("next", { ...pad, sort: "graduation" }, { edit: (answer) => { answer.next_offset = null; } });
+  await found("next", { ...pad, sort: "graduation" }, { edit: (answer) => { answer.next_cursor = `0--7-${launchId(1)}`; } });
+  const all = createPadLists(START).whole(padListQuery(new Map([["pad", "popular"]]))).length;
+  await found("next", { ...pad, offset: String(all - 20) }, { edit: (answer) => { answer.next_offset = all; } });
+});
+
+test("one figure that moved hides no other", async () => {
+  // Every coin's holders changed, and so did what every quote was worth a day ago.
+  const truth = at(change(START, (card) => ({ ...card, holders: 77 })), 101);
+  const after = { ...truth, pads: { ...truth.pads, rates: new Map([...truth.pads.rates].map(([type, rate]) => [type, { ...rate, usd_day_ago: "4.5" }])) } };
+  const same = await check(volume, { truth, after });
+  assert.deepEqual([same.check.outcome, same.check.compared], ["same", 40]);
+  await found("market_cap_usd", volume, { truth, after, edit: ({ coins }) => { coins[2]!["market_cap_usd"] = "1.23"; } });
+  await found("place", volume, { truth, after, edit: ({ coins }) => { coins.reverse(); } });
+});
+
+test("an answer whose coins all moved says nothing", async () => {
+  const after = at(change(START, (card) => ({ ...card, windows: { ...card.windows, "24h": { volume: "123456789", buys: 50, sells: 50, traders: 9 } } })), 101);
+  const { check: { outcome, compared } } = await check({ ...volume, pad: "popular" }, { truth: after, after });
+  assert.deepEqual([outcome, compared], ["missed", 0]);
+});
+
+test("a curve without a price says nothing about the quote of other coins", async () => {
+  const curve = { launch_id: launchId(9_999), pad: "blast", special: {}, quote: { coin_type: "quote::sui", usd_price: null } };
+  const { check: { differences } } = await check(volume, { truth: repriced(START, "2"), after: repriced(START, "2"), edit: ({ coins }) => { coins.pop(); coins.push(curve); } });
+  assert.deepEqual(differences, []);
+});
+
+test("a presale's coin has no place by volume while the two times differ", async () => {
+  const later: SavedPads = { ...START, provenance: { ...START.provenance, timestamp_ms: START.pads_timestamp_ms! + 60_000 } };
+  const { check: { outcome, moving } } = await check(volume, { before: later, truth: later, after: later });
+  assert.equal(outcome, "same");
+  assert.ok(moving > 0);
 });
 
 test("saved coins that are behind or ahead of the answer say nothing", async () => {
@@ -101,6 +146,15 @@ test("a list that fails doesn't stop the next one", async () => {
   let asked = 0;
   await checkPadLists({ saved: async () => START, today: async () => { asked += 1; throw new Error("down"); } }, new AbortController().signal);
   assert.equal(asked, PAD_LISTS_TO_CHECK.length);
+  // Nor does one that leads back to where it began, or nowhere.
+  const first = JSON.parse(JSON.stringify(createPadLists(START).page(padListQuery(new Map([["sort", "graduation"]]))))) as Answer;
+  const bad = (answer: Partial<Answer>) => {
+    const paths: string[] = [];
+    return checkPadLists({ saved: async () => START, today: async (path) => { paths.push(path); return JSON.stringify({ ...first, ...answer }); } },
+      new AbortController().signal, [new Map([["sort", "graduation"]]), new Map([["sort", "new"]])]).then(() => paths);
+  };
+  assert.equal((await bad({ next_offset: 0 })).length, 2);
+  assert.equal((await bad({ next_cursor: "x" })).length, 2);
   const stopped = new AbortController();
   stopped.abort();
   await checkPadLists({ saved: async () => START, today: async () => { asked += 1; return ""; } }, stopped.signal);
