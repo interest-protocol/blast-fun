@@ -1,5 +1,5 @@
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { Inputs, Transaction } from "@mysten/sui/transactions";
+import { Inputs, Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { ORDER_CALLS, sameCoin, SUI_TYPE, type DcaOrderRequest, type LimitOrderRequest } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
@@ -97,4 +97,7 @@ export function orderSpend({ kind, request }: OrderToPlace, { amount = request.a
 }
 
 /** Sui's answer when `bytes`, the order in a request, are tried without a signature. */
-export const orderTried = (path: string, body: string, bytes: Uint8Array) => ({ $kind: "Transaction", Transaction: { ...orderSpend(orderIn(path, body)), bcs: bytes }, gasPaymentMocked: false });
+export function orderTried(path: string, body: string, bytes: Uint8Array) {
+  const { balanceChanges, effects } = orderSpend(orderIn(path, body));
+  return { $kind: "Transaction", Transaction: { balanceChanges, effects: { ...effects, transactionDigest: TransactionDataBuilder.getDigestFromBytes(bytes) }, bcs: bytes }, gasPaymentMocked: false };
+}

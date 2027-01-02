@@ -89,27 +89,22 @@ test("an order that someone else sends or pays for never passes", () => {
   }
 });
 
-test("only a trial of the very bytes to sign counts, paid by the wallet", async () => {
-  const bytes = await builtOffline(aftermathOrder(limit, { key }));
-  const another = await builtOffline(aftermathOrder(limit, { key }), 2);
-  const tried = (bcs: Uint8Array | undefined, of = bcs ?? bytes, gasPaymentMocked = false) => triedExactly(bytes, { gasPaymentMocked, Transaction: { bcs, effects: { transactionDigest: TransactionDataBuilder.getDigestFromBytes(of) } } });
-  assert.deepEqual([tried(bytes), tried(another), tried(bytes, bytes, true)], [true, false, false]);
-  assert.deepEqual([tried(undefined, bytes), tried(undefined, another)], [true, false], "without bytes its digest says it");
-});
-
-test("a fee from the wallet's own balance may be tried with the coins Sui picks, and nothing else may differ", () => {
-  const order = inUsd(limit);
-  const data = (change: Readonly<{ price?: number; payment?: readonly string[]; request?: Partial<LimitOrderRequest> }> = {}) => {
-    const transaction = aftermathOrder(withRequest(order, change.request ?? {}), { key, withdrawn: true });
-    transaction.setGasPrice(change.price ?? 1);
-    transaction.setGasBudget(5_000_000);
-    return new TransactionDataBuilder(transaction.getData()).build({ overrides: { gasData: { payment: (change.payment ?? []).map((objectId) => ({ objectId, version: "1", digest: "11111111111111111111111111111111" })) } } });
+for (const [what, withdrawn, payment] of [
+  ["a coin of the wallet", false, [`0x${"4".repeat(64)}`]],
+  ["the wallet's own balance, which names no coin", true, []],
+] as const) test(`only a trial of the very bytes to sign counts, with the network fee from ${what}`, async () => {
+  const built = async (names: readonly string[], price = 1) => {
+    const transaction = Transaction.from(await builtOffline(aftermathOrder(inUsd(limit), { key, withdrawn }), price));
+    return new TransactionDataBuilder(transaction.getData()).build({ overrides: { gasData: { payment: names.map((objectId) => ({ objectId, version: "1", digest: "11111111111111111111111111111111" })) } } });
   };
-  const passes = (signed: Uint8Array, bcs: Uint8Array) => triedExactly(signed, { gasPaymentMocked: false, Transaction: { bcs, effects: { transactionDigest: "" } } });
-  const coin = { payment: [`0x${"4".repeat(64)}`] };
-  assert.deepEqual([passes(data(), data()), passes(data(), data(coin))], [true, true]);
-  for (const change of [{ price: 2 }, { request: { allocateCoinAmount: 1n } }]) assert.equal(passes(data(), data({ ...coin, ...change })), false);
-  assert.equal(passes(data(coin), data({ payment: [other] })), false, "a coin that is named is the one that pays");
+  const bytes = await built(payment);
+  const passes = (bcs: Uint8Array | undefined, of = bcs ?? bytes, gasPaymentMocked = false) => triedExactly(bytes, { gasPaymentMocked, Transaction: { bcs, effects: { transactionDigest: TransactionDataBuilder.getDigestFromBytes(of) } } });
+  const dearer = await built(payment, 2);
+  const otherCoin = await built([other]);
+  assert.deepEqual([passes(bytes), passes(dearer), passes(otherCoin)], [true, false, false]);
+  assert.equal(passes(bytes, dearer), false, "the digest is another transaction's");
+  assert.equal(passes(undefined), false, "a trial that doesn't say what it ran");
+  assert.equal(passes(bytes, bytes, true), false, "someone else's coin paid");
 });
 
 test("the keeper's own coin never holds more than its gas, though the sum that leaves the wallet is right", () => {

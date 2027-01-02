@@ -803,7 +803,7 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 function orderFailure(error: unknown, swapped: boolean, market: OrderMarket): string {
   if (error instanceof PaySwapLessError) return `The swap now brings about ${balanceFigure(error.brings, market.quoteDecimals)}\u00a0${market.quoteSymbol}. Nothing was sent. Press again to go on.`;
   if (error instanceof OrderUncertainError || error instanceof OrderSignError || error instanceof PaySwapError) return error.message;
-  if (error instanceof NotSent) return swapped ? `The swap went through, but the order was not placed. ${error.message}` : error.message;
+  if (error instanceof NotSent) return swapped ? `The swap went through. ${error.message.replace("Nothing was sent", "The order was not sent")}` : error.message;
   if (error instanceof OrderLeftError) return swapped ? "The swap went through. The order was closed before it was placed." : error.message;
   const declined = error instanceof WalletDeclinedError;
   if (swapped) return declined ? "The swap went through. You declined the order." : "The swap went through, but the order was not placed.";

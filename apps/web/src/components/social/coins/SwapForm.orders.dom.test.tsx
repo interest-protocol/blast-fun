@@ -305,12 +305,12 @@ function orderDesk(t: test.TestContext, answer: (path: string, body: string) => 
   t.after(() => forgetCredential(address));
   const signed: Uint8Array[] = [];
   let declining = false;
-  let whileOpen: (signature: number) => unknown = () => undefined;
+  let whileOpen: (signature: number, bytes: Uint8Array) => unknown = () => undefined;
   const signerOf = (owner: string): LaunchpadSigner => ({ kind: "wallet", label: "Test", address: owner, chain: "sui:mainnet", signTransaction: async (bytes) => {
     if (declining) throw new Error("User rejected the request");
     signed.push(bytes);
-    await whileOpen(signed.length);
-    return { bytes: toBase64(bytes), signature: "signature" };
+    const other = await whileOpen(signed.length, bytes);
+    return { bytes: toBase64(other instanceof Uint8Array ? other : bytes), signature: "signature" };
   } });
   let signer: LaunchpadSigner | null = signerOf(address);
   let account: string | null = address;
@@ -340,8 +340,8 @@ function orderDesk(t: test.TestContext, answer: (path: string, body: string) => 
     chainAt: (cap: number | null) => { onChain = cap; },
     /** The wallet that signs; null when it is gone. */
     connect: (owner: string | null) => { signer = owner === null ? null : signerOf(owner); },
-    /** What happens between the trader's yes in the wallet and its answer, by the number of the signature. */
-    during: (next: (signature: number) => unknown) => { whileOpen = next; },
+    /** What happens between the trader's yes in the wallet and its answer, by the number of the signature. Bytes it gives back are what the wallet signed instead. */
+    during: (next: typeof whileOpen) => { whileOpen = next; },
     /** The trader says no to every signature from now on. */
     decline: () => { declining = true; },
     /** The one the account menu names; null when it cannot be read. */
@@ -865,12 +865,12 @@ type Connect = ReturnType<typeof orderDesk>["connect"];
 type OnSwapped = (connect: Connect, decline: () => void) => void;
 
 /** An order paid with 10 SUI in a coin priced in dollars: the swap is quoted to bring `brings` and lands, then `orderSent` is asked for the order. */
-async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: OnSwapped, orderSent: (order: Uint8Array) => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]"), whileOpen?: (signature: number, connect: Connect) => unknown) {
+async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: OnSwapped, orderSent: (order: Uint8Array) => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]"), whileOpen?: (signature: number, connect: Connect, bytes: Uint8Array) => unknown) {
   const toasts: string[] = [];
   const tones: (string | undefined)[] = [];
   const quoted: [atoms: string, coinType: string][] = [];
   const { asked, signed, address, connect, decline, choose, signers, during, tryOrder } = orderDesk(t, aftermathAnswer);
-  if (whileOpen) during((signature) => whileOpen(signature, connect));
+  if (whileOpen) during((signature, bytes) => whileOpen(signature, connect, bytes));
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
   let wallet = inSui(address);
   suiWallet(t, () => wallet, { down: false });
@@ -1105,6 +1105,7 @@ for (const [what, changed, tried, says] of [
   ["a node has someone else send it", (transaction: Transaction) => transaction.setSender(signingOther), null, /\(sender\)/],
   ["a node has someone else pay for it", (transaction: Transaction) => transaction.setGasOwner(signingOther), null, /\(sender\)/],
   ["Sui tries other bytes", null, { bcs: new Uint8Array([1]) }, /^Sui did not try this exact order/],
+  ["Sui's digest is another transaction's", null, { effects: { transactionDigest: "other", gasUsed: { computationCost: "1000000", storageCost: "5000000", storageRebate: "3000000" } } }, /^Sui did not try this exact order/],
   ["Sui pays the trial with a coin of its own", null, { gasPaymentMocked: true }, /^Sui did not try this exact order/],
 ] as const) test(`an order is not signed when ${what}`, async (t) => {
   let sent: [path: string, body: string] = ["", ""];
@@ -1112,7 +1113,7 @@ for (const [what, changed, tried, says] of [
   t.mock.method(Transaction.prototype, "build", function (this: Transaction) { changed?.(this); return builtOffline(this); });
   t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async ({ transaction }: Sending) => {
     const answer = orderTried(...sent, transaction);
-    return tried && "bcs" in tried ? { ...answer, Transaction: { ...answer.Transaction, ...tried } } : { ...answer, ...tried };
+    return tried && !("gasPaymentMocked" in tried) ? { ...answer, Transaction: { ...answer.Transaction, ...tried } } : { ...answer, ...tried };
   });
   const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers });
   await ticket.type("amount", "5000");
@@ -1139,6 +1140,23 @@ for (const tab of ["Limit", "DCA"] as const) test(`the ${tab} order Sui tried is
   assert.deepEqual([signed[0], sent[0]], [tries[0], tries[0]]);
   const { commands } = Transaction.from(sent[0]!).getData();
   assert.ok(commands.some(({ MoveCall: call }) => call?.module === "order"), "the order is in it");
+});
+
+/** The same transaction with a bigger network fee, as a wallet may write one. */
+const dearer = (bytes: Uint8Array) => TransactionDataBuilder.fromBytes(bytes).build({ overrides: { gasData: { budget: "999000000" } } });
+
+for (const tab of ["Limit", "DCA"] as const) test(`a ${tab} order is not sent when the wallet signs other bytes`, async (t) => {
+  const { signed, signers, during } = orderDesk(t, aftermathAnswer);
+  during((_signature, bytes) => dearer(bytes));
+  t.mock.method(Transaction.prototype, "build", function (this: Transaction) { return builtOffline(this); });
+  const sends = t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => assert.fail("nothing is sent"));
+  const ticket = await openTicket(t, { tab, side: "sell", signers });
+  await ticket.type("amount", "5000");
+  await ticket.press("[data-trade]");
+  await ticket.settle();
+  assert.deepEqual([signed.length, sends.mock.callCount(), leftOpen(PLACE).length], [1, 0, 0]);
+  assert.equal(ticket.text('[role="alert"]'), "The wallet signed a different transaction. The order was not sent.");
+  assert.equal(ticket.field("amount").value, "5000", "the amount stays for another try");
 });
 
 test("an order Sui never tries is given up after 30 seconds, and the ticket is free again", async (t) => {
@@ -1359,7 +1377,7 @@ test("an order whose ticket was closed while its swap was sent is not placed, an
  * Every way the two steps of an order paid with another coin can end: the swap, then the order. The record of each is
  * made right before it goes out, so one that was signed and not sent has none.
  */
-type TwoSteps = Readonly<{ whileOpen?: (signature: number, does: Readonly<{ close: () => Promise<void>; connect: Connect }>) => unknown; swap?: "lost"; order?: "lost" | "failed" | "never" }>;
+type TwoSteps = Readonly<{ whileOpen?: (signature: number, does: Readonly<{ close: () => Promise<void>; connect: Connect; bytes: Uint8Array }>) => unknown; swap?: "lost"; order?: "lost" | "failed" | "never" }>;
 /** The ticket goes and comes back, as its sheet does on a phone: it is the same one, with the same amounts. */
 async function reopened() {
   await act(async () => publishMarket(coin.coinType, null));
@@ -1371,10 +1389,12 @@ const TWO_STEPS: readonly (readonly [what: string, sent: number, records: number
   ["the ticket closes and opens again while the swap is signed", 0, 0, /^The order was closed. Nothing was sent.$/, { whileOpen: (signature) => signature === 1 && reopened() }],
   ["the wallet changes once the swap is signed", 0, 0, /^Your wallet changed/, { whileOpen: (signature, { connect }) => signature === 1 && connect(OTHER) }],
   ["another tab buys the coin once the swap is signed", 0, 1, /^Nothing was sent. Your last buy may still go through/, { whileOpen: (signature) => signature === 1 && lostTrade("buy", 40_000) }],
+  ["the wallet signs another swap", 0, 0, /^The wallet signed a different transaction. Nothing was sent.$/, { whileOpen: (signature, { bytes }) => signature === 1 && dearer(bytes) }],
+  ["the wallet signs another order", 1, 0, /^The wallet signed a different transaction. The order was not sent.$/, { whileOpen: (signature, { bytes }) => signature === 2 && dearer(bytes) }],
   ["the swap's answer is lost", 1, 1, /^The swap was sent but not confirmed/, { swap: "lost" }],
   ["the ticket closes once the order is signed", 1, 0, /^Order not placed$/, { whileOpen: (signature, { close }) => signature === 2 && close() }],
   ["the wallet changes once the order is signed", 1, 0, /^Your wallet changed/, { whileOpen: (signature, { connect }) => signature === 2 && connect(OTHER) }],
-  ["another tab buys the coin once the order is signed", 1, 1, /^The swap went through, but the order was not placed. Nothing was sent/, { whileOpen: (signature) => signature === 2 && lostTrade("buy", 40_000) }],
+  ["another tab buys the coin once the order is signed", 1, 1, /^The swap went through. The order was not sent. Your last buy may still go through/, { whileOpen: (signature) => signature === 2 && lostTrade("buy", 40_000) }],
   ["the order's answer is lost", 2, 1, /^The order may have been placed/, { order: "lost" }],
   ["the order fails on Sui", 2, 0, /^The order transaction failed on chain/, { order: "failed" }],
   ["both land", 2, 0, /^Limit buy placed$/, {}],
@@ -1393,12 +1413,25 @@ for (const [what, sent, records, says, { whileOpen, swap, order }] of TWO_STEPS)
     close = ticket.close;
     await ticket.press("[data-trade]");
     await ticket.settle();
-  }, (signature, connect) => whileOpen?.(signature, { close, connect }));
+  }, (signature, connect, bytes) => whileOpen?.(signature, { close, connect, bytes }));
   const said = () => [view.text('[role="alert"]') ?? "", view.text('div > [role="status"]') ?? "", ...toasts];
   // Another trade that may still land gets a moment to settle first.
   await act(async () => { await waitFor(() => said().some((words) => says.test(words)), String(says), 5_000).catch(() => undefined); });
   assert.ok(said().some((words) => says.test(words)), `${says} among ${JSON.stringify(said())}`);
   assert.deepEqual([went, leftOpen(PLACE).length], [sent, records]);
+});
+
+test("an order Sui never tries after its swap landed is the one thing that was not sent", async (t) => {
+  const wait = globalThis.setTimeout;
+  const { signed, alert, toasts } = await routed(t, "Limit", "39000000n", () => {
+    t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", () => new Promise(() => {}));
+    t.mock.method(globalThis, "setTimeout", (run: () => void, after?: number) => wait(run, after === 30_000 ? 50 : after));
+  }, () => assert.fail("no order"), async (ticket) => {
+    await ticket.press("[data-trade]");
+    await waitFor(() => ticket.text('[role="alert"]') !== null, "the ticket says so");
+  });
+  assert.deepEqual([signed.length, toasts], [1, ["Second transaction failed: order not placed"]]);
+  assert.equal(alert, "The swap went through. It took too long. The order was not sent. Try again.");
 });
 
 // Astra, 2026-12-31: the news of an order that went through broke, and the ticket said that nothing was sent.

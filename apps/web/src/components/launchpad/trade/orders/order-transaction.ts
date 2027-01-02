@@ -11,7 +11,7 @@ export type OrderToPlace = Readonly<{ kind: "limit"; request: LimitOrderRequest 
 type Data = ReturnType<Transaction["getData"]>;
 type Argument = NonNullable<Data["commands"][number]["MoveCall"]>["arguments"][number];
 
-/** Where Aftermath's pinned order calls take what we check, read from transactions it built on 27 Dec 2026. */
+/** Where Aftermath's pinned order calls take what we check, read from transactions it built on 27 Dec 2026 and again on 2 Jan 2027. */
 const AT = {
   limit: { gas: 3, key: 4, recipient: 5, feeBps: 7, feeRecipient: 8 },
   dca: { gas: 3, key: 5, recipient: 6, every: 7, delay: 8, perTrade: 9, slippage: 10, least: 11, most: 12, trades: 13, feeBps: 14, feeRecipient: 15 },
@@ -161,14 +161,7 @@ function ownsKey(key: Uint8Array | null, wallet: string): boolean {
   }
 }
 
-/**
- * Whether Sui tried `bytes` and nothing else, paid by the wallet. Bytes that leave the network fee to the wallet's own
- * balance name no coin for it, and Sui may answer with the coins it picked, so only those are left out then.
- */
+/** Whether Sui tried these very bytes, paid by the wallet: it sends them back, with the digest of what it ran. */
 export function triedExactly(bytes: Uint8Array, { gasPaymentMocked, Transaction: tried }: Readonly<{ gasPaymentMocked: boolean; Transaction: Readonly<{ bcs?: Uint8Array; effects: Readonly<{ transactionDigest: string }> }> }>): boolean {
-  if (gasPaymentMocked !== false) return false;
-  if (!tried.bcs) return tried.effects.transactionDigest === TransactionDataBuilder.getDigestFromBytes(bytes);
-  const unpaid = TransactionDataBuilder.fromBytes(bytes).gasData.payment?.length === 0;
-  const read = (data: Uint8Array) => toBase64(unpaid ? TransactionDataBuilder.fromBytes(data).build({ overrides: { gasData: { payment: [] } } }) : data);
-  return read(tried.bcs) === read(bytes);
+  return gasPaymentMocked === false && tried.bcs !== undefined && toBase64(tried.bcs) === toBase64(bytes) && tried.effects.transactionDigest === TransactionDataBuilder.getDigestFromBytes(bytes);
 }

@@ -142,7 +142,7 @@ export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, {
   const bytes = await buildOrder(client, signer.address, order);
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
-  if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
+  if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. The order was not sent.");
   await beforeSend();
   const answer = await sent(bytes, () => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] })).catch(() => {
     throw new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
